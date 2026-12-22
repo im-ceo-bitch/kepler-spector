@@ -13,7 +13,7 @@ enum SpectorArtwork {
     }
 }
 
-/// Native backdrop materials blended by their opacity masks. This does not
+/// One native backdrop material plus a gradient scrim. This does not
 /// use private CAFilter APIs or attempt to blur the already-rendered map image.
 struct ProgressiveMapBlur: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -23,21 +23,15 @@ struct ProgressiveMapBlur: View {
             if reduceTransparency {
                 Color.spectorSurface
             } else {
-                Rectangle()
-                    .fill(.ultraThinMaterial)
-                    .mask(falloff([
-                        .init(color: .black, location: 0),
-                        .init(color: .black, location: 0.30),
-                        .init(color: .black.opacity(0.70), location: 0.60),
-                        .init(color: .clear, location: 1)
-                    ]))
+                // A second stacked backdrop would sample the moving map again.
                 Rectangle()
                     .fill(.regularMaterial)
                     .mask(falloff([
                         .init(color: .black, location: 0),
-                        .init(color: .black.opacity(0.95), location: 0.24),
-                        .init(color: .black.opacity(0.26), location: 0.55),
-                        .init(color: .clear, location: 0.80)
+                        .init(color: .black, location: 0.27),
+                        .init(color: .black.opacity(0.64), location: 0.56),
+                        .init(color: .black.opacity(0.14), location: 0.82),
+                        .init(color: .clear, location: 1)
                     ]))
                 Color.spectorSurface
                     .mask(falloff([

@@ -1,5 +1,33 @@
 # Acceptance and release gates
 
+## Block 05
+
+Run the two native schemes with `bash scripts/test_ios.sh`. Check [the full matrix](BLOCK_05.md) for timeouts, real device, permission and interaction tests. Screenshots attached by iOS cover the app window only. Review the Dynamic Island and Lock Screen on supported hardware.
+
+## Block 04: vehicle selection and checkout
+
+- Run the separate `SpectorVisualQA` shared scheme and inspect actual result attachments for the vehicle row, confirmation and active ride in light and dark appearance. The screenshots are created only when the suite is run on Xcode.
+- Render BookingPreviews.swift on iPhone size, 320pt width and Arabic RTL; check Dynamic Type, Reduce Motion, tap targets, images and the price footer. Confirm all three classes remain individually identifiable and selection never changes the panel dimensions unnecessarily.
+- Verify route editor with missing destination, duplicate point, add/replace/remove up to three stops and reversed stop order. Invalid edits must preserve the prior route.
+- Choose Standard, Comfort, Business; open vehicle class details, select and return; verify card and CTA prices agree. Change cash/test card and preferences, then open review. Verify every route point and exact quote, price and payment.
+- Cancel review: no ride exists. Confirm: exactly one demo ride. Double-taps, expiration, new offer with same price, changed route/payment/wishes, and retry must not silently book different details.
+- Boarding/active flow, demo mode disclosure, native map and settings remain accessible. Check all negative paths with offline MapKit and failed offer responses.
+- No live quote or dispatch authority has been implemented on the client. TestFlight is gated on Xcode build, tests and actual device checks.
+
+## Block 03: native interaction and settings
+
+- Test iOS 26 with Xcode 26+ and iOS 17–18 fallback with the relevant simulator SDK. Confirm the true Glass treatment on map navigation controls on the supported system; the persistent ride sheet, fare cards and primary CTA must be opaque in both themes.
+- On cold launch the blur-to-sharp splash plays before the ride sheet presents. On background/foreground it does not replay. No duplicate sheets.
+- Pull the native sheet through compact (214pt), expanded (61% detent), and large. Interrupt the settling gesture, flick in both directions, scroll the ride contents vertically, and swipe the tariff row horizontally. Pan and pinch the exposed map in compact and expanded states. The panel should never dismiss entirely.
+- Verify route and attribution positioning above the settled sheet, including small iPhone, Dynamic Island and maximum detent. Test quote expiry and retry; automatic quote refresh must not recenter the map, erase the route, or reset the visible tariff cards while refreshing. Route changes may center on the new route; a user-driven camera must not be stolen by late network results.
+- Tap the upper-right avatar from compact and expanded detents; verify the original wordmark remains on the left. Settings opens as a nested system sheet, search and NavigationStack back function, and closing preserves the map and previous detent. Verify payment, wishes, address search, fare details and safety presentations independently.
+- Open the top account card, edit and save a name, choose or cancel a photo via PhotosPicker, remove the photo, then terminate and relaunch. Verify stored initials/avatar and only a local demo profile. No fake server identity or phone state.
+- No important count while all tracked actions are clear. Enable trip alerts preference, test not-determined and denied permission, open iOS Settings and return, and verify the badge updates. Check location denied/restricted. No push delivery promised before live integration.
+- Test EN/RU/AR search, native grouped rows, large Dynamic Type, VoiceOver, Reduce Motion, Reduce Transparency, haptics toggle, appearance and locale persistence. Header wordmark and profile placement remain fixed left/right; settings content uses RTL.
+- Verify repeat route closes Settings, payment and ride preferences select real local demo options with disabled mutation during an active ride, and demo ride completion, rating/cancellation/history remain accessible.
+- Measure representative gestures and frame pacing with Instruments / device recording on a ProMotion iPhone, including fast alternating gestures and navigation. Do not claim a measured 60/120 FPS without device evidence.
+
+
 ## Block 02 brand and motion acceptance (macOS)
 
 - Delete/relaunch on a simulator or phone: check the first supplied black mark on white in the application icon. Verify the launch screen is followed by the native SwiftUI mark and wordmark, each resolving from blur to sharp in sequence; the map becomes interactive after fade-out.
@@ -9,7 +37,7 @@
 - Check iPhone notch / Dynamic Island, smallest supported portrait size, large Dynamic Type and Arabic RTL. Wordmark should not be mirrored. Confirm Apple Maps attribution remains visible.
 - Rotate / zoom the map and try the native scoped compass, scale, profile, layer, locate, and fit-route controls. Pan and zoom the rest of the map without an invisible touch blocker.
 - With Reduce Motion enabled, the splash is short and static. With Reduce Transparency enabled, the top control surface is solid. Verify accessible header labels and ride handle.
-- Tap and drag the ride handle separately: a single gesture should snap the panel once. Inspect the lower class and option controls in expanded and collapsed states.
+- The block 02 tap/drag handle was superseded in block 03 by the native sheet drag indicator; inspect the lower class and option controls in all three detents.
 
 ## Existing first-block simulator smoke test (macOS)
 
@@ -28,9 +56,9 @@
 ## Build checks
 
 - `python3 scripts/validate_project.py` — structural checks (not a substitute for Swift compiler).
-- `xcodebuild test` using the shared scheme (nine XCTest cases).
+- `xcodebuild test` using the shared scheme (29 unit XCTest cases).
 - Xcode Archive and TestFlight after signing, device testing and compliance review.
 
 ## Deferred from this milestone
 
-Native live operations, passenger registration, secure auth, payment processing, real driver identity/dispatch telemetry, full production safety, support and push/Live Activities all depend on service integration. No production-ready claim until these are implemented and validated.
+Native live operations, passenger registration, secure auth, payment processing, real driver identity/dispatch telemetry, full production safety, support and remote APNs updates to Live Activities all depend on service integration. No production-ready claim until these are implemented and validated.

@@ -7,176 +7,434 @@ struct RidePanel: View {
     let pay: () -> Void
     let wishes: () -> Void
     let details: (FareClass) -> Void
+    let review: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicType
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
-            handle
-            if store.panelExpanded {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        addresses
-                        if store.draft.destination != nil { fareHeader; farePicker; fareDetail; optionRow }
-                        else { Text("address.chooseDestination").font(.title2.weight(.bold)) }
+            if dynamicType < .xxLarge {
+                heading.padding(.horizontal, 16).padding(.top, 13).padding(.bottom, 9)
+            }
+            PanelScrollContent {
+                VStack(alignment: .leading, spacing: 12) {
+                    if dynamicType >= .xxLarge { heading.padding(.top, 16) }
+                    routeEditor
+                    if store.draft.destination != nil {
+                        FarePicker(store: store, details: details)
+                        options
                     }
-                    .padding(.horizontal, 13).padding(.bottom, 10)
+                    // Allow every line of large text to scroll into view on short phones.
+                    if dynamicType >= .xxLarge { checkout }
                 }
-                .scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize)
-                VStack(spacing: 7) {
-                    DemoNotice()
-                    if store.draft.destination == nil {
-                        SpectorPrimaryButton(title: "address.search") { address(.destination) }
-                    } else {
-                        SpectorPrimaryButton(title: "order.book", detail: store.selectedQuote?.total.display, busy: store.actionBusy || store.quoteLoading, enabled: store.canBook) { Task { await store.book() } }
-                            .accessibilityIdentifier("ride.book")
-                    }
-                }
-                .padding(.horizontal, 13).padding(.bottom, 12)
-            } else {
-                Button { setExpanded(true) } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("fare.choose").font(.headline)
-                            if let quote = store.selectedQuote { Text(verbatim: "\(quote.fare.title) · \(quote.total.display)").font(.subheadline).foregroundStyle(.secondary) }
-                        }
-                        Spacer(); Image(systemName: "chevron.up").font(.headline)
-                    }.padding(.horizontal, 15).padding(.bottom, 13)
-                }.buttonStyle(.plain)
+                .padding(.horizontal, 16).padding(.bottom, 12)
+            }
+            if dynamicType < .xxLarge {
+                checkout
+                    .padding(.horizontal, 16).padding(.vertical, 9)
+                    .background(Color.spectorSurface)
             }
         }
-        .background(Color.spectorSurface, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 30).strokeBorder(Color.spectorLine, lineWidth: 0.6))
-        .shadow(color: .black.opacity(0.14), radius: 16, y: -3)
-    }
-    private var handle: some View {
-        // Use one mutually exclusive recognizer: a handled drag cannot
-        // also trigger a tap and reverse the requested snap point.
-        Capsule()
-            .fill(Color.secondary.opacity(0.32))
-            .frame(width: 35, height: 4)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 10)
-                    .onEnded { value in
-                        let height = value.translation.height
-                        let predicted = value.predictedEndTranslation.height
-                        guard abs(height) > abs(value.translation.width),
-                              abs(height) > 14 || abs(predicted) > 45 else { return }
-                        setExpanded(height < 0)
-                    }
-                    .exclusively(before: TapGesture().onEnded { _ in
-                        setExpanded(!store.panelExpanded)
-                    })
-            )
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(LocalizedStringKey(store.panelExpanded ? "panel.collapse" : "panel.expand")))
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { setExpanded(!store.panelExpanded) }
-    }
-    private func setExpanded(_ value: Bool) {
-        guard store.panelExpanded != value else { return }
-        withAnimation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.86)) {
-            store.panelExpanded = value
-        }
-        selectionHaptic()
+        .background(Color.spectorSurface)
     }
 
-    private var addresses: some View {
-        VStack(spacing: 0) {
-            addressRow(icon: "circle.inset.filled", label: "address.pickup", value: store.draft.pickup.name) { address(.pickup) }
-            ForEach(Array(store.draft.stops.enumerated()), id: \.offset) { index, place in
-                Divider().padding(.leading, 30)
-                HStack(spacing: 5) {
-                    addressRow(icon: "\(index + 1).circle.fill", label: "address.stop", value: place.name) { address(.stop(index)) }
-                    Button(role: .destructive) { store.removeStop(index) } label: { Image(systemName: "minus.circle.fill").font(.title3).foregroundStyle(.secondary).frame(width: 44, height: 44) }.buttonStyle(.plain).accessibilityLabel(Text("address.removeStop"))
+    private var heading: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                if let destination = store.draft.destination {
+                    Text(verbatim: destination.name)
+                        .font(.title3.bold())
+                        .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
+                        .accessibilityAddTraits(.isHeader)
+                    Group {
+                        if let route = store.route {
+                            RouteMetrics(route: route)
+                        } else if store.routeLoading {
+                            Text("booking.routeLoading")
+                        } else {
+                            Text("route.unavailable")
+                        }
+                    }
+                    .font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
+                } else {
+                    Text("address.chooseDestination").font(.title3.bold())
+                        .accessibilityAddTraits(.isHeader)
                 }
             }
-            Divider().padding(.leading, 30)
-            HStack(spacing: 5) {
-                addressRow(icon: "flag.fill", label: "address.destination", value: store.draft.destination?.name) { address(.destination) }
-                if store.draft.destination != nil && store.draft.stops.count < 3 { Button { address(.newStop) } label: { Image(systemName: "plus").font(.headline).frame(width: 44, height: 44) }.buttonStyle(.plain).accessibilityLabel(Text("address.addStop")) }
+            Spacer(minLength: 0)
+            if store.draft.destination != nil {
+                Button { details(store.selectedFare) } label: {
+                    HStack(spacing: 8) {
+                        if !dynamicType.isAccessibilitySize {
+                            VStack(alignment: .trailing, spacing: 3) {
+                                Text(verbatim: store.selectedFare.title)
+                                    .font(.subheadline.weight(.semibold))
+                                if let quote = store.selectedQuote, !quote.isExpired {
+                                    PickupETA(minutes: quote.pickupMinutes)
+                                        .font(.caption).foregroundStyle(.secondary)
+                                } else {
+                                    Text(verbatim: "—").font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                        }
+                        Image(systemName: "info.circle").font(.body.weight(.medium))
+                    }
+                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(SpectorPressStyle())
+                .disabled(store.selectedQuote == nil || store.actionBusy)
+                .accessibilityLabel(Text("fare.details"))
+                .accessibilityValue(Text(verbatim: store.selectedFare.title))
+                .accessibilityIdentifier("booking.fareDetails")
             }
-        }.padding(.horizontal, 10).padding(.vertical, 3).background(Color.spectorField, in: RoundedRectangle(cornerRadius: 17))
-            .disabled(store.actionBusy)
+        }
+        .frame(minHeight: 44)
     }
+
+    private var routeEditor: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                addressRow(icon: "circle.inset.filled", label: "address.pickup", value: store.draft.pickup.name) {
+                    address(.pickup)
+                }
+                if store.draft.destination != nil {
+                    Button {
+                        store.reverseRoute()
+                        selectionHaptic()
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down")
+                            .font(.system(size: 16, weight: .semibold))
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(SpectorPressStyle())
+                    .accessibilityLabel(Text("booking.reverseRoute"))
+                    .accessibilityIdentifier("booking.reverse")
+                }
+            }
+            ForEach(store.draft.stops) { place in
+                if let index = store.draft.stops.firstIndex(of: place) {
+                    Divider().padding(.leading, 32)
+                    HStack(spacing: 4) {
+                        addressRow(icon: "\(index + 1).circle.fill", label: "address.stop", value: place.name) {
+                            address(.stop(index))
+                        }
+                        Button(role: .destructive) {
+                            guard let current = store.draft.stops.firstIndex(of: place) else { return }
+                            store.removeStop(current)
+                            selectionHaptic()
+                        } label: {
+                            Image(systemName: "minus.circle")
+                                .font(.title3).foregroundStyle(.secondary)
+                                .frame(width: 44, height: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(SpectorPressStyle())
+                        .accessibilityLabel(Text("address.removeStop"))
+                        .accessibilityValue(Text(verbatim: place.name))
+                    }
+                }
+            }
+            Divider().padding(.leading, 32)
+            HStack(spacing: 4) {
+                addressRow(icon: "mappin.circle.fill", label: "address.destination", value: store.draft.destination?.name) {
+                    address(.destination)
+                }
+                .accessibilityIdentifier("booking.destination")
+                if store.draft.destination != nil && store.draft.stops.count < 3 {
+                    Button { address(.newStop) } label: {
+                        Image(systemName: "plus").font(.headline)
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(SpectorPressStyle())
+                    .accessibilityLabel(Text("address.addStop"))
+                    .accessibilityIdentifier("booking.addStop")
+                }
+            }
+        }
+        .padding(.leading, 12).padding(.trailing, 5).padding(.vertical, 4)
+        .background(Color.spectorField, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .disabled(store.actionBusy)
+        .animation(SpectorMotion.panel(reduceMotion: reduceMotion), value: store.draft.stops.map(\.id))
+    }
+
     private func addressRow(icon: String, label: LocalizedStringKey, value: String?, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                Image(systemName: icon).font(.system(size: 15, weight: .semibold)).frame(width: 20)
-                VStack(alignment: .leading, spacing: 2) { Text(label).font(.caption).foregroundStyle(.secondary); if let value { Text(verbatim: value).font(.subheadline.weight(.semibold)).lineLimit(1) } else { Text("address.chooseDestination").font(.subheadline.weight(.semibold)) } }
-                Spacer(minLength: 2); Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
-            }.frame(minHeight: 45).contentShape(Rectangle())
-        }.buttonStyle(.plain)
+                Image(systemName: icon).font(.system(size: 16, weight: .semibold)).frame(width: 22)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(label).font(.caption).foregroundStyle(.secondary)
+                    if let value {
+                        Text(verbatim: value)
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
+                            .contentTransition(.opacity)
+                            .animation(SpectorMotion.reveal(reduceMotion: reduceMotion), value: value)
+                    } else {
+                        Text("address.chooseDestination").font(.subheadline.weight(.semibold))
+                    }
+                }
+                Spacer(minLength: 2)
+                Image(systemName: "chevron.forward").font(.caption2.weight(.semibold))
+                    .foregroundStyle(.tertiary).accessibilityHidden(true)
+            }
+            .padding(.vertical, 3).frame(minHeight: 46).contentShape(Rectangle())
+        }
+        .buttonStyle(SpectorPressStyle())
     }
-    private var fareHeader: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text("fare.choose").font(.headline.weight(.bold))
-            Spacer(minLength: 5)
-            if store.routeLoading { ProgressView().controlSize(.small) }
-            else if let route = store.route { HStack(spacing: 3) { Text(verbatim: "\(route.minutes)"); Text("common.min") }.font(.caption).foregroundStyle(.secondary) }
-            else if store.routeUnavailable { Text("route.unavailable").font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+
+    @ViewBuilder private var options: some View {
+        if dynamicType >= .xxLarge {
+            VStack(spacing: 8) { paymentOption; wishesOption }
+        } else {
+            HStack(spacing: 8) { paymentOption; wishesOption }
         }
     }
-    private var farePicker: some View {
-        Group {
-            if store.quoteLoading { ProgressView().frame(maxWidth: .infinity, minHeight: 100) }
-            else if store.quotes.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("fare.unavailable").font(.subheadline).foregroundStyle(.secondary)
-                    Button("common.retry") { store.refresh() }.font(.subheadline.weight(.semibold))
-                }.frame(maxWidth: .infinity, alignment: .leading)
+
+    private var paymentOption: some View {
+        BookingOptionButton(icon: store.payment.symbol, title: "payment.title",
+                            value: LocalizedStringKey(store.payment.titleKey), action: pay)
+            .accessibilityIdentifier("booking.payment")
+            .disabled(store.actionBusy)
+    }
+
+    private var wishesOption: some View {
+        BookingOptionButton(icon: "slider.horizontal.3", title: "preferences.title",
+                            value: store.preferences.isEmpty ? "preferences.choose" : "preferences.selected",
+                            count: store.preferences.isEmpty ? nil : store.preferences.count, action: wishes)
+            .accessibilityIdentifier("booking.wishes")
+            .disabled(store.actionBusy)
+    }
+
+    private var checkout: some View {
+        VStack(spacing: 7) {
+            if store.isDemo { DemoNotice() }
+            if store.draft.destination == nil {
+                SpectorPrimaryButton(title: "address.chooseDestination") { address(.destination) }
+                    .accessibilityIdentifier("booking.search")
+            } else if store.quotes.isEmpty && !store.quoteLoading {
+                SpectorPrimaryButton(title: "common.retry", action: store.retryQuotes)
             } else {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 7) {
-                        ForEach(store.quotes) { quote in
-                            Button { store.selectedFare = quote.fare; selectionHaptic() } label: { FareCard(quote: quote, selected: store.selectedFare == quote.fare) }
-                                .buttonStyle(.plain).accessibilityAddTraits(store.selectedFare == quote.fare ? .isSelected : []).accessibilityIdentifier("fare.\(quote.fare.rawValue)")
-                        }
-                    }.padding(1)
-                }.scrollIndicators(.hidden).disabled(store.actionBusy)
+                SpectorPrimaryButton(title: "booking.review",
+                                     detail: store.canBook ? store.selectedQuote?.total.display : nil,
+                                     busy: store.quoteLoading || store.actionBusy, enabled: store.canBook, action: review)
+                    .accessibilityIdentifier("booking.review")
+                    .task(id: store.selectedQuote?.expiresAt) {
+                        // Schedule one cancellable expiry instead of polling every five seconds.
+                        guard let expiry = store.selectedQuote?.expiresAt else { return }
+                        do {
+                            try await Task.sleep(for: .seconds(max(0, expiry.timeIntervalSinceNow)))
+                            try Task.checkCancellation()
+                            store.refreshIfExpired()
+                        } catch { }
+                    }
             }
         }
     }
-    private var fareDetail: some View {
-        Button { details(store.selectedFare) } label: {
-            HStack(spacing: 5) { Text(LocalizedStringKey(store.selectedFare.descriptionKey)).lineLimit(1); Spacer(); Image(systemName: "person.2.fill"); Text(verbatim: "4"); Image(systemName: "chevron.right").font(.caption2) }
-                .font(.caption).foregroundStyle(.secondary).frame(minHeight: 30).contentShape(Rectangle())
-        }.buttonStyle(.plain)
+}
+
+struct RouteMetrics: View {
+    let route: RouteSummary
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(verbatim: String(route.minutes))
+            Text("common.min")
+            Text(verbatim: "·").accessibilityHidden(true)
+            Text(route.distanceMeters / 1_000, format: .number.precision(.fractionLength(1)))
+            Text("booking.km")
+        }
+        .font(.caption).monospacedDigit()
+        .foregroundStyle(.secondary)
+        .accessibilityElement(children: .combine)
     }
-    private var optionRow: some View {
-        HStack(spacing: 9) {
-            option(icon: store.payment.symbol, title: "payment.title", value: store.payment.titleKey, action: pay)
-            option(icon: "slider.horizontal.3", title: "preferences.title", value: store.preferences.isEmpty ? "preferences.choose" : "preferences.selected", action: wishes)
-        }.padding(.top, 3).disabled(store.actionBusy)
+}
+
+struct PickupETA: View {
+    let minutes: Int
+    var showsLabel = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if showsLabel { Text("map.pickup") }
+            else { Image(systemName: "clock").accessibilityHidden(true) }
+            Text(verbatim: String(minutes)).monospacedDigit()
+            Text("common.min")
+        }
+        .accessibilityRepresentation {
+            HStack {
+                Text("map.pickup")
+                Text(verbatim: String(minutes))
+                Text("common.min")
+            }
+            .accessibilityElement(children: .combine)
+        }
     }
-    private func option(icon: String, title: LocalizedStringKey, value: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: icon).font(.system(size: 18, weight: .medium)).frame(width: 35, height: 38).background(Color.spectorField, in: RoundedRectangle(cornerRadius: 11))
-                VStack(alignment: .leading, spacing: 3) { Text(title).font(.caption2).foregroundStyle(.secondary); Text(LocalizedStringKey(value)).font(.caption.weight(.semibold)).lineLimit(2) }
-                Spacer(minLength: 0)
-            }.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-        }.buttonStyle(.plain)
+}
+
+struct VehicleArtwork: View {
+    let fare: FareClass
+    var body: some View {
+        Image(fare.image)
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .frame(maxWidth: .infinity)
+            .background(fare == .business ? Color(red: 0.20, green: 0.20, blue: 0.21) : Color(white: 0.96))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .accessibilityHidden(true)
     }
 }
 
 @MainActor
-private struct FareCard: View {
-    let quote: FareQuote
+private struct FarePicker: View {
+    @ObservedObject var store: TripStore
+    let details: (FareClass) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    // Stable class identities preserve the scroll position and photo layout while
+    // the route is recalculated. No cached amount can be ordered for a new route.
+    private var classes: [FareClass] {
+        store.quotes.isEmpty && store.quoteLoading ? FareClass.allCases : store.quotes.map(\.fare)
+    }
+
+    var body: some View {
+        if classes.isEmpty {
+            Label(LocalizedStringKey(store.quoteErrorKey ?? "fare.unavailable"), systemImage: "exclamationmark.circle")
+                .font(.subheadline).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        } else {
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(classes) { fare in
+                            fareButton(fare).id(fare)
+                        }
+                    }
+                    .scrollTargetLayout()
+                }
+                .scrollTargetBehavior(.viewAligned)
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .scrollIndicators(.hidden)
+                .accessibilityLabel(Text("fare.choose"))
+                .onChange(of: store.selectedFare, initial: true) { previous, fare in
+                    // Leave a fully visible card in place. Only reveal a clipped edge.
+                    let motion = previous == fare ? nil : SpectorMotion.selection(reduceMotion: reduceMotion)
+                    withAnimation(motion) { proxy.scrollTo(fare) }
+                }
+            }
+        }
+    }
+
+    private func fareButton(_ fare: FareClass) -> some View {
+        let quote = store.quotes.first { $0.fare == fare }
+        let ready = quote?.isExpired == false && !store.quoteLoading
+        let selected = store.selectedFare == fare
+        return Button {
+            guard ready else { store.refreshIfExpired(); return }
+            if selected { details(fare); return }
+            store.selectedFare = fare
+            selectionHaptic()
+        } label: {
+            FareCard(fare: fare, quote: ready ? quote : nil, selected: selected)
+        }
+        .buttonStyle(SpectorPressStyle())
+        .disabled(store.actionBusy || !ready)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("fare.\(fare.rawValue)")
+    }
+}
+
+struct FareCard: View {
+    let fare: FareClass
+    let quote: FareQuote?
     let selected: Bool
-    @ScaledMetric(relativeTo: .caption) private var width: CGFloat = 108
+    @ScaledMetric(relativeTo: .body) private var minimumWidth: CGFloat = 108
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(quote: FareQuote, selected: Bool) {
+        self.init(fare: quote.fare, quote: quote, selected: selected)
+    }
+
+    init(fare: FareClass, quote: FareQuote?, selected: Bool) {
+        self.fare = fare
+        self.quote = quote
+        self.selected = selected
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            GeometryReader { geo in
-                Image(quote.fare.image).resizable().scaledToFill().frame(width: geo.size.width, height: geo.size.height).clipped()
-            }.frame(height: 43).clipShape(RoundedRectangle(cornerRadius: 9)).accessibilityHidden(true)
-            Text(verbatim: quote.fare.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-            Text(verbatim: quote.total.display).font(.system(.headline, design: .rounded, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
-            HStack(spacing: 3) { Text(verbatim: "\(quote.pickupMinutes)"); Text("common.min") }.font(.caption).foregroundStyle(.secondary)
-        }.padding(7).frame(width: min(width, 155), alignment: .leading)
-            .background(selected ? Color.spectorSurface : Color.spectorField, in: RoundedRectangle(cornerRadius: 15))
-            .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(selected ? Color.primary : Color.spectorLine, lineWidth: selected ? 2 : 1))
-            .accessibilityElement(children: .combine)
+            VehicleArtwork(fare: fare)
+            HStack(spacing: 3) {
+                Text(verbatim: fare.title)
+                    .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.82)
+                Spacer(minLength: 0)
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .opacity(selected ? 1 : 0)
+                    .scaleEffect(selected || reduceMotion ? 1 : 0.8)
+                    .accessibilityHidden(true)
+            }
+            Text(verbatim: quote?.total.display ?? "—")
+                .font(.headline.bold().monospacedDigit())
+                .lineLimit(1).minimumScaleFactor(0.75)
+                .contentTransition(reduceMotion ? .identity : .numericText())
+                .accessibilityHidden(quote == nil)
+            Group {
+                if let quote {
+                    PickupETA(minutes: quote.pickupMinutes)
+                } else {
+                    Text("booking.priceLoading").lineLimit(1)
+                }
+            }
+            .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(8)
+        .containerRelativeFrame(.horizontal, alignment: .leading) { length, _ in
+            // Fit the entire range on regular displays. At large text sizes,
+            // preserve the tap target and let the native carousel scroll.
+            max(min(minimumWidth, max(108, length - 24)), floor((length - 16) / 3))
+        }
+        .background(selected ? Color.spectorField : Color.spectorSurface,
+                    in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous)
+            .strokeBorder(selected ? Color.primary : Color.spectorLine, lineWidth: selected ? 1.8 : 1))
+        .contentShape(RoundedRectangle(cornerRadius: 17))
+        .animation(SpectorMotion.selection(reduceMotion: reduceMotion), value: selected)
+        .animation(SpectorMotion.reveal(reduceMotion: reduceMotion), value: quote?.total)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct BookingOptionButton: View {
+    let icon: String
+    let title: LocalizedStringKey
+    let value: LocalizedStringKey
+    var count: Int? = nil
+    let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicType
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                Image(systemName: icon).font(.body.weight(.medium)).frame(minWidth: 22)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.caption).foregroundStyle(.secondary)
+                    HStack(spacing: 3) {
+                        Text(value).font(.subheadline.weight(.semibold))
+                            .lineLimit(dynamicType.isAccessibilitySize ? nil : 2)
+                        if let count { Text(verbatim: String(count)).font(.subheadline.monospacedDigit()) }
+                    }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.forward").font(.caption2).foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, 10).padding(.vertical, 7)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .background(Color.spectorField, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(SpectorPressStyle())
     }
 }

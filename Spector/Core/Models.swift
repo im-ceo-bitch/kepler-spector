@@ -37,7 +37,28 @@ enum FareClass: String, CaseIterable, Codable, Identifiable, Sendable {
     case standard, comfort, business
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
-    var image: String { self == .business ? "SpectorBusiness" : "SpectorWhite" }
+    var image: String {
+        switch self {
+        case .standard: return "SpectorStandard"
+        case .comfort: return "SpectorComfortCard"
+        case .business: return "SpectorBusinessCard"
+        }
+    }
+    var detailImage: String {
+        switch self {
+        case .standard: return "SpectorStandard"
+        case .comfort: return "SpectorWhite"
+        case .business: return "SpectorBusiness"
+        }
+    }
+    var seatCount: Int { 4 } // Illustrative class capacity, not a driver guarantee.
+    var featureKeys: [String] {
+        switch self {
+        case .standard: return ["booking.standardFeature", "booking.airConditioning"]
+        case .comfort: return ["booking.comfortFeature", "booking.airConditioning"]
+        case .business: return ["booking.businessFeature", "booking.airConditioning"]
+        }
+    }
     var descriptionKey: String {
         switch self { case .standard: return "fare.standard.description"; case .comfort: return "fare.comfort.description"; case .business: return "fare.business.description" }
     }
@@ -100,6 +121,9 @@ struct Ride: Codable, Hashable, Identifiable, Sendable {
     var phase: RidePhase
     let createdAt: Date
     var rating: Int? = nil
+    var assignment: RideAssignment? = nil
+    var phaseChangedAt: Date? = nil
+    var telemetry: RideTelemetry? = nil
     var displayID: String { String(id.uuidString.prefix(8)).uppercased() }
 }
 

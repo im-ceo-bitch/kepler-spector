@@ -95,7 +95,6 @@ history.share	Share reference	Поделиться номером	مشاركة �
 history.noReceipt	This is not a payment receipt. No transaction was made.	Это не платёжный чек. Транзакция не совершалась.	هذا ليس إيصال دفع. لم تُجرَ أي معاملة.
 history.details	Trip details	Детали поездки	تفاصيل الرحلة
 privacy.location	Location is requested only when you choose to use it. Background tracking is not enabled.	Геолокация запрашивается только по Вашему действию. Фоновое отслеживание не включено.	يُطلب الموقع فقط عندما تختار استخدامه. لا يعمل التتبع في الخلفية.
-privacy.demoData	Demo routes, ride history and saved places stay in memory until the app closes. Appearance and language settings are stored locally.	Демо-маршруты, историю и адреса храним в памяти до закрытия приложения. Язык и тему сохраняем локально.	تبقى الرحلات والأماكن التجريبية في الذاكرة حتى إغلاق التطبيق. تُحفظ إعدادات اللغة والمظهر محليًا.
 privacy.backend	Map search and routing use Apple MapKit. Optional backend diagnostics send only health requests to the address you provide.	Поиск и маршруты используют Apple MapKit. Диагностика отправляет только health-запросы по указанному Вами адресу.	يستخدم البحث والمسار خرائط Apple. يرسل التشخيص الاختياري طلبات فحص فقط إلى العنوان الذي تدخله.
 support.demo	Spector is currently in demo mode. Live customer support is not connected.	Spector работает в демо-режиме. Живая поддержка пока не подключена.	يعمل Spector في الوضع التجريبي. دعم العملاء المباشر غير متاح.
 support.emergency	Do not use this demo to request emergency assistance.	Не используйте демо для запроса экстренной помощи.	لا تستخدم هذا الإصدار التجريبي لطلب المساعدة الطارئة.
@@ -116,3 +115,109 @@ error.invalidTransition	This action is not available at the current trip stage.	
 error.serviceUnavailable	Service unavailable. Try again.	Сервис недоступен. Попробуйте снова.	الخدمة غير متاحة. حاول مجددًا.
 address.clearDestination	Clear destination	Очистить назначение	مسح الوجهة
 map.demoVehicle	Demo vehicle	Демо-автомобиль	سيارة تجريبية
+settings.account	Spector ID	Spector ID	معرّف Spector
+settings.accountSubtitle	Personal details and security	Личные данные и безопасность	البيانات الشخصية والأمان
+settings.important	Important information	Важная информация	معلومات مهمة
+settings.importantCount	Actions requiring attention	Действия, требующие внимания	إجراءات تتطلب الانتباه
+settings.search	Search settings	Поиск настроек	البحث في الإعدادات
+settings.paymentMethods	Payment methods	Способы оплаты	طرق الدفع
+settings.notifications	Notifications	Уведомления	الإشعارات
+settings.general	General	Основные	عام
+settings.accessibility	Accessibility	Универсальный доступ	تسهيلات الاستخدام
+settings.about	About Spector	О Spector	حول Spector
+settings.location	Location	Геолокация	الموقع
+settings.localAccount	Local profile · demo	Локальный профиль · демо	ملف محلي · تجريبي
+settings.personalData	Personal details	Личные данные	البيانات الشخصية
+settings.name	Display name	Имя	الاسم
+settings.save	Save	Сохранить	حفظ
+settings.localAccountDetail	Name and avatar are saved only on this device. Server authentication, phone verification and Spector ID creation are not connected yet.	Имя и аватар сохраняются только на этом устройстве. Авторизация, проверка телефона и создание Spector ID на сервере пока не подключены.	يُحفظ الاسم والصورة على هذا الجهاز فقط. تسجيل الدخول والتحقق من الهاتف وإنشاء معرّف Spector على الخادم غير متاحة بعد.
+settings.noImportant	All clear	Всё в порядке	كل شيء على ما يرام
+settings.noImportantDetail	There are no actions requiring your attention right now.	Сейчас нет действий, требующих Вашего внимания.	لا توجد إجراءات تتطلب انتباهك الآن.
+settings.alertsAction	Enable trip notification permission	Разрешите уведомления о поездках	اسمح بإشعارات الرحلات
+settings.locationAction	Review location permission	Проверьте разрешение геолокации	راجع إذن الموقع
+settings.tripAlerts	Trip alerts preference	Уведомления о поездках	تفضيل إشعارات الرحلات
+settings.permission	System permission	Системное разрешение	إذن النظام
+settings.permissionUnknown	Checking	Проверяется	جارٍ التحقق
+settings.permissionPending	Not requested	Не запрошено	لم يُطلب
+settings.permissionDenied	Not allowed	Не разрешено	غير مسموح
+settings.permissionAllowed	Allowed	Разрешено	مسموح
+settings.allowNotifications	Allow notifications	Разрешить уведомления	السماح بالإشعارات
+settings.openSystem	Open system settings	Открыть настройки iOS	فتح إعدادات النظام
+settings.permissionFailed	Could not request permission. Try again or open system settings.	Не удалось запросить разрешение. Повторите попытку или откройте настройки iOS.	تعذّر طلب الإذن. حاول مرة أخرى أو افتح إعدادات النظام.
+settings.alertsDemoDetail	This preference and the iOS permission are real. Ride push delivery will become available when live services are connected.	Предпочтение и разрешение iOS действуют. Доставка push-уведомлений о поездках появится после подключения реальных сервисов.	التفضيل وإذن النظام فعليان. سيُتاح إرسال إشعارات الرحلات عند ربط الخدمات المباشرة.
+settings.satellite	Satellite map	Спутниковая карта	خريطة القمر الصناعي
+settings.haptics	Haptic feedback	Тактильные отклики	الاستجابة اللمسية
+settings.reduceMotion	Reduce Motion (iOS)	Уменьшение движения (iOS)	تقليل الحركة (iOS)
+settings.reduceTransparency	Reduce Transparency (iOS)	Понижение прозрачности (iOS)	تقليل الشفافية (iOS)
+settings.on	On	Вкл.	تشغيل
+settings.off	Off	Выкл.	إيقاف
+settings.accessibilityDetail	Spector follows the accessibility settings on your iPhone. You can change them in the system Settings app.	Spector учитывает настройки универсального доступа iPhone. Изменить их можно в системном приложении «Настройки».	يتبع Spector إعدادات تسهيلات الاستخدام في iPhone. يمكنك تعديلها في تطبيق الإعدادات.
+settings.editPhoto	Choose photo	Выбрать фото	اختيار صورة
+settings.removePhoto	Remove photo	Удалить фото	إزالة الصورة
+settings.photoError	Could not open the selected photo.	Не удалось открыть выбранную фотографию.	تعذّر فتح الصورة المحددة.
+booking.ready	Ready to confirm	Готово к подтверждению	جاهز للتأكيد
+booking.submitting	Sending request…	Отправляем заказ…	جارٍ إرسال الطلب…
+booking.alreadyBooked	A ride is already active	Поездка уже активна	هناك رحلة نشطة بالفعل
+booking.priceUnavailable	Current offer unavailable	Актуальная цена недоступна	العرض الحالي غير متاح
+booking.priceExpired	This price has expired	Срок действия цены истёк	انتهت صلاحية السعر
+booking.detailsChanged	Trip details have changed	Условия поездки изменились	تغيّرت تفاصيل الرحلة
+booking.invalidPoint	Choose a valid location	Выберите действительную точку	اختر موقعًا صالحًا
+booking.duplicatePoint	Choose different locations	Точки маршрута должны отличаться	اختر مواقع مختلفة
+booking.stopLimit	You can add up to 3 stops	Можно добавить до 3 остановок	يمكن إضافة 3 محطات كحد أقصى
+booking.destinationRequired	Choose your destination first	Сначала выберите пункт назначения	اختر الوجهة أولًا
+booking.editUnavailable	This change is unavailable now	Изменение сейчас недоступно	هذا التغيير غير متاح الآن
+booking.alreadySaved	This place is already saved	Это место уже сохранено	هذا المكان محفوظ بالفعل
+booking.standardFeature	Everyday travel	Для ежедневных поездок	للتنقل اليومي
+booking.comfortFeature	Extra cabin comfort	Повышенный комфорт салона	راحة إضافية داخل السيارة
+booking.businessFeature	Premium class	Премиальный класс	فئة متميزة
+booking.airConditioning	Air conditioning (class example)	Кондиционер (пример оснащения)	تكييف الهواء (مثال للتجهيز)
+booking.recentPlaces	Recent places	Недавние адреса	الأماكن الأخيرة
+booking.searchMin	Enter at least 2 characters	Введите хотя бы 2 символа	أدخل حرفين على الأقل
+booking.routeLoading	Calculating route…	Рассчитываем маршрут…	جارٍ حساب المسار…
+booking.reverseRoute	Reverse route	Поменять направление	عكس اتجاه المسار
+booking.km	km	км	كم
+booking.priceLoading	Getting offers…	Получаем предложения…	جارٍ جلب العروض…
+booking.review	Review ride	Проверить заказ	مراجعة الرحلة
+booking.reviewTitle	Your ride	Ваша поездка	رحلتك
+booking.edit	Edit	Изменить	تعديل
+booking.vehicleIllustration	Example vehicle for this class. Exact model, colour and equipment may vary.	Пример автомобиля этого класса. Модель, цвет и оснащение могут отличаться.	سيارة توضيحية لهذه الفئة. قد يختلف الطراز واللون والتجهيز.
+booking.routeTitle	Route	Маршрут	المسار
+booking.conditions	Ride options	Условия поездки	خيارات الرحلة
+booking.noPreferences	No extra preferences	Без дополнительных пожеланий	لا توجد تفضيلات إضافية
+booking.total	Total	Итого	الإجمالي
+booking.offerValid	Offer valid for	Цена действует ещё	العرض صالح لمدة
+booking.reviewNewOffer	Review new offer	Проверить новую цену	مراجعة العرض الجديد
+booking.recheck	Please review the current offer before confirming.	Проверьте актуальное предложение перед подтверждением.	يرجى مراجعة العرض الحالي قبل التأكيد.
+booking.selectClass	Select class	Выбрать класс	اختر الفئة
+active.vehicle	Your car	Ваша машина	سيارتك
+active.share	Share details	Поделиться	مشاركة التفاصيل
+active.shareNote	Only a trip reference, class, status and available vehicle details are shared. No addresses or live location.	В сообщении будут номер заказа, класс, статус и доступные данные машины. Адреса и геопозиция не передаются.	تُشارك فقط إشارة الرحلة والفئة والحالة وبيانات السيارة المتاحة، دون العناوين أو الموقع المباشر.
+active.restoreError	Your active ride could not be read. Unlock your phone and try again.	Не удалось восстановить поездку. Разблокируйте iPhone и повторите попытку.	تعذرت استعادة الرحلة الحالية. افتح قفل الهاتف وأعد المحاولة.
+active.noStatus	Unable to refresh. Showing the last confirmed status.	Обновить данные не удалось. Показан последний подтверждённый статус.	تعذّر التحديث. تظهر آخر حالة مؤكدة.
+active.noLive	Unable to show the ride on your Lock Screen.	Не удалось вывести поездку на экран блокировки.	تعذّر عرض الرحلة على شاشة القفل.
+active.etaExpired	Waiting for an updated estimate	Ждём уточнения времени	بانتظار تقدير جديد للوقت
+active.cancelQuestion	Cancel this ride?	Отменить поездку?	هل تريد إلغاء هذه الرحلة؟
+active.rate	How was your ride?	Как прошла поездка?	كيف كانت رحلتك؟
+active.rated	Thanks for your rating	Спасибо за оценку	شكرًا لتقييمك
+active.next.assigned	Assign driver	Назначить водителя	تعيين سائق
+active.next.arrived	Car has arrived	Машина приехала	وصلت السيارة
+active.next.inProgress	Start trip	Начать поездку	بدء الرحلة
+active.next.completed	Finish trip	Завершить поездку	إنهاء الرحلة
+address.clearStops	Remove the destination and all stops?	Удалить пункт назначения и все остановки?	هل تريد إزالة الوجهة وكل المحطات؟
+settings.liveActivity	Live Activities	Эфир активности	الأنشطة المباشرة
+settings.liveDetail	Show ride status on the Lock Screen and Dynamic Island without names or addresses. Changes apply to the current ride too.	Статус поездки на экране блокировки и в Dynamic Island без имён и адресов. Настройка действует и для текущей поездки.	تظهر حالة الرحلة على شاشة القفل وفي Dynamic Island من دون أسماء أو عناوين. يسري التغيير على الرحلة الحالية أيضًا.
+settings.liveUnavailable	Live Activities are unavailable in iOS. Check the system setting for Spector.	Эфир активности недоступен в iOS. Проверьте системные настройки Spector.	الأنشطة المباشرة غير متاحة في iOS. تحقّق من إعدادات Spector في النظام.
+settings.photoConfirm	Remove your profile photo?	Удалить фото профиля?	هل تريد إزالة صورة الملف الشخصي؟
+settings.savedSession	Saved places are kept for this session.	Адреса сохраняются до закрытия приложения.	تُحفظ الأماكن لهذه الجلسة فقط.
+settings.addressUse	Use as destination	Выбрать пунктом назначения	اختيار كوجهة
+settings.addressFrom	Use as pickup	Выбрать местом подачи	اختيار كموقع الانطلاق
+settings.tripDate	Requested	Дата заказа	تاريخ الطلب
+settings.rating	Your rating	Ваша оценка	تقييمك
+settings.quotedPrice	Quoted fare	Цена при заказе	السعر المعروض
+settings.invalidURL	Enter an HTTPS address without sign-in details, a query or a fragment.	Введите HTTPS-адрес без данных для входа, параметров и фрагмента.	أدخل عنوان HTTPS من دون بيانات دخول أو معلمات استعلام أو جزء مرجعي.
+settings.localData	An active demo ride can be restored for 8 hours. The device copy is deleted when the ride ends or the app reopens after expiry. Trip history and saved places last for this session. Your profile and settings stay on this device.	Демо-поездку можно восстановить в течение 8 часов. Её копия удаляется при завершении, отмене или открытии приложения после истечения срока. История и адреса доступны до закрытия приложения. Профиль и настройки хранятся на устройстве.	يمكن استعادة الرحلة التجريبية خلال ٨ ساعات. تُحذف النسخة المحلية عند انتهاء الرحلة أو إلغائها أو عند فتح التطبيق بعد انقضاء المهلة. يبقى السجل والأماكن لهذه الجلسة فقط وتُحفظ الإعدادات والملف الشخصي على الجهاز.
+activity.demo	Demo	Демо	تجريبي
+activity.stale	Check ride status	Уточните статус поездки	تحقّق من حالة الرحلة
+activity.open	Open ride details	Открыть поездку	فتح تفاصيل الرحلة
+activity.pickup	Pickup around	Подача около	وصول السيارة نحو
+activity.arrival	Arrival around	Прибытие около	الوصول نحو

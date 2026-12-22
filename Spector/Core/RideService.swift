@@ -16,7 +16,23 @@ protocol DemoRideControlling: RideService {
     func advance(id: UUID) async throws -> Ride
 }
 
-actor DemoRideService: DemoRideControlling {
+actor DemoRideService: DemoRideControlling, RestoringRideService {
+    private let archive: ActiveRideArchive?
+    init(archive: ActiveRideArchive? = nil) { self.archive = archive }
+
+    func recoverActiveRide() async throws -> Ride? {
+        if let current = rides.values.first(where: { !$0.phase.isTerminal }) { return current }
+        guard let ride = try archive?.restore() else { return nil }
+        requestIndex[ride.request.idempotencyKey] = ride.id
+        rides[ride.id] = ride
+        return ride
+    }
+    private func commit(_ ride: Ride) throws -> Ride {
+        try archive?.save(ride)
+        rides[ride.id] = ride
+        return ride
+    }
+
     private var issuedQuotes: [UUID: (FareQuote, TripDraft)] = [:]
     private var rides: [UUID: Ride] = [:]
     private var requestIndex: [UUID: UUID] = [:]
@@ -43,7 +59,7 @@ actor DemoRideService: DemoRideControlling {
         guard let issued = issuedQuotes[request.quote.id], issued.0 == request.quote, issued.1 == request.draft else { throw RideError.incorrectQuote }
         guard !rides.values.contains(where: { !$0.phase.isTerminal }) else { throw RideError.conflict }
         let ride = Ride(id: UUID(), request: request, phase: .searching, createdAt: Date())
-        rides[ride.id] = ride
+        _ = try commit(ride)
         requestIndex[request.idempotencyKey] = ride.id
         return ride
     }
@@ -55,14 +71,27 @@ actor DemoRideService: DemoRideControlling {
     func advance(id: UUID) async throws -> Ride {
         guard var ride = rides[id] else { throw RideError.noRide }
         guard let next = ride.phase.demoNext else { throw RideError.invalidTransition }
-        ride.phase = next; rides[id] = ride; return ride
+        ride.phase = next
+        ride.phaseChangedAt = Date()
+        if next == .assigned {
+            let vehicle: String
+            switch ride.request.quote.fare {
+            case .standard: vehicle = "Spector Standard"
+            case .comfort: vehicle = "Spector Comfort"
+            case .business: vehicle = "Spector Business"
+            }
+            ride.assignment = RideAssignment(driverName: "Omar", vehicle: vehicle, plate: "DEMO 042")
+        }
+        return try commit(ride)
     }
 
     func cancel(id: UUID) async throws -> Ride {
         guard var ride = rides[id] else { throw RideError.noRide }
         if ride.phase == .cancelled { return ride }
-        guard !ride.phase.isTerminal, ride.phase != .inProgress else { throw RideError.invalidTransition }
-        ride.phase = .cancelled; rides[id] = ride; return ride
+        guard ride.phase.canCancel else { throw RideError.invalidTransition }
+        ride.phase = .cancelled
+        ride.phaseChangedAt = Date()
+        return try commit(ride)
     }
 
     func rate(id: UUID, stars: Int) async throws -> Ride {

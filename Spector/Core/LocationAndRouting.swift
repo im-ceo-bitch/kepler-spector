@@ -13,10 +13,12 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
     @Published private(set) var location: CLLocation?
     @Published private(set) var errorKey: String?
     @Published private(set) var isRequesting = false
+    @Published private(set) var authorizationStatus: CLAuthorizationStatus = .notDetermined
     private let manager = CLLocationManager()
     private var requested = false
     override init() {
         super.init()
+        authorizationStatus = manager.authorizationStatus
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
     }
@@ -29,7 +31,9 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
         @unknown default: finishError("location.unavailable")
         }
     }
+    func clearError() { errorKey = nil }
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        authorizationStatus = manager.authorizationStatus
         guard requested else { return }
         switch manager.authorizationStatus {
         case .authorizedWhenInUse, .authorizedAlways: manager.requestLocation()
@@ -55,7 +59,11 @@ final class AppleMapService {
         request.naturalLanguageQuery = query
         request.region = MKCoordinateRegion(center: point.coordinate, latitudinalMeters: 80_000, longitudinalMeters: 80_000)
         let search = MKLocalSearch(request: request)
-        let response = try await search.start()
+        let response = try await withTaskCancellationHandler {
+            try await search.start()
+        } onCancel: {
+            Task { @MainActor in search.cancel() }
+        }
         try Task.checkCancellation()
         return response.mapItems.compactMap { item in
             let point = GeoPoint(item.placemark.coordinate)
@@ -76,7 +84,11 @@ final class AppleMapService {
             request.destination = MKMapItem(placemark: MKPlacemark(coordinate: target.point.coordinate))
             request.transportType = .automobile
             let directions = MKDirections(request: request)
-            let response = try await directions.calculate()
+            let response = try await withTaskCancellationHandler {
+                try await directions.calculate()
+            } onCancel: {
+                Task { @MainActor in directions.cancel() }
+            }
             try Task.checkCancellation()
             guard let leg = response.routes.first else { throw RideError.serviceUnavailable }
             var coordinates = Array(repeating: CLLocationCoordinate2D(), count: leg.polyline.pointCount)

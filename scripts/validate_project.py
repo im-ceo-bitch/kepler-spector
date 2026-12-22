@@ -10,14 +10,56 @@ assert len(ids)==len(set(ids)) and len(ids)>30
 refs=set(re.findall(r'\b[0-9A-F]{24}\b',project))
 assert refs==set(ids),f'Unresolved PBX identifiers: {refs-set(ids)}'
 for path in re.findall(r'path = "(Spector[^\"]+)";',project):
-    if path not in ('Spector.app','SpectorTests.xctest'):
+    if path not in ('Spector.app','SpectorTests.xctest','SpectorUITests.xctest','SpectorRideWidget.appex'):
         assert (root/path).exists(),f'Missing project reference {path}'
 for swift in root.glob('Spector/**/*.swift'):
     rel=swift.relative_to(root).as_posix(); assert rel in project, f'Unlinked source {rel}'
 for swift in root.glob('SpectorTests/**/*.swift'):
     rel=swift.relative_to(root).as_posix(); assert rel in project,f'Unlinked test {rel}'
-scheme=ET.parse(root/'Spector.xcodeproj/xcshareddata/xcschemes/Spector.xcscheme')
-assert all(n.attrib['BlueprintIdentifier'] in ids for n in scheme.iter('BuildableReference'))
+for swift in root.glob('SpectorUITests/**/*.swift'):
+    assert swift.relative_to(root).as_posix() in project, f'Unlinked UI test {swift}'
+for scheme_path in (root/'Spector.xcodeproj/xcshareddata/xcschemes').glob('*.xcscheme'):
+    scheme=ET.parse(scheme_path)
+    assert all(n.attrib['BlueprintIdentifier'] in ids for n in scheme.iter('BuildableReference'))
+def obj(name):
+    key=hashlib.sha256(name.encode()).hexdigest()[:24].upper()
+    return key,next(line for line in project.splitlines() if line.strip().startswith(key+' = '))
+def edge(parent,child,expected=True):
+    assert (obj(child)[0] in obj(parent)[1]) == expected,(parent,child,expected)
+for target in ['app','widget']:
+    edge('target:'+target,'phase:'+target+':sources')
+    edge('target:'+target,'phase:'+target+':resources')
+    edge('phase:'+target+':sources','build:'+target+':attributes')
+    edge('build:'+target+':attributes','file:RideActivityAttributes.swift')
+    for cfg in ('Debug','Release'):
+        settings=obj('cfg:'+target+':'+cfg)[1]
+        assert 'MARKETING_VERSION = "0.5.0"' in settings and 'CURRENT_PROJECT_VERSION = "5"' in settings
+        if target=='widget':
+            assert 'APPLICATION_EXTENSION_API_ONLY = "YES"' in settings
+            assert 'app.spector.passenger.RideActivity' in settings
+for swift in root.glob('SpectorRideWidget/*.swift'):
+    ref='build:widget:'+swift.relative_to(root).as_posix()
+    edge('phase:widget:sources',ref)
+    edge('phase:app:sources',ref,False)
+edge('phase:widget:resources','build:widget:strings')
+edge('phase:widget:resources','build:widget:assets')
+edge('build:widget:strings','variant:Localizable.strings')
+edge('target:app','widget-dependency')
+edge('widget-dependency','target:widget')
+edge('target:app','phase:embed-widget')
+edge('phase:embed-widget','build:embed-widget')
+edge('build:embed-widget','file:SpectorRideWidget.appex')
+assert 'dstSubfolderSpec = 13' in obj('phase:embed-widget')[1]
+info=plistlib.loads((root/'Spector/Resources/Spector-Info.plist').read_bytes())
+assert info['NSSupportsLiveActivities'] and 'spector' in info['CFBundleURLTypes'][0]['CFBundleURLSchemes']
+widget_info=plistlib.loads((root/'SpectorRideWidget/Info.plist').read_bytes())
+assert widget_info['NSExtension']['NSExtensionPointIdentifier']=='com.apple.widgetkit-extension'
+for catalog in (root/'SpectorRideWidget/Assets.xcassets').rglob('Contents.json'):
+    for item in json.loads(catalog.read_text()).get('images',[]):
+        assert (catalog.parent/item['filename']).stat().st_size>0
+widget=(root/'SpectorRideWidget/SpectorRideWidget.swift').read_text()
+assert all(t in widget for t in ('ActivityConfiguration(', 'compactLeading:', 'compactTrailing:', 'minimal:', 'DynamicIslandExpandedRegion(', 'context.isStale'))
+assert 'driverName' not in widget and 'plate:' not in widget and 'rideURL' in widget
 resources=root/'Spector/Resources'
 for catalog in (resources/'Assets.xcassets').rglob('Contents.json'):
     data=json.loads(catalog.read_text()); assert data['info']['version']==1
@@ -41,9 +83,28 @@ for name in ['SpectorMark','SpectorMarkDark']:
     assert (resources/'Assets.xcassets'/f'{name}.imageset/mark.png').stat().st_size>0
 for name in ['03-white-wordmark.png','04-black-wordmark.png']:
     assert (root/'docs/brand-sources'/name).stat().st_size>0
-assert 'MARKETING_VERSION = "0.2.0"' in project and 'CURRENT_PROJECT_VERSION = "2"' in project
+assert 'MARKETING_VERSION = "0.5.0"' in project and 'CURRENT_PROJECT_VERSION = "5"' in project
 assert 'SpectorRootView(store: trip, location: location)' in (root/'Spector/App/SpectorApp.swift').read_text()
 assert 'ProgressiveMapBlur()' in (root/'Spector/Features/RideHomeView.swift').read_text()
+native=(root/'Spector/Design/NativeRidePresentation.swift').read_text()
+assert '.presentationDetents(RidePanelPosition.detents' in native
+assert '.presentationBackground(Color.spectorSurface)' in native
+assert '.presentationBackgroundInteraction(.enabled(upThrough:' in native
+assert '.presentationContentInteraction(.resizes)' in native
+assert '.interactiveDismissDisabled(true)' in native
+assert 'DragGesture' not in (root/'Spector/Features/RidePanel.swift').read_text()
+assert 'panelExpanded' not in (root/'Spector/Core/TripStore.swift').read_text()
+home=(root/'Spector/Features/RideHomeView.swift').read_text()
+assert home.count('Map(position:')==1 and 'NativeRidePresentation(' in home
+design=(root/'Spector/Design/DesignSystem.swift').read_text()
+assert '#available(iOS 26.0, *)' in design and '.glassEffect(.regular.interactive(), in: Circle())' in design
+for source in ['RidePanel.swift','ActiveRidePanel.swift','BookingReviewView.swift','BookingOptions.swift']:
+    assert 'glassEffect' not in (root/'Spector/Features'/source).read_text()
+settings=(root/'Spector/Features/ProfileView.swift').read_text()
+assert '.listStyle(.insetGrouped)' in settings and 'NavigationStack(path:' in settings
+assert '.searchable(text:' in settings and 'PhotosPicker(' in settings
+assert 'SettingsNotice.current' in settings and 'notices.count' in settings
+
 
 privacy=plistlib.loads((resources/'PrivacyInfo.xcprivacy').read_bytes()); assert privacy['NSPrivacyTracking'] is False
 rows=[line.split('\t') for line in (root/'scripts/localizations.tsv').read_text().splitlines() if line]
@@ -52,12 +113,24 @@ for n,lang in enumerate(('en','ru','ar'),1):
     path=resources/f'{lang}.lproj/Localizable.strings'; text=path.read_text(); found=dict(re.findall(r'^"([^"\n]+)" = "(.*)";$',text,re.M)); assert set(found)==keys,(lang,keys-set(found))
     assert all(found[r[0]]==r[n] for r in rows),lang
 # Carefully limit matching to localization families to avoid SF Symbols/product IDs.
-pattern=re.compile(r'"((?:common|map|panel|address|location|fare|route|payment|preferences|preference|order|ride\.phase|safety|profile|appearance|language|history|privacy|support|backend|demo|error)\.[A-Za-z][\w.]*)"')
-ignore={'map.layers.3d','location.fill','location.circle.fill','fare.','address.','fare.standard','fare.comfort','fare.business','preference.','ride.phase.','appearance.','ride.map','ride.book'}
+pattern=re.compile(r'"((?:activity|active|common|map|panel|address|location|fare|route|payment|preferences|preference|order|ride\.phase|safety|profile|settings|appearance|language|history|privacy|support|backend|demo|error|booking)\.[A-Za-z][\w.]*)"')
+ignore={'map.layers.3d','location.fill','location.circle.fill','fare.','address.','fare.standard','fare.comfort','fare.business','preference.','ride.phase.','appearance.','ride.map','ride.book','settings.root','settings.open','booking.panel','booking.destination','booking.reverse','booking.addStop','booking.fareDetails','booking.payment','booking.wishes','booking.search','booking.addressError','booking.reviewScreen','booking.submissionError','booking.confirm','booking.refreshOffer','booking.activeStatus'}
 missing=set()
-for path in root.glob('Spector/**/*.swift'):
-    for k in pattern.findall(path.read_text()):
+for phase in ['searching','assigned','arrived','inProgress','completed','cancelled']:
+    assert 'ride.phase.'+phase in keys
+    if phase not in ('searching','cancelled'): assert 'active.next.'+phase in keys
+for path in [*root.glob('Spector/**/*.swift'),*root.glob('SpectorRideWidget/*.swift')]:
+    source=re.sub(r'\.accessibilityIdentifier\("[^"]*"\)','',path.read_text())
+    for k in pattern.findall(source):
         if k not in keys and k not in ignore: missing.add(k)
+review=(root/'Spector/Features/BookingReviewView.swift').read_text()
+store=(root/'Spector/Core/TripStore.swift').read_text()
+assert 'store.confirmBooking(review)' in review and 'store.makeReview()' in home
+assert 'guard reviewStatus(review) == .ready' in store
+assert 'store.book()' not in ''.join(p.read_text() for p in root.glob('Spector/**/*.swift'))
+for asset in ['SpectorStandard','SpectorComfortCard','SpectorBusinessCard']:
+    data=json.loads((resources/'Assets.xcassets'/f'{asset}.imageset/Contents.json').read_text())
+    assert len(data['images'])==1 and (resources/'Assets.xcassets'/f'{asset}.imageset'/data['images'][0]['filename']).stat().st_size>1000
 assert not missing,f'Missing or ambiguous localization keys: {missing}'
 # No credential-bearing production API, no forced unwrap in native client.
 for path in root.glob('Spector/**/*.swift'):

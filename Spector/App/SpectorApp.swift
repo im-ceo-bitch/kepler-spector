@@ -4,7 +4,14 @@ import SwiftUI
 @MainActor
 struct SpectorApp: App {
     @StateObject private var preferences = AppPreferences()
-    @StateObject private var trip = TripStore()
+    @StateObject private var trip = TripStore(service: DemoRideService(archive: SpectorApp.activeArchive))
+
+    private static var activeArchive: ActiveRideArchive? {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-isolatedUITest") { return nil }
+        #endif
+        return .application
+    }
     @StateObject private var location = LocationProvider()
     var body: some Scene {
         WindowGroup {

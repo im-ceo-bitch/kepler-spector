@@ -9,10 +9,11 @@ struct SpectorRootView: View {
     @ObservedObject var location: LocationProvider
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showingSplash = true
+    @State private var panelReady = false
 
     var body: some View {
         ZStack {
-            RideHomeView(store: store, location: location)
+            RideHomeView(store: store, location: location, splashFinished: panelReady)
                 .allowsHitTesting(!showingSplash)
                 .accessibilityHidden(showingSplash)
 
@@ -23,13 +24,20 @@ struct SpectorRootView: View {
             }
         }
         .task {
-            guard showingSplash else { return }
+            guard !panelReady else { return }
             do {
-                try await Task.sleep(nanoseconds: reduceMotion ? 180_000_000 : 1_180_000_000)
-                try Task.checkCancellation()
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.27)) {
-                    showingSplash = false
+                if showingSplash {
+                    try await Task.sleep(nanoseconds: reduceMotion ? 50_000_000 : SpectorMotion.splashHold)
+                    try Task.checkCancellation()
+                    withAnimation(reduceMotion ? nil : SpectorMotion.splashExit) {
+                        showingSplash = false
+                    }
+                    if !reduceMotion {
+                        try await Task.sleep(nanoseconds: SpectorMotion.splashFade)
+                    }
                 }
+                try Task.checkCancellation()
+                panelReady = true
             } catch {
                 // A disappearing root cancels its structured task.
             }
@@ -78,10 +86,10 @@ private struct SpectorSplashView: View {
             do {
                 try await Task.sleep(nanoseconds: 60_000_000)
                 try Task.checkCancellation()
-                withAnimation(.easeOut(duration: 0.66)) { markVisible = true }
+                withAnimation(SpectorMotion.brand) { markVisible = true }
                 try await Task.sleep(nanoseconds: 140_000_000)
                 try Task.checkCancellation()
-                withAnimation(.easeOut(duration: 0.63)) { wordmarkVisible = true }
+                withAnimation(SpectorMotion.brand) { wordmarkVisible = true }
             } catch {
                 // No deferred callbacks can outlive the splash view.
             }
