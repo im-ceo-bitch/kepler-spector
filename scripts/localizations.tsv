@@ -1,0 +1,118 @@
+common.ok	OK	ОК	حسنًا
+common.close	Close	Закрыть	إغلاق
+common.done	Done	Готово	تم
+common.back	Back	Назад	رجوع
+common.clear	Clear	Очистить	مسح
+common.retry	Try again	Повторить	حاول مجددًا
+common.error	Something went wrong	Что-то пошло не так	حدث خطأ
+common.min	min	мин	دقيقة
+map.layers	Map layers	Слои карты	طبقات الخريطة
+map.locate	My location	Моё местоположение	موقعي
+map.route	Show route	Показать маршрут	عرض المسار
+map.pickup	Pickup	Подача	الوصول إليك
+map.destination	Destination	Назначение	الوجهة
+map.stop	Stop	Остановка	محطة
+panel.collapse	Collapse ride panel	Свернуть панель заказа	طي لوحة الطلب
+panel.expand	Expand ride panel	Развернуть панель заказа	توسيع لوحة الطلب
+address.pickup	From	Откуда	من
+address.destination	To	Куда	إلى
+address.stop	Stop	Остановка	محطة
+address.addStop	Add a stop	Добавить остановку	إضافة محطة
+address.removeStop	Remove stop	Удалить остановку	إزالة المحطة
+address.chooseDestination	Where to?	Куда поедем?	إلى أين؟
+address.search	Search address	Поиск адреса	البحث عن عنوان
+address.mapPick	Choose on map	Выбрать на карте	اختر على الخريطة
+address.mapInstruction	Move the map to choose a point.	Переместите карту для выбора точки.	حرّك الخريطة لتحديد نقطة.
+address.confirmPin	Confirm location	Подтвердить точку	تأكيد الموقع
+address.examples	Example destinations	Примеры мест	وجهات تجريبية
+address.results	Search results	Результаты поиска	نتائج البحث
+address.searchUnavailable	Search unavailable. Try again or choose on the map.	Поиск недоступен. Повторите или выберите на карте.	البحث غير متاح. حاول مجددًا أو اختر على الخريطة.
+address.noResults	No results. Try another address.	Ничего не найдено. Укажите другой адрес.	لا توجد نتائج. جرّب عنوانًا آخر.
+location.title	Current location	Текущее местоположение	الموقع الحالي
+location.denied	Location access is off. Choose an address or allow location in Settings.	Геолокация отключена. Выберите адрес или разрешите доступ в настройках.	الوصول إلى الموقع مغلق. اختر عنوانًا أو اسمح بالوصول في الإعدادات.
+location.unavailable	Couldn't determine your location. Choose an address instead.	Не удалось определить местоположение. Выберите адрес вручную.	تعذّر تحديد موقعك. اختر عنوانًا بدلًا من ذلك.
+fare.choose	Choose your ride	Выберите автомобиль	اختر رحلتك
+fare.standard.description	Everyday rides	Повседневные поездки	رحلات يومية
+fare.comfort.description	Extra comfort	Повышенный комфорт	راحة إضافية
+fare.business.description	Premium vehicle	Премиальный автомобиль	سيارة متميزة
+fare.fourSeats	Up to 4 seats	До 4 мест	حتى 4 مقاعد
+fare.details	Vehicle class	Класс автомобиля	فئة السيارة
+fare.unavailable	No quotes available. Check the route and try again.	Тарифы недоступны. Проверьте маршрут и повторите.	الأسعار غير متاحة. تحقق من المسار وحاول مجددًا.
+route.unavailable	Route unavailable	Маршрут недоступен	المسار غير متاح
+payment.title	Payment	Оплата	الدفع
+payment.cash	Cash (demo)	Наличные (демо)	نقدًا (تجريبي)
+payment.demoCard	Test card	Тестовая карта	بطاقة تجريبية
+payment.demoDisclaimer	No real card details are collected and no payment is charged in demo mode.	Реквизиты реальной карты не собираются, средства в демо не списываются.	لا يتم جمع بيانات بطاقات حقيقية أو خصم أي أموال في الوضع التجريبي.
+preferences.title	Ride preferences	Пожелания	تفضيلات الرحلة
+preferences.choose	Options	Настроить	الخيارات
+preferences.selected	Selected	Выбрано	تم الاختيار
+preferences.disclaimer	These preferences are stored for this demo request. Availability will be confirmed by the live platform when integrated.	Пожелания добавляются в демо-заказ. Доступность будет подтверждаться платформой после интеграции.	تُحفظ التفضيلات لهذا الطلب التجريبي. سيؤكد النظام توفرها عند تفعيل الخدمة.
+preference.childSeat	Child seat	Детское кресло	مقعد طفل
+preference.quiet	Quiet ride	Тихая поездка	رحلة هادئة
+preference.luggage	Extra luggage	Дополнительный багаж	أمتعة إضافية
+preference.pet	With a pet	С питомцем	مع حيوان أليف
+order.book	Request ride	Заказать	اطلب رحلة
+ride.phase.searching	Finding your driver	Поиск водителя	جارٍ البحث عن سائق
+ride.phase.assigned	Driver assigned	Водитель назначен	تم تعيين السائق
+ride.phase.arrived	Driver has arrived	Водитель ожидает	وصل السائق
+ride.phase.inProgress	On your way	В пути	في الطريق
+ride.phase.completed	Trip complete	Поездка завершена	اكتملت الرحلة
+ride.phase.cancelled	Trip cancelled	Поездка отменена	أُلغيت الرحلة
+ride.demoDriver	Demo driver · no real vehicle	Демо-водитель · не реальная машина	سائق تجريبي · لا توجد سيارة حقيقية
+ride.demoAdvance	Next demo stage	Следующий этап демо	المرحلة التجريبية التالية
+ride.cancel	Cancel request	Отменить заказ	إلغاء الطلب
+ride.cancelConfirm	Cancel this demo ride?	Отменить демонстрационную поездку?	هل تريد إلغاء الرحلة التجريبية؟
+ride.rate	Rate your demo trip	Оцените демо-поездку	قيّم الرحلة التجريبية
+ride.new	New ride	Новая поездка	رحلة جديدة
+safety.title	Safety	Безопасность	السلامة
+safety.checkCar	In a real ride, verify the plate and driver before entering.	В реальной поездке проверяйте номер автомобиля и водителя перед посадкой.	في الرحلة الحقيقية تحقق من لوحة السيارة والسائق قبل الركوب.
+safety.emergency	In an emergency, contact local emergency services directly.	В экстренной ситуации обращайтесь напрямую в местные экстренные службы.	في حالة الطوارئ اتصل بخدمات الطوارئ المحلية مباشرة.
+safety.shareDemo	Share demo reference	Поделиться номером демо-заказа	مشاركة مرجع الطلب التجريبي
+safety.disclaimer	Live tracking, emergency routing and real driver communication are not connected in this build.	Живое отслеживание, экстренная связь и чат с реальным водителем не подключены.	التتبع المباشر والاتصال في الطوارئ والتواصل مع السائق الحقيقي غير مفعّلة في هذا الإصدار.
+profile.title	Profile	Профиль	الملف الشخصي
+profile.guest	Guest account	Гостевой режим	حساب ضيف
+profile.mobility	Your mobility	Ваши поездки	تنقلاتك
+profile.history	Trip history	История поездок	سجل الرحلات
+profile.saved	Saved places	Сохранённые адреса	الأماكن المحفوظة
+profile.noSaved	No saved places	Нет сохранённых адресов	لا توجد أماكن محفوظة
+profile.addSaved	Add a saved place	Добавить адрес	إضافة مكان محفوظ
+profile.settings	Settings	Настройки	الإعدادات
+profile.privacy	Privacy	Конфиденциальность	الخصوصية
+profile.support	Support	Поддержка	الدعم
+profile.developer	Development	Разработка	التطوير
+profile.version	Version	Версия	الإصدار
+appearance.title	Appearance	Оформление	المظهر
+appearance.system	System	Системное	النظام
+appearance.light	Light	Светлое	فاتح
+appearance.dark	Dark	Тёмное	داكن
+language.title	Language	Язык	اللغة
+history.empty	No trips yet	Пока нет поездок	لا توجد رحلات بعد
+history.emptyDetail	Complete or cancel a demo ride to see it here.	Завершите или отмените демо-заказ, чтобы увидеть его здесь.	أكمل رحلة تجريبية أو ألغها لتظهر هنا.
+history.id	Reference	Номер	المرجع
+history.total	Demo total	Демо-стоимость	المجموع التجريبي
+history.repeat	Repeat route	Повторить маршрут	تكرار المسار
+history.share	Share reference	Поделиться номером	مشاركة المرجع
+history.noReceipt	This is not a payment receipt. No transaction was made.	Это не платёжный чек. Транзакция не совершалась.	هذا ليس إيصال دفع. لم تُجرَ أي معاملة.
+history.details	Trip details	Детали поездки	تفاصيل الرحلة
+privacy.location	Location is requested only when you choose to use it. Background tracking is not enabled.	Геолокация запрашивается только по Вашему действию. Фоновое отслеживание не включено.	يُطلب الموقع فقط عندما تختار استخدامه. لا يعمل التتبع في الخلفية.
+privacy.demoData	Demo routes, ride history and saved places stay in memory until the app closes. Appearance and language settings are stored locally.	Демо-маршруты, историю и адреса храним в памяти до закрытия приложения. Язык и тему сохраняем локально.	تبقى الرحلات والأماكن التجريبية في الذاكرة حتى إغلاق التطبيق. تُحفظ إعدادات اللغة والمظهر محليًا.
+privacy.backend	Map search and routing use Apple MapKit. Optional backend diagnostics send only health requests to the address you provide.	Поиск и маршруты используют Apple MapKit. Диагностика отправляет только health-запросы по указанному Вами адресу.	يستخدم البحث والمسار خرائط Apple. يرسل التشخيص الاختياري طلبات فحص فقط إلى العنوان الذي تدخله.
+support.demo	Spector is currently in demo mode. Live customer support is not connected.	Spector работает в демо-режиме. Живая поддержка пока не подключена.	يعمل Spector في الوضع التجريبي. دعم العملاء المباشر غير متاح.
+support.emergency	Do not use this demo to request emergency assistance.	Не используйте демо для запроса экстренной помощи.	لا تستخدم هذا الإصدار التجريبي لطلب المساعدة الطارئة.
+backend.title	Backend diagnostics	Диагностика бэкенда	تشخيص الخادم
+backend.explanation	Checks the Rust Core v1 public health endpoints over HTTPS. Does not enable real orders or send location data.	Проверяет публичные health-эндпоинты Rust Core v1 по HTTPS. Не включает реальные заказы и не отправляет геолокацию.	يفحص نقاط الصحة العامة لخادم Rust Core v1 عبر HTTPS. لا يفعّل الطلبات الحقيقية ولا يرسل بيانات الموقع.
+backend.check	Check connection	Проверить подключение	فحص الاتصال
+backend.status	Connection status	Статус соединения	حالة الاتصال
+backend.ready	Core reports ready	Core готов	الخادم الأساسي جاهز
+backend.notReady	Core is not ready	Core не готов	الخادم الأساسي غير جاهز
+backend.failed	Could not reach the configured backend.	Не удалось связаться с указанным бэкендом.	تعذّر الوصول إلى الخادم المحدد.
+demo.notice	Demo mode · no real booking	Демо-режим · без реального заказа	وضع تجريبي · لا يوجد طلب حقيقي
+error.invalidRoute	Choose different valid pickup, stop and destination points.	Выберите разные допустимые точки отправления, остановок и назначения.	اختر نقاط انطلاق وتوقف ووجهة صالحة ومختلفة.
+error.expiredQuote	The quote expired. Refresh prices and try again.	Срок цены истёк. Обновите тарифы и повторите.	انتهت صلاحية العرض. حدّث الأسعار وحاول مجددًا.
+error.incorrectQuote	The quote no longer matches your route. Refresh prices.	Цена больше не соответствует маршруту. Обновите тарифы.	لم يعد العرض يطابق مسارك. حدّث الأسعار.
+error.conflict	A trip already exists or the request conflicts with the previous one.	Поездка уже существует или запрос конфликтует с предыдущим.	توجد رحلة بالفعل أو يتعارض الطلب مع طلب سابق.
+error.noRide	Trip not found.	Поездка не найдена.	لم يتم العثور على الرحلة.
+error.invalidTransition	This action is not available at the current trip stage.	Действие недоступно на текущем этапе поездки.	هذا الإجراء غير متاح في المرحلة الحالية.
+error.serviceUnavailable	Service unavailable. Try again.	Сервис недоступен. Попробуйте снова.	الخدمة غير متاحة. حاول مجددًا.
+address.clearDestination	Clear destination	Очистить назначение	مسح الوجهة
+map.demoVehicle	Demo vehicle	Демо-автомобиль	سيارة تجريبية
