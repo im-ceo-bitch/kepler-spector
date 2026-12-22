@@ -17,6 +17,15 @@ final class BookingVisualTests: XCTestCase {
         app.launchArguments = ["-appearance", theme, "-language", "en",
                                "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-isolatedUITest"]
         app.launch()
+        let comfort = app.buttons["home.card.comfort"]
+        XCTAssertTrue(comfort.waitForExistence(timeout: 25))
+        XCTAssertTrue(app.buttons["booking.search"].exists)
+        XCTAssertFalse(app.buttons["booking.review"].exists)
+        capture(app, name: "00-home-\(theme)")
+        comfort.tap()
+        let venue = app.buttons["address.example.kingdom"]
+        XCTAssertTrue(venue.waitForExistence(timeout: 10))
+        venue.tap()
         let review = app.buttons["booking.review"]
         XCTAssertTrue(review.waitForExistence(timeout: 25))
         let predicate = NSPredicate(format: "enabled == true AND hittable == true")
@@ -28,7 +37,11 @@ final class BookingVisualTests: XCTestCase {
         // requiring the separate confirmation screen.
         let standard = app.buttons["fare.standard"]
         XCTAssertTrue(standard.waitForExistence(timeout: 8))
-        if !standard.isHittable { app.swipeUp() }
+        if !standard.isHittable {
+            let current = app.buttons["fare.comfort"]
+            if current.exists && current.isHittable { current.swipeRight() }
+            if !standard.isHittable { app.swipeUp() }
+        }
         XCTAssertTrue(standard.isHittable)
         standard.tap()
         review.tap()
@@ -107,11 +120,12 @@ final class BookingVisualTests: XCTestCase {
         app.launch()
         // Wait for the persistent sheet to finish mounting before tapping the
         // avatar on the exposed map.
-        XCTAssertTrue(app.buttons["booking.review"].waitForExistence(timeout: 25))
+        XCTAssertTrue(app.buttons["booking.search"].waitForExistence(timeout: 25))
         let avatar = app.buttons["settings.open"]
         let available = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"),
                                                  object: avatar)
         XCTAssertEqual(XCTWaiter.wait(for: [available], timeout: 12), .completed)
+        capture(app, name: "00-home-\(language)-\(theme)")
         avatar.tap()
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "settings.account")
             .firstMatch.waitForExistence(timeout: 10))

@@ -215,9 +215,52 @@ settings.tripDate	Requested	Дата заказа	تاريخ الطلب
 settings.rating	Your rating	Ваша оценка	تقييمك
 settings.quotedPrice	Quoted fare	Цена при заказе	السعر المعروض
 settings.invalidURL	Enter an HTTPS address without sign-in details, a query or a fragment.	Введите HTTPS-адрес без данных для входа, параметров и фрагмента.	أدخل عنوان HTTPS من دون بيانات دخول أو معلمات استعلام أو جزء مرجعي.
-settings.localData	An active demo ride can be restored for 8 hours. The device copy is deleted when the ride ends or the app reopens after expiry. Trip history and saved places last for this session. Your profile and settings stay on this device.	Демо-поездку можно восстановить в течение 8 часов. Её копия удаляется при завершении, отмене или открытии приложения после истечения срока. История и адреса доступны до закрытия приложения. Профиль и настройки хранятся на устройстве.	يمكن استعادة الرحلة التجريبية خلال ٨ ساعات. تُحذف النسخة المحلية عند انتهاء الرحلة أو إلغائها أو عند فتح التطبيق بعد انقضاء المهلة. يبقى السجل والأماكن لهذه الجلسة فقط وتُحفظ الإعدادات والملف الشخصي على الجهاز.
+settings.localData	An active demo ride can be restored for 8 hours. The device copy is deleted when the ride ends or the app reopens after expiry. Trip history and recent addresses last for this session. Your profile and settings stay on this device.	Демо-поездку можно восстановить в течение 8 часов. Её копия удаляется при завершении, отмене или открытии приложения после истечения срока. История поездок и недавние адреса доступны до закрытия приложения. Профиль и настройки хранятся на устройстве.	يمكن استعادة الرحلة التجريبية خلال ٨ ساعات. تُحذف النسخة المحلية عند انتهاء الرحلة أو إلغائها أو عند فتح التطبيق بعد انقضاء المهلة. يبقى سجل الرحلات والعناوين الأخيرة لهذه الجلسة فقط وتُحفظ الإعدادات والملف الشخصي على الجهاز.
 activity.demo	Demo	Демо	تجريبي
 activity.stale	Check ride status	Уточните статус поездки	تحقّق من حالة الرحلة
 activity.open	Open ride details	Открыть поездку	فتح تفاصيل الرحلة
 activity.pickup	Pickup around	Подача около	وصول السيارة نحو
 activity.arrival	Arrival around	Прибытие около	الوصول نحو
+address.airportTitle	Choose an airport	Выберите аэропорт	اختر مطارًا
+address.airportSearch	Airport, terminal or address	Аэропорт, терминал или адрес	المطار أو الصالة أو العنوان
+address.airportNearby	Near your pickup	Рядом с местом подачи	بالقرب من نقطة الانطلاق
+address.airportEmpty	Try an airport name or pick a terminal on the map.	Введите название аэропорта или выберите терминал на карте.	أدخل اسم المطار أو اختر الصالة على الخريطة.
+fare.xl.description	A minivan for your group	Минивэн для компании	سيارة عائلية للمجموعات
+fare.electric.description	An all-electric ride	Поездка на электромобиле	رحلة بسيارة كهربائية بالكامل
+fare.sixSeats	Up to 6 seats	До 6 мест	حتى 6 مقاعد
+booking.xlFeature	Three rows of seats	Три ряда сидений	ثلاثة صفوف من المقاعد
+booking.electricFeature	Quiet electric motor	Тихий электродвигатель	محرك كهربائي هادئ
+home.where	Where to?	Куда едем?	إلى أين؟
+home.category.standard	Standard	Standard	ستاندرد
+home.category.comfort	Comfort	Comfort	كومفورت
+home.category.business	Business	Business	بزنس
+home.category.xl	XL	XL	XL
+home.category.airport	Airport	Аэропорт	المطار
+home.category.electric	Electric	Electric	كهربائية
+home.home	Home	Дом	المنزل
+home.work	Work	Работа	العمل
+home.saveAndUse	Save this shortcut and open the route	Сохранить адрес и открыть маршрут	حفظ العنوان وفتح المسار
+home.use	Open route. Touch and hold to edit.	Открыть маршрут. Удерживайте для изменения адреса.	فتح المسار. اضغط مطوّلًا للتعديل.
+home.edit	Edit address	Изменить адрес	تعديل العنوان
+home.remove	Remove shortcut	Удалить адрес	إزالة العنوان
+home.removeQuestion	Remove this shortcut?	Удалить адрес с главного экрана?	إزالة العنوان من الشاشة الرئيسية؟
+home.shortcutError	Couldn’t save the address. Please try again.	Не удалось сохранить адрес. Повторите попытку.	تعذر حفظ العنوان. حاول مجددًا.
+home.choosePlace	Choose a destination	Выбрать место назначения	اختر وجهة
+home.editPickup	Change pickup	Изменить место подачи	تغيير نقطة الانطلاق
+home.from	Pickup from	Подача от	وصول خلال
+home.back	Back to home	На главный экран	العودة للرئيسية
+home.privacy	Home, Work and trip plans stay on this device until you remove them.	Адреса «Дом», «Работа» и планы поездок хранятся на этом устройстве до удаления.	يُحفظ عنوانا المنزل والعمل وخطط الرحلات على هذا الجهاز حتى تحذفها.
+plan.title	Trip plans	Планы поездок	خطط الرحلات
+plan.note	Plans stay on this device. Open the route when you are ready to book. A driver is never requested automatically.	Планы хранятся на этом устройстве. Когда будете готовы заказать машину, откройте маршрут. Заказ не отправляется автоматически.	تُحفظ الخطط على هذا الجهاز. افتح المسار عندما تكون مستعدًا للحجز. لن يتم طلب سيارة تلقائيًا.
+plan.add	New plan	Новый план	خطة جديدة
+plan.edit	Edit plan	Изменить план	تعديل الخطة
+plan.delete	Delete plan	Удалить план	حذف الخطة
+plan.confirmDelete	Delete this trip plan?	Удалить план поездки?	هل تريد حذف خطة الرحلة؟
+plan.open	Open route	Открыть маршрут	فتح المسار
+plan.save	Save plan	Сохранить план	حفظ الخطة
+plan.date	Departure date	Дата поездки	تاريخ الرحلة
+plan.time	Departure time	Время выезда	وقت المغادرة
+plan.invalidTime	Choose a future departure time.	Укажите время выезда в будущем.	اختر وقت مغادرة لاحقًا.
+plan.unavailable	Couldn’t read your plans	Не удалось открыть планы	تعذّر فتح الخطط
+plan.writeError	Couldn’t save your changes. Please try again.	Не удалось сохранить изменения. Попробуйте ещё раз.	تعذّر حفظ التغييرات. حاول مجددًا.
+home.recenter	Return to pickup	Вернуться к точке подачи	العودة إلى نقطة الانطلاق

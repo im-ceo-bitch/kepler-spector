@@ -92,7 +92,26 @@ final class BookingReviewTests: XCTestCase {
     @MainActor
     func testDistinctVehicleArtworkIsBundled() {
         let names = FareClass.allCases.map(\.image)
-        XCTAssertEqual(Set(names).count, 3)
-        for name in names { XCTAssertNotNil(UIImage(named: name), name) }
+        XCTAssertEqual(Set(names).count, FareClass.allCases.count)
+        for name in Set(names + FareClass.allCases.map(\.detailImage)) {
+            XCTAssertNotNil(UIImage(named: name), name)
+        }
+    }
+
+    func testHomeClassesHaveLocalizedCapacityAndFeatures() throws {
+        XCTAssertEqual(FareClass.allCases.map(\.title), ["Standard", "Comfort", "Business", "XL", "Electric"])
+        XCTAssertEqual(FareClass.allCases.map(\.seatCount), [4, 4, 4, 6, 4])
+        XCTAssertEqual(FareClass.xl.seatTitleKey, "fare.sixSeats")
+        for code in ["en", "ru", "ar"] {
+            let path = try XCTUnwrap(Bundle.main.path(forResource: code, ofType: "lproj"))
+            let translations = try XCTUnwrap(Bundle(path: path))
+            for fare in FareClass.allCases {
+                for key in fare.featureKeys + [fare.descriptionKey, fare.seatTitleKey] {
+                    let localized = translations.localizedString(forKey: key, value: nil, table: nil)
+                    XCTAssertNotEqual(localized, key, "\(code) · \(key)")
+                    XCTAssertFalse(localized.isEmpty)
+                }
+            }
+        }
     }
 }

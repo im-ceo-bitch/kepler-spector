@@ -34,34 +34,30 @@ struct TripDraft: Codable, Hashable, Sendable {
 }
 
 enum FareClass: String, CaseIterable, Codable, Identifiable, Sendable {
-    case standard, comfort, business
+    case standard, comfort, business, xl, electric
     var id: String { rawValue }
-    var title: String { rawValue.capitalized }
+    var title: String { self == .xl ? "XL" : rawValue.capitalized }
     var image: String {
         switch self {
         case .standard: return "SpectorStandard"
         case .comfort: return "SpectorComfortCard"
         case .business: return "SpectorBusinessCard"
+        case .xl: return "SpectorXL"
+        case .electric: return "SpectorElectric"
         }
     }
     var detailImage: String {
         switch self {
-        case .standard: return "SpectorStandard"
+        case .standard, .xl, .electric: return image
         case .comfort: return "SpectorWhite"
         case .business: return "SpectorBusiness"
         }
     }
-    var seatCount: Int { 4 } // Illustrative class capacity, not a driver guarantee.
-    var featureKeys: [String] {
-        switch self {
-        case .standard: return ["booking.standardFeature", "booking.airConditioning"]
-        case .comfort: return ["booking.comfortFeature", "booking.airConditioning"]
-        case .business: return ["booking.businessFeature", "booking.airConditioning"]
-        }
-    }
-    var descriptionKey: String {
-        switch self { case .standard: return "fare.standard.description"; case .comfort: return "fare.comfort.description"; case .business: return "fare.business.description" }
-    }
+    /// Illustrative maximum for the selected class in the sandbox.
+    var seatCount: Int { self == .xl ? 6 : 4 }
+    var seatTitleKey: String { seatCount == 6 ? "fare.sixSeats" : "fare.fourSeats" }
+    var featureKeys: [String] { ["booking.\(rawValue)Feature", "booking.airConditioning"] }
+    var descriptionKey: String { "fare.\(rawValue).description" }
 }
 
 struct Money: Codable, Hashable, Sendable {

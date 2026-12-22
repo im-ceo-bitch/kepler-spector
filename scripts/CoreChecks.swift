@@ -82,6 +82,174 @@ private final class Checks {
         try verify(validate(quote, preferences: []) == .changed, "Changed preferences")
     }
 
+    func homeCatalog() throws {
+        let draft = TripDraft(destination: nil)
+        let expected: [(HomeCategory, String, FareClass?)] = [
+            (.comfort, "comfort", .comfort), (.business, "business", .business),
+            (.xl, "xl", .xl), (.airport, "airport", nil),
+            (.standard, "standard", .standard), (.electric, "electric", .electric)
+        ]
+        try verify(HomeCategory.allCases == expected.map { $0.0 }, "Home photo order")
+        for (index, entry) in expected.enumerated() {
+            let (category, name, fare) = entry
+            try verify(category.column == index % 2 && category.row == index / 2, "Photo grid \(name)")
+            try verify(category.identifier == name && category.titleKey == "home.category." + name, "Card ID \(name)")
+            try verify(category.fare == fare, "Class mapping \(name)")
+            let place: RidePlace = category == .airport ? .airport : .kafd
+            let result = try HomeChoice(place: place, category: category).resolve(in: draft, selected: .business)
+            try verify(result.fare == (fare ?? .business), "Selected class \(name)")
+            try verify(result.draft.destination == place && result.draft.pickup == .olaya && result.draft.isValid,
+                       "Valid route from \(name)")
+        }
+        let search = try HomeChoice(place: .kingdom).resolve(in: draft, selected: .electric)
+        try verify(search.fare == .electric, "Search preserves selected class")
+        let failures: [(TripDraft, RidePlace, DraftEditError)] = [
+            (draft, .olaya, .duplicatePoint),
+            (draft, RidePlace(name: "  \n", point: RidePlace.kafd.point), .invalidPoint),
+            (draft, RidePlace(name: "Outside", point: .init(latitude: 91, longitude: 1)), .invalidPoint),
+            (TripDraft(), .airport, .unavailable),
+            (TripDraft(destination: nil, stops: [.kingdom]), .kafd, .unavailable)
+        ]
+        for (source, place, reason) in failures {
+            let original = source
+            do {
+                _ = try HomeChoice(place: place, category: .xl).resolve(in: source, selected: .comfort)
+                throw CheckFailure("Invalid home selection accepted")
+            } catch let error as DraftEditError {
+                try verify(error == reason && original == source, "Reject home selection atomically")
+            }
+        }
+        try verify(draft.destination == nil && draft.stops.isEmpty, "Resolver leaves initial route intact")
+        for width: CGFloat in [300, 320, 375, 393, 430] {
+            let normal = HomeGridLayout(width: width, height: 520, enlarged: false)
+            let large = HomeGridLayout(width: width, height: 520, enlarged: true)
+            let small = HomeGridLayout(width: width, height: 215, enlarged: false)
+            try verify(normal.columns == (width < 315 ? 1 : 2), "Column count at \(width)")
+            try verify(large.columns == 1 && large.tileHeight >= 154, "Large text at \(width)")
+            try verify(small.tileHeight > 0 && small.tileHeight <= normal.tileHeight, "Short sheet at \(width)")
+            if normal.columns == 2 {
+                try verify(144 + normal.tileHeight * 2 + HomeGridLayout.gap <= 520, "Two visible rows at \(width)")
+            }
+        }
+        for (width, height, header) in [(375, 380, 144), (393, 475, 144), (402, 487, 153), (430, 533, 144)] {
+            let grid = HomeGridLayout(width: CGFloat(width), height: CGFloat(height),
+                                      enlarged: false, header: CGFloat(header))
+            let bottom = CGFloat(header) + 2 * grid.tileHeight + HomeGridLayout.gap
+            try verify(bottom <= CGFloat(height), "Second row fits at \(width)")
+            try verify(bottom + HomeGridLayout.gap >= CGFloat(height), "Third row below fold at \(width)")
+        }
+    }
+
+    func shortcuts(file: URL) async throws {
+        let archive = ShortcutArchive(file: file)
+        try verify(try await archive.load().isEmpty, "No shortcut file on first launch")
+        var book = ShortcutBook()
+        book[.home] = .kingdom
+        book[.work] = .kafd
+        try await archive.save(book)
+        let restarted = ShortcutArchive(file: file)
+        try verify(try await restarted.load() == book, "Both shortcuts survive restart")
+        var bad = book
+        bad[.work] = RidePlace(name: " ", point: RidePlace.airport.point)
+        do {
+            try await archive.save(bad)
+            throw CheckFailure("Invalid shortcut accepted")
+        } catch DraftEditError.invalidPoint {
+            try verify(try await restarted.load() == book, "Invalid save preserved shortcuts")
+        }
+        book[.home] = nil
+        try await archive.save(book)
+        let remaining = try await restarted.load()
+        try verify(remaining[.home] == nil && remaining[.work] == .kafd, "Remove only Home")
+        book[.work] = nil
+        try await archive.save(book)
+        try verify(!FileManager.default.fileExists(atPath: file.path), "Remove last shortcut file")
+        try verify(try await restarted.load().isEmpty, "Shortcuts empty after removal")
+        let isolated = ShortcutArchive(file: nil)
+        try await isolated.save(remaining)
+        try verify(try await isolated.load() == remaining, "Isolated shortcut storage")
+    }
+
+    func plans(file: URL) async throws {
+        let now = Date(timeIntervalSince1970: 1_700_000_001)
+        let departure = TripPlan.suggestedDeparture(after: now)
+        try verify((1800..<2100).contains(departure.timeIntervalSince(now)), "Half-hour lead time")
+        try verify(departure.timeIntervalSince1970.truncatingRemainder(dividingBy: 300) == 0, "Five-minute boundary")
+        let first = TripPlan(draft: TripDraft(destination: .airport), fare: .xl, departure: departure)
+        let last = TripPlan(draft: TripDraft(), fare: .electric, departure: departure.addingTimeInterval(500))
+        let archive = TripPlanArchive(file: file)
+        try verify(try await archive.load().isEmpty, "No plans file on first launch")
+        try verify(try await archive.save(last, now: now) == [last], "Save plan")
+        try verify(try await archive.save(first, now: now) == [first, last], "Departure order")
+        let restarted = TripPlanArchive(file: file)
+        try verify(try await restarted.load() == [first, last], "Plans survive restart")
+        var changed = first
+        changed.fare = .business
+        changed.departure = last.departure.addingTimeInterval(500)
+        try verify(try await archive.save(changed, now: now) == [last, changed], "Edit replaces and reorders")
+        for reason in [TripPlanError.invalidRoute, .invalidTime] {
+            var invalid = changed
+            if reason == .invalidTime { invalid.departure = now }
+            else { invalid.draft.destination = nil }
+            do {
+                _ = try await archive.save(invalid, now: now)
+                throw CheckFailure("Invalid plan accepted")
+            } catch let error as TripPlanError {
+                try verify(error == reason, "Plan validation")
+                try verify(try await restarted.load() == [last, changed], "Rejected edit preserved plans")
+            }
+        }
+        try verify(try await archive.remove(id: first.id) == [last], "Delete only selected plan")
+        try verify(try await archive.remove(id: last.id).isEmpty, "Delete last plan")
+        try verify(!FileManager.default.fileExists(atPath: file.path), "Empty plans file removed")
+        try verify(try await restarted.load().isEmpty, "Missing plans after removal")
+        let corrupt = try JSONEncoder().encode([first, first])
+        try corrupt.write(to: file)
+        do {
+            _ = try await archive.save(last, now: now)
+            throw CheckFailure("Duplicate IDs silently overwritten")
+        } catch TripPlanError.unreadable {
+            try verify(try Data(contentsOf: file) == corrupt, "Corrupt archive preserved")
+        }
+    }
+
+    func fareCatalog() async throws {
+        let service = DemoRideService()
+        let draft = TripDraft(destination: .airport)
+        let offers = try await service.quotes(for: draft)
+        try verify(offers.map(\.fare) == FareClass.allCases, "Each fare can be quoted for the airport")
+        try verify(offers.map(\.fare.title) == ["Standard", "Comfort", "Business", "XL", "Electric"], "Class titles")
+        try verify(offers.map(\.fare.seatCount) == [4, 4, 4, 6, 4], "Passenger capacities")
+        try verify(offers.map(\.total.minorUnits) == [1800, 2400, 3900, 3200, 2700], "Sandbox totals")
+        try verify(offers.map(\.pickupMinutes) == [3, 4, 5, 6, 7], "Pickup times per class")
+        try verify(Set(offers.map(\.fare.image)).count == offers.count, "Separate class artwork")
+        try verify(Set(offers.map(\.id)).count == offers.count, "Separate quote identities")
+        let stopped = try draft.editing(.appendStop, place: .kafd)
+        let revised = try await service.quotes(for: stopped)
+        try verify(revised.map(\.total.minorUnits) == offers.map { $0.total.minorUnits + 500 }, "Per-class stop cost")
+        let previews = DemoRideService.sampleQuotes(for: draft, expiresAt: Date().addingTimeInterval(300))
+        for preview in previews {
+            try await rejects(.incorrectQuote, "Preview-only \(preview.fare.title) quote") {
+                try await service.book(.init(idempotencyKey: UUID(), draft: draft, quote: preview,
+                                             payment: .cash, preferences: []))
+            }
+        }
+        for quote in offers {
+            let review = BookingReview(draft: draft, quote: quote, payment: .cash, preferences: [.luggage], route: nil)
+            let ride = try await service.book(review.request(idempotencyKey: UUID()))
+            let assigned = try await service.advance(id: ride.id)
+            let fare = quote.fare
+            try verify(assigned.assignment?.vehicle == "Spector \(fare.title)", "Matched vehicle for \(fare.title)")
+            try verify(assigned.request.quote == quote, "Assigned quote unchanged for \(fare.title)")
+            let restored = try JSONDecoder().decode(Ride.self, from: JSONEncoder().encode(assigned))
+            try verify(restored == assigned, "Saved \(fare.title) ride round-trip")
+            let status = RideActivitySnapshot(ride: assigned, demo: true, language: "ru", eta: nil, verified: Date())
+            try verify(status.state.fare == fare.title, "Activity presents \(fare.title)")
+            let cancelled = try await service.cancel(id: ride.id)
+            try verify(cancelled.phase == .cancelled, "Cancelled \(fare.title) ride")
+        }
+    }
+
     func lifecycle(archive: ActiveRideArchive) async throws -> Ride {
         let empty = DemoRideService(archive: archive)
         try verify(try await empty.recoverActiveRide() == nil, "Empty start")
@@ -90,7 +258,7 @@ private final class Checks {
         }
         let draft = try TripDraft().editing(.appendStop, place: .kafd)
         let quotes = try await empty.quotes(for: draft)
-        try verify(quotes.map(\.fare) == [.standard, .comfort, .business], "Published fare order")
+        try verify(quotes.map(\.fare) == [.standard, .comfort, .business, .xl, .electric], "Published fare order")
         guard let quote = quotes.first(where: { $0.fare == .comfort }) else {
             throw CheckFailure("Missing comfort fare")
         }
@@ -316,12 +484,16 @@ private final class Checks {
             defer { try? FileManager.default.removeItem(at: directory) }
             let archive = ActiveRideArchive(file: directory.appendingPathComponent("session/active.json"))
             try checks.routeEdits()
+            try checks.homeCatalog()
+            try await checks.shortcuts(file: directory.appendingPathComponent("shortcuts/items.json"))
+            try await checks.plans(file: directory.appendingPathComponent("plans/items.json"))
+            try await checks.fareCatalog()
             let assigned = try await checks.lifecycle(archive: archive)
             try checks.archiveChecks(assigned, archive: archive)
             try checks.updates(assigned)
             try checks.links(assigned.id)
             try checks.activities(assigned)
-            print("PASS: \(checks.count) Swift assertions for route, booking, recovery, lifecycle, telemetry, ETA, links and activity policy")
+            print("PASS: \(checks.count) Swift assertions for home, shortcuts, local plans, route, booking, recovery, lifecycle, telemetry, ETA, links and activity policy")
         } catch {
             FileHandle.standardError.write(Data("FAIL: \(error)\n".utf8))
             exit(1)

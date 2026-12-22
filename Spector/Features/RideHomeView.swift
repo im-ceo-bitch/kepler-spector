@@ -5,7 +5,21 @@ import Combine
 
 private enum HomeSheet: Identifiable {
     case address(AddressTarget), payment, preferences, profile, fare(FareClass), review(BookingReview), safety
-    var id: String { switch self { case .address(let target): return "address-\(target)"; case .payment: return "payment"; case .preferences: return "preferences"; case .profile: return "profile"; case .fare(let fare): return "fare-\(fare.rawValue)"; case .review(let review): return "review-\(review.quote.id)"; case .safety: return "safety" } }
+    case choose(HomeCategory?), shortcut(HomeShortcut, Bool), plans
+    var id: String {
+        switch self {
+        case .address(let target): return "address-\(target)"
+        case .payment: return "payment"
+        case .preferences: return "preferences"
+        case .profile: return "profile"
+        case .fare(let fare): return "fare-\(fare.rawValue)"
+        case .review(let review): return "review-\(review.quote.id)"
+        case .safety: return "safety"
+        case .choose(let category): return category?.identifier ?? "destination"
+        case .shortcut(let slot, _): return "shortcut-\(slot.rawValue)"
+        case .plans: return "plans"
+        }
+    }
 }
 
 @MainActor
@@ -20,6 +34,10 @@ struct RideHomeView: View {
     @State private var panelHeight: CGFloat = 0
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Namespace private var mapScope
+    @Namespace private var cardSpace
+    @StateObject private var artwork = HomeArtwork()
+    @State private var deferredChoice: HomeChoice?
+    @State private var removeRoute = false
     @Environment(\.scenePhase) private var scenePhase
     @State private var sheet: HomeSheet?
     @State private var locationAlert = false
@@ -49,31 +67,67 @@ struct RideHomeView: View {
         store.centerOnDraft()
     }
 
-    var body: some View {
+    private var mapCanvas: some View {
         GeometryReader { geometry in
+            let covered = ridePanelVisible
+                ? min(panelHeight > 0 ? panelHeight : geometry.size.height * 0.61, max(0, geometry.size.height - 134))
+                : 0
             ZStack(alignment: .top) {
-                PassengerMap(store: store, viewport: store.viewport, location: location, mapScope: mapScope)
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
-                        // Reserve the settled panel height so route content and
-                        // native map attribution are not intended to sit below it.
-                        Color.clear
-                            .frame(height: ridePanelVisible ? min(panelHeight > 0 ? panelHeight : geometry.size.height * 0.61, max(0, geometry.size.height - 120)) : 0)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                    .ignoresSafeArea(edges: .top)
-                // Extend the blur behind the status bar without moving the
-                // actual controls out of their safe-area layout.
+                PassengerMap(store: store, viewport: store.viewport, location: location, mapScope: mapScope) {
+                    if store.ready, sheet == nil { sheet = .address(.pickup) }
+                }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    Color.clear.frame(height: covered)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    Color.clear.frame(height: store.isHome ? min(145, geometry.size.height * 0.22) : 70)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+                .ignoresSafeArea(edges: .top)
                 ProgressiveMapBlur()
-                    .frame(height: geometry.safeAreaInsets.top + (reduceTransparency ? 110 : 174))
+                    .frame(height: geometry.safeAreaInsets.top + (reduceTransparency ? 60 : 114))
                     .offset(y: -geometry.safeAreaInsets.top)
-
                 header
                     .padding(.horizontal, 16)
                     .padding(.top, 7)
                     .environment(\.layoutDirection, .leftToRight)
             }
+            .overlay(alignment: .bottomTrailing) {
+                if store.isHome && ridePanelVisible && panelSelection != .large {
+                    MapGlassControls {
+                        HStack(spacing: 8) {
+                            HomeReturnButton(viewport: store.viewport, recenter: store.centerOnDraft)
+                            locationButton
+                        }
+                    }
+                        .padding(.trailing, 15)
+                        .padding(.bottom, covered + 18)
+                        .animation(SpectorMotion.panel(reduceMotion: reduceMotion), value: covered)
+                        .transition(.opacity)
+                }
+            }
         }
+    }
+
+    private var locationButton: some View {
+        MapRoundButton(icon: "location.fill", label: "map.locate") {
+            guard !location.isRequesting else { return }
+            centeringOnUser = true
+            location.request()
+        }
+        .accessibilityIdentifier("home.locate")
+        .overlay(alignment: .topTrailing) {
+            if location.isRequesting {
+                ProgressView().controlSize(.mini).padding(4)
+                    .background(Color.spectorSurface, in: Circle()).allowsHitTesting(false)
+            }
+        }
+    }
+
+    var body: some View {
+        mapCanvas
+        .task { await artwork.load() }
         .task { await store.start() }
         .task(id: scenePhase == .active ? store.observedRideID : nil) {
             if scenePhase == .active, let id = store.observedRideID { await store.observeStatus(id: id) }
@@ -102,6 +156,10 @@ struct RideHomeView: View {
             guard centeringOnUser, let value else { return }
             centeringOnUser = false
             if sheet == nil {
+                if store.isHome {
+                    let fix = RidePlace(name: appPreferences.localized("location.title"), point: GeoPoint(value.coordinate))
+                    if let error = store.applyAddress(fix, target: .pickup) { store.errorKey = error.titleKey }
+                }
                 withAnimation(SpectorMotion.panel(reduceMotion: reduceMotion)) { store.focusOnLocation(value) }
             }
         }
@@ -124,15 +182,14 @@ struct RideHomeView: View {
             if size.isAccessibilitySize { setPanel(.full) }
         }
         .onChange(of: store.draft.destination) { _, destination in
-            if destination != nil && panelSelection == RidePanelPosition.compact.detent {
-                setPanel(.expanded)
-            }
+            if !dynamicType.isAccessibilitySize { setPanel(.expanded) }
         }
         // Nested sheets are hosted by the persistent ride sheet, avoiding
         // competing presentations from the map's underlying controller.
         .sheet(isPresented: $ridePanelVisible) {
-            NativeRidePresentation(selection: $panelSelection, measuredHeight: $panelHeight) {
-                Group { ridePanel }
+            NativeRidePresentation(selection: $panelSelection, measuredHeight: $panelHeight, home: store.isHome) {
+                ZStack { ridePanel }
+                    .animation(SpectorMotion.panel(reduceMotion: reduceMotion), value: store.isHome)
                     .animation(SpectorMotion.reveal(reduceMotion: reduceMotion), value: store.ride?.id)
                     .alert("location.title", isPresented: $locationAlert) {
                         Button("common.ok", role: .cancel) { location.clearError() }
@@ -140,11 +197,50 @@ struct RideHomeView: View {
                     .alert("common.error", isPresented: Binding(get: { store.errorKey != nil }, set: { if !$0 { store.errorKey = nil } })) {
                         Button("common.ok", role: .cancel) { store.errorKey = nil }
                     } message: { Text(LocalizedStringKey(store.errorKey ?? "error.serviceUnavailable")) }
-                    .sheet(item: $sheet) { item in
+                    .confirmationDialog("address.clearStops", isPresented: $removeRoute, titleVisibility: .visible) {
+                        Button("address.clearDestination", role: .destructive) { store.clearDestination() }
+                        Button("common.back", role: .cancel) {}
+                    }
+                    .sheet(item: $sheet, onDismiss: applyChoice) { item in
                         destination(for: item)
                     }
             }
         }
+    }
+
+    /// Keep the zoom source alive until the OS has finished dismissing search.
+    private func applyChoice() {
+        guard let next = deferredChoice else { return }
+        deferredChoice = nil
+        store.choose(next)
+    }
+
+    private func prepare(_ choice: HomeChoice) -> DraftEditError? {
+        if let issue = store.validate(choice) { return issue }
+        deferredChoice = choice
+        return nil
+    }
+
+    private func showDestinations(_ category: HomeCategory?) {
+        guard sheet == nil, deferredChoice == nil else { return }
+        if category != nil { selectionHaptic() }
+        sheet = .choose(category)
+    }
+
+    private func quickRide(_ place: RidePlace) {
+        guard sheet == nil, deferredChoice == nil else { return }
+        let choice = HomeChoice(place: place)
+        if let error = store.validate(choice) { store.errorKey = error.titleKey; return }
+        selectionHaptic()
+        store.choose(choice)
+    }
+
+    private func returnHome() {
+        guard !store.actionBusy else { return }
+        if store.draft.stops.isEmpty {
+            selectionHaptic()
+            store.clearDestination()
+        } else { removeRoute = true }
     }
 
     private func setPanel(_ position: RidePanelPosition) {
@@ -167,13 +263,42 @@ struct RideHomeView: View {
                             expand: { setPanel(dynamicType.isAccessibilitySize ? .full : .expanded) },
                             liveFailed: live.startFailed, onRetryLive: syncActivity,
                             onSafety: { sheet = .safety })
+        } else if store.isHome {
+            HomePanel(store: store, artwork: artwork, namespace: cardSpace, destination: showDestinations,
+                      plan: { sheet = .plans },
+                      shortcut: { slot, use in sheet = .shortcut(slot, use) }, quickRide: quickRide)
+                .transition(reduceMotion ? .identity : .opacity)
         } else {
-            RidePanel(store: store, address: { sheet = .address($0) }, pay: { sheet = .payment }, wishes: { sheet = .preferences }, details: { sheet = .fare($0) }, review: { if let review = store.makeReview() { sheet = .review(review) } })
+            RidePanel(store: store, address: { sheet = .address($0) }, pay: { sheet = .payment }, wishes: { sheet = .preferences }, details: { sheet = .fare($0) }, review: { if let review = store.makeReview() { sheet = .review(review) } }, home: returnHome)
+                .transition(reduceMotion ? .identity : .opacity.combined(with: .offset(y: 12)))
         }
     }
 
     @ViewBuilder private func destination(for item: HomeSheet) -> some View {
         switch item {
+        case .choose(let category):
+            AddressSearchView(store: store, location: location, target: .destination,
+                              customTitle: category.flatMap { $0 == .airport ? nil : LocalizedStringKey($0.titleKey) },
+                              airportMode: category == .airport) { place in
+                prepare(HomeChoice(place: place, category: category))
+            }
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+            .presentationBackground(Color(uiColor: .systemGroupedBackground))
+            .homeZoom(category, in: cardSpace, reduced: reduceMotion)
+        case .shortcut(let slot, let rideNow):
+            AddressSearchView(store: store, location: location, target: .destination,
+                              customTitle: LocalizedStringKey(slot.titleKey)) { place in
+                if rideNow, let error = prepare(HomeChoice(place: place)) { return error }
+                store.updateShortcut(slot, place: place)
+                return nil
+            }
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+        case .plans:
+            PlanSheet(store: store, location: location)
+                .presentationDetents([.large]).presentationDragIndicator(.visible)
+                .presentationBackground(Color(uiColor: .systemGroupedBackground))
         case .address(let target):
             AddressSearchView(store: store, location: location, target: target)
                 .presentationDragIndicator(.visible)
@@ -209,42 +334,53 @@ struct RideHomeView: View {
                 }
                 .accessibilityIdentifier("settings.open")
             }
-            HStack(spacing: 8) {
-                // Scoped, explicitly placed MapKit controls cannot compete
-                // with the app's own profile button for the same corner.
-                MapCompass(scope: mapScope)
-                MapScaleView(scope: mapScope)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .allowsHitTesting(false)
-                Spacer(minLength: 0)
-                MapGlassControls {
-                    HStack(spacing: 8) {
-                        MapRoundButton(icon: store.satellite ? "map" : "square.3.layers.3d", label: "map.layers") {
-                            store.satellite.toggle()
-                            selectionHaptic()
-                        }
-                        MapRoundButton(icon: "location.fill", label: "map.locate") {
-                            centeringOnUser = true
-                            location.request()
-                        }
-                        .overlay(alignment: .topTrailing) {
-                            if location.isRequesting {
-                                ProgressView()
-                                    .controlSize(.mini)
-                                    .padding(4)
-                                    .background(Color.spectorSurface, in: Circle())
-                                    .allowsHitTesting(false)
+            if !store.isHome {
+                HStack(spacing: 8) {
+                    MapCompass(scope: mapScope)
+                    MapScaleView(scope: mapScope)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .allowsHitTesting(false)
+                    Spacer(minLength: 0)
+                    MapGlassControls {
+                        HStack(spacing: 8) {
+                            MapRoundButton(icon: store.satellite ? "map" : "square.3.layers.3d", label: "map.layers") {
+                                store.satellite.toggle()
+                                selectionHaptic()
                             }
-                        }
-                        MapRoundButton(icon: "arrow.up.left.and.arrow.down.right", label: "map.route") {
-                            withAnimation(SpectorMotion.panel(reduceMotion: reduceMotion)) { store.centerOnDraft() }
+                            locationButton
+                            MapRoundButton(icon: "arrow.up.left.and.arrow.down.right", label: "map.route") {
+                                withAnimation(SpectorMotion.panel(reduceMotion: reduceMotion)) { store.centerOnDraft() }
+                            }
                         }
                     }
                 }
+                .transition(.opacity)
             }
         }
     }
 
+}
+
+/// Only this control and MapKit subscribe to camera gestures. Restoring the
+/// chosen pickup must never require permission to read the device location.
+@MainActor
+private struct HomeReturnButton: View {
+    @ObservedObject var viewport: RideViewport
+    let recenter: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    var body: some View {
+        Group {
+            if viewport.camera.positionedByUser {
+                MapRoundButton(icon: "mappin.and.ellipse", label: "home.recenter") {
+                    withAnimation(SpectorMotion.panel(reduceMotion: reduced)) { recenter() }
+                }
+                .accessibilityIdentifier("home.recenter")
+                .transition(.opacity)
+            }
+        }
+        .animation(SpectorMotion.reveal(reduceMotion: reduced), value: viewport.camera.positionedByUser)
+    }
 }
 
 @MainActor
@@ -253,6 +389,7 @@ private struct PassengerMap: View {
     @ObservedObject var viewport: RideViewport
     @ObservedObject var location: LocationProvider
     let mapScope: Namespace.ID
+    let editPickup: () -> Void
     @State private var expiredFix: Date?
 
     private var demoVehicles: [GeoPoint] {
@@ -265,15 +402,21 @@ private struct PassengerMap: View {
                 MapPolyline(line).stroke(Color.white.opacity(0.9), lineWidth: 9)
                 MapPolyline(line).stroke(Color.black.opacity(0.85), lineWidth: 5)
             }
-            Annotation("map.pickup", coordinate: store.draft.pickup.point.coordinate, anchor: .bottom) {
-                VStack(spacing: 4) {
-                    if let quote = store.selectedQuote, store.ride == nil {
-                        HStack(spacing: 4) { Text("map.pickup"); Text(verbatim: "\(quote.pickupMinutes)"); Text("common.min") }
-                            .font(.caption.weight(.semibold)).foregroundStyle(.primary)
-                            .padding(.horizontal, 10).padding(.vertical, 7).background(.regularMaterial, in: Capsule())
+            if store.isHome {
+                Annotation("map.pickup", coordinate: store.draft.pickup.point.coordinate, anchor: .bottom) {
+                    PickupBeacon(name: store.draft.pickup.name, minutes: store.homeMinutes, edit: editPickup)
+                }
+            } else {
+                Annotation("map.pickup", coordinate: store.draft.pickup.point.coordinate, anchor: .bottom) {
+                    VStack(spacing: 4) {
+                        if let quote = store.selectedQuote, store.ride == nil {
+                            HStack(spacing: 4) { Text("map.pickup"); Text(verbatim: "\(quote.pickupMinutes)"); Text("common.min") }
+                                .font(.caption.weight(.semibold)).foregroundStyle(.primary)
+                                .padding(.horizontal, 10).padding(.vertical, 7).background(.regularMaterial, in: Capsule())
+                        }
+                        Image(systemName: "circle.inset.filled").font(.system(size: 22, weight: .semibold))
+                            .foregroundStyle(.black).padding(5).background(.white, in: Circle()).shadow(radius: 3)
                     }
-                    Image(systemName: "circle.inset.filled").font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(.black).padding(5).background(.white, in: Circle()).shadow(radius: 3)
                 }
             }
             ForEach(Array(store.draft.stops.enumerated()), id: \.offset) { index, place in

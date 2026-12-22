@@ -930,6 +930,7 @@ private struct InfoView: View {
                 Section {
                     Label("privacy.location", systemImage: "location")
                     Label("settings.localData", systemImage: "iphone")
+                    Label("home.privacy", systemImage: "house")
                     Label("privacy.backend", systemImage: "map")
                 }
                 Section {

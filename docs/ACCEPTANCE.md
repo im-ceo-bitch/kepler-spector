@@ -1,5 +1,9 @@
 # Acceptance and release gates
 
+## Block 06
+
+Follow the [home acceptance matrix](BLOCK_06.md). On a fresh install, verify that the ride panel opens with a blank destination. The two leading rows should be visible on a standard portrait phone. Lift to see the remaining classes. Test each journey through the existing review screen. Cancel search and ensure the fare and draft are unchanged. Confirm previously saved Home and Work survive a cold start. Verify that Open route from the calendar never places an order.
+
 ## Block 05
 
 Run the two native schemes with `bash scripts/test_ios.sh`. Check [the full matrix](BLOCK_05.md) for timeouts, real device, permission and interaction tests. Screenshots attached by iOS cover the app window only. Review the Dynamic Island and Lock Screen on supported hardware.
@@ -7,9 +11,9 @@ Run the two native schemes with `bash scripts/test_ios.sh`. Check [the full matr
 ## Block 04: vehicle selection and checkout
 
 - Run the separate `SpectorVisualQA` shared scheme and inspect actual result attachments for the vehicle row, confirmation and active ride in light and dark appearance. The screenshots are created only when the suite is run on Xcode.
-- Render BookingPreviews.swift on iPhone size, 320pt width and Arabic RTL; check Dynamic Type, Reduce Motion, tap targets, images and the price footer. Confirm all three classes remain individually identifiable and selection never changes the panel dimensions unnecessarily.
+- Render BookingPreviews.swift on iPhone size, 320pt width and Arabic RTL; check Dynamic Type, Reduce Motion, tap targets, images and the price footer. Confirm all five classes remain individually identifiable and selection never changes the panel dimensions unnecessarily.
 - Verify route editor with missing destination, duplicate point, add/replace/remove up to three stops and reversed stop order. Invalid edits must preserve the prior route.
-- Choose Standard, Comfort, Business; open vehicle class details, select and return; verify card and CTA prices agree. Change cash/test card and preferences, then open review. Verify every route point and exact quote, price and payment.
+- Choose Standard, Comfort, Business, XL and Electric. open vehicle class details, select and return; verify card and CTA prices agree. Change cash/test card and preferences, then open review. Verify every route point and exact quote, price and payment.
 - Cancel review: no ride exists. Confirm: exactly one demo ride. Double-taps, expiration, new offer with same price, changed route/payment/wishes, and retry must not silently book different details.
 - Boarding/active flow, demo mode disclosure, native map and settings remain accessible. Check all negative paths with offline MapKit and failed offer responses.
 - No live quote or dispatch authority has been implemented on the client. TestFlight is gated on Xcode build, tests and actual device checks.

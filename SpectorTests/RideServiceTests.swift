@@ -6,11 +6,42 @@ final class RideServiceTests: XCTestCase {
         let service = DemoRideService()
         let draft = TripDraft()
         let quotes = try await service.quotes(for: draft)
-        XCTAssertEqual(quotes.map(\.fare), [.standard, .comfort, .business])
-        XCTAssertEqual(quotes.map(\.total.minorUnits), [1800, 2400, 3900])
+        XCTAssertEqual(quotes.map(\.fare), [.standard, .comfort, .business, .xl, .electric])
+        XCTAssertEqual(quotes.map(\.total.minorUnits), [1800, 2400, 3900, 3200, 2700])
+        XCTAssertEqual(quotes.map(\.pickupMinutes), [3, 4, 5, 6, 7])
         var withStop = draft; withStop.stops = [.kafd]
         let stopQuotes = try await service.quotes(for: withStop)
-        XCTAssertEqual(stopQuotes[1].total.minorUnits, 2900)
+        XCTAssertEqual(stopQuotes.map(\.total.minorUnits), [2300, 2900, 4400, 3700, 3200])
+    }
+
+    func testEveryClassReachesAssignmentAndCanBeCancelled() async throws {
+        let service = DemoRideService()
+        let draft = TripDraft(destination: .airport)
+        let offers = try await service.quotes(for: draft)
+        for fare in FareClass.allCases {
+            let quote = try XCTUnwrap(offers.first { $0.fare == fare })
+            let review = BookingReview(draft: draft, quote: quote, payment: .cash, preferences: [.luggage], route: nil)
+            let ride = try await service.book(review.request(idempotencyKey: UUID()))
+            let assigned = try await service.advance(id: ride.id)
+            XCTAssertEqual(assigned.assignment?.vehicle, "Spector \(fare.title)")
+            XCTAssertEqual(assigned.request.quote, quote)
+            let restored = try JSONDecoder().decode(Ride.self, from: JSONEncoder().encode(assigned))
+            XCTAssertEqual(restored, assigned)
+            let cancelled = try await service.cancel(id: ride.id)
+            XCTAssertEqual(cancelled.phase, .cancelled)
+        }
+    }
+
+    func testPreviewQuotesCannotBeSubmitted() async throws {
+        let service = DemoRideService()
+        let draft = TripDraft()
+        let previewOffers = DemoRideService.sampleQuotes(for: draft, expiresAt: Date().addingTimeInterval(300))
+        let quote = try XCTUnwrap(previewOffers.first { $0.fare == .xl })
+        do {
+            _ = try await service.book(.init(idempotencyKey: UUID(), draft: draft, quote: quote,
+                                             payment: .cash, preferences: []))
+            XCTFail("Unregistered preview quote accepted")
+        } catch RideError.incorrectQuote {}
     }
     func testBookingReplayDoesNotCreateDuplicate() async throws {
         let service = DemoRideService(), draft = TripDraft()

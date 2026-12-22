@@ -113,7 +113,7 @@ struct FareDetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if choices.count > 1 {
-                        if dynamicType >= .xxLarge {
+                        if dynamicType >= .xxLarge || choices.count > 3 {
                             classPicker.pickerStyle(.menu)
                         } else {
                             classPicker.pickerStyle(.segmented)
@@ -135,7 +135,7 @@ struct FareDetailView: View {
                     }
                     Divider()
                     VStack(alignment: .leading, spacing: 14) {
-                        Label("fare.fourSeats", systemImage: "person.2")
+                        Label(LocalizedStringKey(fare.seatTitleKey), systemImage: "person.2")
                         ForEach(fare.featureKeys, id: \.self) { key in
                             Label(LocalizedStringKey(key), systemImage: "checkmark")
                         }

@@ -4,7 +4,7 @@ import SwiftUI
 @MainActor
 struct SpectorApp: App {
     @StateObject private var preferences = AppPreferences()
-    @StateObject private var trip = TripStore(service: DemoRideService(archive: SpectorApp.activeArchive))
+    @StateObject private var trip = TripStore(service: DemoRideService(archive: SpectorApp.activeArchive), shortcuts: .passenger())
 
     private static var activeArchive: ActiveRideArchive? {
         #if DEBUG

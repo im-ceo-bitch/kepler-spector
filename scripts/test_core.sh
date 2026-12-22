@@ -28,6 +28,7 @@ fi
 "$compiler" "$@" -swift-version 5 -whole-module-optimization -parse-as-library -module-name SpectorCoreChecks \
   -module-cache-path "$build/modules" \
   Spector/Core/Models.swift Spector/Core/BookingReview.swift \
+  Spector/Core/HomeCatalog.swift Spector/Core/TripPlan.swift \
   Spector/Core/RideService.swift Spector/Core/ActiveRide.swift \
   Shared/RideActivityAttributes.swift Spector/Core/RideActivityPolicy.swift \
   scripts/CoreChecks.swift -o "$build/spector-checks"

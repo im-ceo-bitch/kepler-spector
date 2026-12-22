@@ -52,3 +52,15 @@ enum RideFeedback {
         }
     }
 }
+
+struct HomeCardPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(!reduced && configuration.isPressed ? 0.968 : 1)
+            .opacity(configuration.isPressed ? 0.87 : 1)
+            .animation(SpectorMotion.touch(down: configuration.isPressed, reduceMotion: reduced),
+                       value: configuration.isPressed)
+    }
+}

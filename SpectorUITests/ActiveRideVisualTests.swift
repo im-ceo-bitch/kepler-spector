@@ -55,6 +55,8 @@ final class ActiveRideVisualTests: XCTestCase {
         app.launchArguments = ["-appearance", theme, "-language", "en", "-AppleLanguages", "(en)",
                                "-AppleLocale", "en_US", "-isolatedUITest"]
         app.launch()
+        tap("booking.search", in: app)
+        tap("address.example.kingdom", in: app)
         tap("booking.review", in: app)
         tap("booking.confirm", in: app)
         return app

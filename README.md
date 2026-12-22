@@ -1,16 +1,22 @@
-# SPECTOR Passenger — iOS 0.5.0
+# SPECTOR Passenger — iOS 0.6.0
 
-Native SwiftUI passenger client for Spector's Saudi-first mobility experience. This is the cumulative fifth source milestone, with a **local demo ride service**. It does not place real bookings, collect payment details, send driver dispatch requests, authenticate passengers, or provide live emergency support.
+Native SwiftUI passenger client for Spector's Saudi-first mobility experience. This is the cumulative sixth source milestone, with a **local demo ride service**. It does not place real bookings, collect payment details, send driver dispatch requests, authenticate passengers, or provide live emergency support.
+
+## Block 06
+
+See [Home screen and validation](docs/BLOCK_06.md). Open Spector to choose a destination, pick a class or search for an airport. The home sheet also provides Home and Work shortcuts and a local calendar for trip plans. Plans have no automatic dispatch. The first two rows contain Comfort, Business, XL and Airport. Lift the panel for Standard, Electric and recent places.
+
+The map and avatar stay mounted across route selection. The image atlas is local. The booking flow still uses a separate review and confirmation. Home and Work and local plans persist until removed. The existing session history, server boundary and Live Activity flow are preserved.
 
 ## Block 05
 
-See [Active ride, motion and QA](docs/BLOCK_05.md) for the audit and device checks. This single tree contains all five milestones. The standard app and widget use iOS 17 or newer. The extension is embedded by the host target. Live Activity updates use local ActivityKit calls. The local simulation advances with explicitly labeled demo controls. Remote driver events and APNs are separate integrations.
+See [Active ride, motion and QA](docs/BLOCK_05.md) for the audit and device checks. This single tree contains all six milestones. The standard app and widget use iOS 17 or newer. The extension is embedded by the host target. Live Activity updates use local ActivityKit calls. The local simulation advances with explicitly labeled demo controls. Remote driver events and APNs are separate integrations.
 
 ## Open on macOS
 
-1. Extract the ZIP into the repository root, overwriting the previous version 0.4.0 files. The cumulative archive is also suitable for a fresh repository.
+1. Extract the ZIP into the repository root, overwriting the previous version 0.5.0 files. The cumulative archive is also suitable for a fresh repository.
 2. Open `Spector.xcodeproj` with Xcode 26 or newer recommended for Liquid Glass (iOS 17+ deployment target). Xcode 16 uses the native Material fallback.
-3. Select the shared `Spector` scheme and an available iPhone simulator; Run.
+3. Select the shared `Spector` scheme and an available iPhone simulator. Then run the project.
 4. For a physical device or TestFlight, select your Apple Developer team, confirm the available bundle identifier (`app.spector.passenger` is provisional), and configure signing for **both** the app and its embedded extension (app.spector.passenger.RideActivity). Keep the app identifier as the extension’s prefix if you change it. No signing secrets are included.
 
 ```sh
@@ -18,7 +24,7 @@ xcodebuild -list -project Spector.xcodeproj
 xcodebuild test -project Spector.xcodeproj -scheme Spector -destination 'platform=iOS Simulator,name=iPhone 16' CODE_SIGNING_ALLOWED=NO
 ```
 
-Choose an installed simulator name rather than assuming iPhone 16 is available. The GitHub Actions CI workflow automatically selects one. There is no automatic TestFlight deployment in this archive.
+Substitute an installed simulator name if needed. The GitHub Actions CI workflow automatically selects one. There is no automatic TestFlight deployment in this archive.
 
 ## Product experience
 
@@ -40,7 +46,7 @@ The `RideService` protocol is deliberately independent of Apple MapKit and of Ru
 
 ## Validation status
 
-Run `python3 scripts/validate_project.py` for structural checks, `bash scripts/test_core.sh` for the standalone Swift suite, and `bash scripts/test_ios.sh` on macOS for both XCTest schemes. This archive includes 29 unit tests and 7 UI tests. The Linux run covered the standalone core and the Swift parser. There was no iOS SDK, simulator, device or Instruments session. An Xcode build and device review remain outstanding.
+Run `python3 scripts/validate_project.py` for structural checks, `bash scripts/test_core.sh` for the standalone Swift suite, and `bash scripts/test_ios.sh` on macOS for both XCTest schemes. This archive includes 41 unit tests and 13 UI tests. The Linux run covered the standalone core and the Swift parser. There was no iOS SDK, simulator, device or Instruments session. An Xcode build and device review remain outstanding.
 
 See `docs/INTEGRATION.md` and `docs/ACCEPTANCE.md` for scope and next steps.
 
@@ -55,4 +61,4 @@ See [the implementation notes](docs/NATIVE_INTERACTION.md). The product uses the
 
 ## Cumulative block 04 — Vehicle selection and booking review
 
-See [ride booking architecture and QA](docs/RIDE_BOOKING.md). The passenger selects one of three illustrated fare classes, edits their route and optional stops, sets payment and wishes, reviews the exact price and confirms the immutable reviewed request. An expired or changed offer cannot submit without review. Source previews cover light/dark, smaller displays and RTL. The optional shared `SpectorVisualQA` scheme captures native screenshots in its result bundle when executed on macOS.
+See [ride booking architecture and QA](docs/RIDE_BOOKING.md). The passenger selects one of five illustrated fare classes, edits their route and optional stops, sets payment and wishes, reviews the exact price and confirms the immutable reviewed request. An expired or changed offer cannot submit without review. Source previews cover light/dark, smaller displays and RTL. The optional shared `SpectorVisualQA` scheme captures native screenshots in its result bundle when executed on macOS.

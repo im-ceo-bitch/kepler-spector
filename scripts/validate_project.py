@@ -33,7 +33,7 @@ for target in ['app','widget']:
     edge('build:'+target+':attributes','file:RideActivityAttributes.swift')
     for cfg in ('Debug','Release'):
         settings=obj('cfg:'+target+':'+cfg)[1]
-        assert 'MARKETING_VERSION = "0.5.0"' in settings and 'CURRENT_PROJECT_VERSION = "5"' in settings
+        assert 'MARKETING_VERSION = "0.6.0"' in settings and 'CURRENT_PROJECT_VERSION = "6"' in settings
         if target=='widget':
             assert 'APPLICATION_EXTENSION_API_ONLY = "YES"' in settings
             assert 'app.spector.passenger.RideActivity' in settings
@@ -83,7 +83,7 @@ for name in ['SpectorMark','SpectorMarkDark']:
     assert (resources/'Assets.xcassets'/f'{name}.imageset/mark.png').stat().st_size>0
 for name in ['03-white-wordmark.png','04-black-wordmark.png']:
     assert (root/'docs/brand-sources'/name).stat().st_size>0
-assert 'MARKETING_VERSION = "0.5.0"' in project and 'CURRENT_PROJECT_VERSION = "5"' in project
+assert 'MARKETING_VERSION = "0.6.0"' in project and 'CURRENT_PROJECT_VERSION = "6"' in project
 assert 'SpectorRootView(store: trip, location: location)' in (root/'Spector/App/SpectorApp.swift').read_text()
 assert 'ProgressiveMapBlur()' in (root/'Spector/Features/RideHomeView.swift').read_text()
 native=(root/'Spector/Design/NativeRidePresentation.swift').read_text()
@@ -98,7 +98,7 @@ home=(root/'Spector/Features/RideHomeView.swift').read_text()
 assert home.count('Map(position:')==1 and 'NativeRidePresentation(' in home
 design=(root/'Spector/Design/DesignSystem.swift').read_text()
 assert '#available(iOS 26.0, *)' in design and '.glassEffect(.regular.interactive(), in: Circle())' in design
-for source in ['RidePanel.swift','ActiveRidePanel.swift','BookingReviewView.swift','BookingOptions.swift']:
+for source in ['HomePanel.swift','RidePanel.swift','ActiveRidePanel.swift','BookingReviewView.swift','BookingOptions.swift']:
     assert 'glassEffect' not in (root/'Spector/Features'/source).read_text()
 settings=(root/'Spector/Features/ProfileView.swift').read_text()
 assert '.listStyle(.insetGrouped)' in settings and 'NavigationStack(path:' in settings
@@ -113,8 +113,8 @@ for n,lang in enumerate(('en','ru','ar'),1):
     path=resources/f'{lang}.lproj/Localizable.strings'; text=path.read_text(); found=dict(re.findall(r'^"([^"\n]+)" = "(.*)";$',text,re.M)); assert set(found)==keys,(lang,keys-set(found))
     assert all(found[r[0]]==r[n] for r in rows),lang
 # Carefully limit matching to localization families to avoid SF Symbols/product IDs.
-pattern=re.compile(r'"((?:activity|active|common|map|panel|address|location|fare|route|payment|preferences|preference|order|ride\.phase|safety|profile|settings|appearance|language|history|privacy|support|backend|demo|error|booking)\.[A-Za-z][\w.]*)"')
-ignore={'map.layers.3d','location.fill','location.circle.fill','fare.','address.','fare.standard','fare.comfort','fare.business','preference.','ride.phase.','appearance.','ride.map','ride.book','settings.root','settings.open','booking.panel','booking.destination','booking.reverse','booking.addStop','booking.fareDetails','booking.payment','booking.wishes','booking.search','booking.addressError','booking.reviewScreen','booking.submissionError','booking.confirm','booking.refreshOffer','booking.activeStatus'}
+pattern=re.compile(r'"((?:home|plan|activity|active|common|map|panel|address|location|fare|route|payment|preferences|preference|order|ride\.phase|safety|profile|settings|appearance|language|history|privacy|support|backend|demo|error|booking)\.[A-Za-z][\w.]*)"')
+ignore={'home.category.','map.layers.3d','location.fill','location.circle.fill','fare.','address.','fare.standard','fare.comfort','fare.business','preference.','ride.phase.','appearance.','ride.map','ride.book','settings.root','settings.open','booking.panel','booking.destination','booking.reverse','booking.addStop','booking.fareDetails','booking.payment','booking.wishes','booking.search','booking.addressError','booking.reviewScreen','booking.submissionError','booking.confirm','booking.refreshOffer','booking.activeStatus'}
 missing=set()
 for phase in ['searching','assigned','arrived','inProgress','completed','cancelled']:
     assert 'ride.phase.'+phase in keys
@@ -128,9 +128,21 @@ store=(root/'Spector/Core/TripStore.swift').read_text()
 assert 'store.confirmBooking(review)' in review and 'store.makeReview()' in home
 assert 'guard reviewStatus(review) == .ready' in store
 assert 'store.book()' not in ''.join(p.read_text() for p in root.glob('Spector/**/*.swift'))
-for asset in ['SpectorStandard','SpectorComfortCard','SpectorBusinessCard']:
+for asset in ['SpectorStandard','SpectorComfortCard','SpectorBusinessCard','SpectorHomeAtlas','SpectorXL','SpectorElectric']:
     data=json.loads((resources/'Assets.xcassets'/f'{asset}.imageset/Contents.json').read_text())
     assert len(data['images'])==1 and (resources/'Assets.xcassets'/f'{asset}.imageset'/data['images'][0]['filename']).stat().st_size>1000
+catalog=(root/'Spector/Features/HomePanel.swift').read_text()
+assert 'HomePanel(' in home and 'onDismiss: applyChoice' in home
+assert 'matchedTransitionSource(' in (root/'Spector/Design/HomeArtwork.swift').read_text()
+assert 'HomeCardPressStyle()' in catalog and 'DragGesture(' not in catalog
+assert 'HomeChoice' in store and 'TripDraft(destination: nil)' in store
+assert 'home.home' in keys and 'home.work' in keys
+for category in ['comfort','business','xl','airport','standard','electric']:
+    assert 'home.category.' + category in keys
+atlas=resources/'Assets.xcassets/SpectorHomeAtlas.imageset/art.png'
+assert struct.unpack('>II',atlas.read_bytes()[16:24])==(1122,1402)
+for model in ['HomeCatalog','TripPlan']:
+    assert 'Spector/Core/'+model+'.swift' in project
 assert not missing,f'Missing or ambiguous localization keys: {missing}'
 # No credential-bearing production API, no forced unwrap in native client.
 for path in root.glob('Spector/**/*.swift'):

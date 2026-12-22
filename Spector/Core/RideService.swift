@@ -37,16 +37,40 @@ actor DemoRideService: DemoRideControlling, RestoringRideService {
     private var rides: [UUID: Ride] = [:]
     private var requestIndex: [UUID: UUID] = [:]
 
+    static var minimumPickupMinutes: Int? {
+        FareClass.allCases.map { fixture($0).minutes }.min()
+    }
+
+    private static func fixture(_ fare: FareClass) -> (minorUnits: Int, minutes: Int) {
+        let sample: (minorUnits: Int, minutes: Int)
+        switch fare {
+        case .standard: sample = (1800, 3)
+        case .comfort: sample = (2400, 4)
+        case .business: sample = (3900, 5)
+        case .xl: sample = (3200, 6)
+        case .electric: sample = (2700, 7)
+        }
+        return sample
+    }
+
+    /// Shared by the sandbox and Xcode previews. Only quotes registered by
+    /// quotes(for:) below can be submitted to the booking actor.
+    static func sampleQuotes(for draft: TripDraft, expiresAt: Date) -> [FareQuote] {
+        guard draft.isValid else { return [] }
+        return FareClass.allCases.map { fare in
+            let sample = fixture(fare)
+            let price = Money(minorUnits: sample.minorUnits + draft.stops.count * 500, currency: "SAR")
+            return FareQuote(id: UUID(), fare: fare, total: price, pickupMinutes: sample.minutes,
+                             expiresAt: expiresAt)
+        }
+    }
+
     func quotes(for draft: TripDraft) async throws -> [FareQuote] {
         guard draft.isValid else { throw RideError.invalidRoute }
         issuedQuotes = issuedQuotes.filter { !$0.value.0.isExpired }
-        let expires = Date().addingTimeInterval(300)
-        let fixtures: [(FareClass, Int, Int)] = [(.standard, 1800, 3), (.comfort, 2400, 4), (.business, 3900, 5)]
-        return fixtures.map { item in
-            let quote = FareQuote(id: UUID(), fare: item.0, total: Money(minorUnits: item.1 + draft.stops.count * 500, currency: "SAR"), pickupMinutes: item.2, expiresAt: expires)
-            issuedQuotes[quote.id] = (quote, draft)
-            return quote
-        }
+        let offers = Self.sampleQuotes(for: draft, expiresAt: Date().addingTimeInterval(300))
+        for quote in offers { issuedQuotes[quote.id] = (quote, draft) }
+        return offers
     }
 
     func book(_ request: BookingRequest) async throws -> Ride {
@@ -74,12 +98,7 @@ actor DemoRideService: DemoRideControlling, RestoringRideService {
         ride.phase = next
         ride.phaseChangedAt = Date()
         if next == .assigned {
-            let vehicle: String
-            switch ride.request.quote.fare {
-            case .standard: vehicle = "Spector Standard"
-            case .comfort: vehicle = "Spector Comfort"
-            case .business: vehicle = "Spector Business"
-            }
+            let vehicle = "Spector \(ride.request.quote.fare.title)"
             ride.assignment = RideAssignment(driverName: "Omar", vehicle: vehicle, plate: "DEMO 042")
         }
         return try commit(ride)

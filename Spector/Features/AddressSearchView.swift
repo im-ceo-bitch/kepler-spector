@@ -13,6 +13,9 @@ struct AddressSearchView: View {
     @ObservedObject var store: TripStore
     @ObservedObject var location: LocationProvider
     let target: AddressTarget
+    private let customTitle: LocalizedStringKey?
+    private let airportMode: Bool
+    private let onPick: ((RidePlace) -> DraftEditError?)?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @State private var query = ""
@@ -26,7 +29,20 @@ struct AddressSearchView: View {
     @State private var confirmingClear = false
     @State private var committed = false
 
+    init(store: TripStore, location: LocationProvider, target: AddressTarget,
+         customTitle: LocalizedStringKey? = nil, airportMode: Bool = false,
+         onPick: ((RidePlace) -> DraftEditError?)? = nil) {
+        self.store = store
+        self.location = location
+        self.target = target
+        self.customTitle = customTitle
+        self.airportMode = airportMode
+        self.onPick = onPick
+    }
+
     private var title: LocalizedStringKey {
+        if let customTitle { return customTitle }
+        if airportMode { return "address.airportTitle" }
         switch target {
         case .pickup: return "address.pickup"
         case .destination: return "address.destination"
@@ -35,13 +51,30 @@ struct AddressSearchView: View {
         }
     }
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var nearbyAirports: Bool { airportMode && trimmedQuery.isEmpty }
+    private var prompt: LocalizedStringKey {
+        airportMode ? "address.airportSearch" : "address.search"
+    }
 
     var body: some View {
         NavigationStack {
             List {
-                if trimmedQuery.isEmpty {
-                    shortcuts
-                    suggestions
+                if nearbyAirports {
+                    if store.isDemo {
+                        Section {
+                            placeRow(.airport, symbol: "airplane.departure")
+                        }
+                    }
+                    Section { chooseOnMap }
+                    matches
+                } else if trimmedQuery.isEmpty {
+                    if target == .destination && store.draft.destination == nil {
+                        suggestions
+                        shortcuts
+                    } else {
+                        shortcuts
+                        suggestions
+                    }
                 } else {
                     matches
                     Section { chooseOnMap }
@@ -49,7 +82,7 @@ struct AddressSearchView: View {
             }
             .listStyle(.insetGrouped)
             .scrollDismissesKeyboard(.interactively)
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("address.search"))
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text(prompt))
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -57,6 +90,7 @@ struct AddressSearchView: View {
                         waitingForLocation = false
                         dismiss()
                     }
+                    .accessibilityIdentifier("address.close")
                 }
             }
             .task(id: "\(trimmedQuery)-\(retry)") { await search() }
@@ -106,6 +140,7 @@ struct AddressSearchView: View {
             abandonLocationRequest()
             pinPicker = true
         } label: { SectionRow(icon: "map", title: "address.mapPick") }
+        .accessibilityIdentifier("address.mapPick")
     }
 
     private var shortcuts: some View {
@@ -122,28 +157,34 @@ struct AddressSearchView: View {
                 }
             }
             .disabled(location.isRequesting)
+            .accessibilityIdentifier("address.location")
             if let locationError {
                 Text(LocalizedStringKey(locationError)).font(.footnote).foregroundStyle(.secondary)
             }
-            if target == .destination, store.draft.destination != nil {
+            if onPick == nil, target == .destination, store.draft.destination != nil {
                 Button(role: .destructive) {
                     abandonLocationRequest()
                     if store.draft.stops.isEmpty { clearDestination() }
                     else { confirmingClear = true }
                 } label: { SectionRow(icon: "xmark.circle", title: "address.clearDestination") }
+                .accessibilityIdentifier("address.clearDestination")
             }
         }
     }
 
     @ViewBuilder private var suggestions: some View {
-        let savedPoints = Set(store.savedPlaces.map(\.point))
+        // A pickup can be a useful personal shortcut. Filter it out only for
+        // direct destination edits where it would create an invalid route.
+        let blocked = target == .destination && onPick == nil ? Set([store.draft.pickup.point]) : Set<GeoPoint>()
+        let saved = store.savedPlaces.filter { !blocked.contains($0.point) }
+        let savedPoints = Set(saved.map(\.point)).union(blocked)
         let recent = store.recentPlaces.filter { !savedPoints.contains($0.point) }
         let listed = savedPoints.union(recent.map(\.point))
         let examples = RidePlace.examples.filter { !listed.contains($0.point) }
 
-        if target != .saved && !store.savedPlaces.isEmpty {
+        if target != .saved && !saved.isEmpty {
             Section("profile.saved") {
-                ForEach(store.savedPlaces) { place in placeRow(place, symbol: "bookmark") }
+                ForEach(saved) { place in placeRow(place, symbol: "bookmark") }
             }
         }
         if !recent.isEmpty {
@@ -159,16 +200,19 @@ struct AddressSearchView: View {
     }
 
     private var matches: some View {
-        Section("address.results") {
-            if trimmedQuery.count < 2 {
+        Section(LocalizedStringKey(nearbyAirports ? "address.airportNearby" : "address.results")) {
+            if !nearbyAirports && trimmedQuery.count < 2 {
                 Text("booking.searchMin").foregroundStyle(.secondary)
             } else {
                 switch searchState {
                 case .results(let input, let results) where input == trimmedQuery:
                     if results.isEmpty {
-                        Text("address.noResults").foregroundStyle(.secondary)
+                        Text(LocalizedStringKey(nearbyAirports ? "address.airportEmpty" : "address.noResults"))
+                            .foregroundStyle(.secondary)
                     } else {
-                        ForEach(results) { place in placeRow(place, symbol: "mappin.circle") }
+                        ForEach(results) { place in
+                            placeRow(place, symbol: nearbyAirports ? "airplane" : "mappin.circle")
+                        }
                     }
                 case .failed(let input) where input == trimmedQuery:
                     Text("address.searchUnavailable").foregroundStyle(.secondary)
@@ -181,6 +225,7 @@ struct AddressSearchView: View {
     }
 
     private var startPoint: GeoPoint {
+        if airportMode { return store.draft.pickup.point }
         switch target {
         case .destination: return store.draft.destination?.point ?? store.draft.pickup.point
         case .stop(let index):
@@ -192,10 +237,15 @@ struct AddressSearchView: View {
     private func search() async {
         let input = trimmedQuery
         searchState = .waiting
-        guard input.count >= 2 else { return }
+        guard nearbyAirports || input.count >= 2 else { return }
         do {
-            try await Task.sleep(for: .milliseconds(300))
-            let values = try await store.mapService.search(input, nearby: startPoint)
+            let values: [RidePlace]
+            if nearbyAirports {
+                values = try await airports(near: startPoint)
+            } else {
+                try await Task.sleep(for: .milliseconds(300))
+                values = try await store.mapService.search(input, nearby: startPoint)
+            }
             try Task.checkCancellation()
             guard trimmedQuery == input else { return }
             searchState = .results(input, values)
@@ -203,6 +253,50 @@ struct AddressSearchView: View {
             guard !Task.isCancelled, trimmedQuery == input else { return }
             searchState = .failed(input)
         }
+    }
+
+    /// Keep the terminal and street search unrestricted when the person types.
+    /// Only the initial suggestions are restricted to airport points of interest.
+    private func airports(near point: GeoPoint) async throws -> [RidePlace] {
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = "airport"
+        request.resultTypes = .pointOfInterest
+        request.pointOfInterestFilter = MKPointOfInterestFilter(including: [.airport])
+        request.region = MKCoordinateRegion(center: point.coordinate,
+                                            latitudinalMeters: 140_000, longitudinalMeters: 140_000)
+        let lookup = MKLocalSearch(request: request)
+        let response = try await withTaskCancellationHandler {
+            try await lookup.start()
+        } onCancel: {
+            Task { @MainActor in lookup.cancel() }
+        }
+        try Task.checkCancellation()
+        let origin = CLLocation(latitude: point.latitude, longitude: point.longitude)
+        var names = Set<String>()
+        if store.isDemo { names.insert(RidePlace.airport.name.lowercased()) }
+        return response.mapItems.compactMap { item -> (distance: Double, place: RidePlace)? in
+            guard let name = item.name, !name.isEmpty,
+                  let location = item.placemark.location,
+                  CLLocationCoordinate2DIsValid(location.coordinate) else { return nil }
+            let distance = location.distance(from: origin)
+            guard distance <= 100_000, names.insert(name.lowercased()).inserted else { return nil }
+            let detail = [item.placemark.locality, item.placemark.country].compactMap { $0 }.joined(separator: ", ")
+            return (distance, RidePlace(name: name, detail: detail, point: GeoPoint(location.coordinate)))
+        }
+        .sorted { $0.distance < $1.distance }
+        .map(\.place)
+    }
+
+    private func rowIdentifier(_ place: RidePlace) -> String {
+        let example: String
+        switch place.point {
+        case RidePlace.kingdom.point: example = "kingdom"
+        case RidePlace.airport.point: example = "airport"
+        case RidePlace.olaya.point: example = "olaya"
+        case RidePlace.kafd.point: example = "kafd"
+        default: return "booking.place.\(place.id)"
+        }
+        return "address.example.\(example)"
     }
 
     private func placeRow(_ place: RidePlace, symbol: String) -> some View {
@@ -220,7 +314,7 @@ struct AddressSearchView: View {
             .foregroundStyle(Color.primary)
         }
         .buttonStyle(SpectorPressStyle())
-        .accessibilityIdentifier("booking.place.\(place.id)")
+        .accessibilityIdentifier(rowIdentifier(place))
     }
 
     private func abandonLocationRequest() {
@@ -229,7 +323,7 @@ struct AddressSearchView: View {
     }
 
     private func clearDestination() {
-        guard !committed else { return }
+        guard onPick == nil, !committed else { return }
         committed = true
         store.clearDestination()
         dismiss()
@@ -238,7 +332,12 @@ struct AddressSearchView: View {
     private func select(_ place: RidePlace) {
         guard !committed else { return }
         abandonLocationRequest()
-        if let error = store.applyAddress(place, target: target) {
+        // A callback returning nil means it consumed the selection. Never fall
+        // through to an edit of the passenger's active draft in that case.
+        let error: DraftEditError?
+        if let onPick { error = onPick(place) }
+        else { error = store.applyAddress(place, target: target) }
+        if let error {
             selectionError = error
             return
         }
@@ -298,6 +397,7 @@ private struct MapPinPicker: View {
                             let label = String(format: "%.5f, %.5f", point.latitude, point.longitude)
                             onPick(RidePlace(name: label, detail: String(localized: "address.mapPick", locale: locale), point: point))
                         }
+                        .accessibilityIdentifier("address.confirmPin")
                     }
                     .padding(16).background(Color.spectorSurface)
                 }

@@ -11,7 +11,7 @@ final class RideViewport: ObservableObject {
 
 @MainActor
 final class TripStore: ObservableObject {
-    @Published private(set) var draft = TripDraft()
+    @Published private(set) var draft = TripDraft(destination: nil)
     @Published private(set) var route: RouteSummary?
     @Published private(set) var quotes: [FareQuote] = []
     @Published var selectedFare: FareClass = .comfort
@@ -45,8 +45,21 @@ final class TripStore: ObservableObject {
     private var quoteDraft: TripDraft?
     private var pendingRequest: BookingRequest?
     private var started = false
+    private let shortcutArchive: ShortcutArchive
+    private var shortcutWrite: Task<Void, Never>?
+    @Published private(set) var shortcuts = ShortcutBook()
+    @Published private(set) var shortcutReadFailed = false
 
-    init(service: any RideService = DemoRideService()) { self.service = service }
+    var isHome: Bool { ride == nil && draft.destination == nil }
+    var homeMinutes: Int? {
+        guard isDemo, isHome else { return nil }
+        return DemoRideService.minimumPickupMinutes
+    }
+
+    init(service: any RideService = DemoRideService(), shortcuts: ShortcutArchive = .init(file: nil)) {
+        self.service = service
+        shortcutArchive = shortcuts
+    }
     var isDemo: Bool { service is any DemoRideControlling }
     var selectedQuote: FareQuote? { quotes.first(where: { $0.fare == selectedFare }) }
     var canBook: Bool { ride == nil && !actionBusy && !quoteLoading && draft.isValid && quoteDraft == draft && selectedQuote?.isExpired == false }
@@ -55,6 +68,7 @@ final class TripStore: ObservableObject {
         guard !started else { return }
         started = true
         recoveryFailed = false
+        await loadShortcuts()
         do {
             if let restorer = service as? any RestoringRideService,
                let restored = try await restorer.recoverActiveRide(), !restored.phase.isTerminal {
@@ -74,6 +88,61 @@ final class TripStore: ObservableObject {
             started = false
             recoveryFailed = true
         }
+    }
+
+    func loadShortcuts() async {
+        do {
+            shortcuts = try await shortcutArchive.load()
+            shortcutReadFailed = false
+        } catch {
+            shortcutReadFailed = true
+        }
+    }
+
+    func updateShortcut(_ slot: HomeShortcut, place: RidePlace?) {
+        guard !shortcutReadFailed else { errorKey = "home.shortcutError"; return }
+        guard shortcuts[slot] != place else { return }
+        var next = shortcuts
+        next[slot] = place
+        guard next.isValid else { errorKey = "booking.invalidPoint"; return }
+        shortcuts = next
+        let previous = shortcutWrite
+        shortcutWrite = Task { [weak self, shortcutArchive] in
+            await previous?.value
+            do { try await shortcutArchive.save(next) }
+            catch {
+                guard let self, self.shortcuts == next else { return }
+                self.errorKey = "home.shortcutError"
+                await self.loadShortcuts()
+            }
+        }
+    }
+
+    func validate(_ choice: HomeChoice) -> DraftEditError? {
+        guard ready, !actionBusy, isHome else { return .unavailable }
+        do { _ = try choice.resolve(in: draft, selected: selectedFare); return nil }
+        catch { return (error as? DraftEditError) ?? .unavailable }
+    }
+
+    func choose(_ choice: HomeChoice) {
+        guard ready, !actionBusy, isHome else { return }
+        do {
+            let next = try choice.resolve(in: draft, selected: selectedFare)
+            selectedFare = next.fare
+            draft = next.draft
+            remember(choice.place)
+            changedDraft()
+        } catch { errorKey = ((error as? DraftEditError) ?? .unavailable).titleKey }
+    }
+
+    @discardableResult
+    func openPlan(draft route: TripDraft, fare: FareClass) -> Bool {
+        guard ready, isHome, !actionBusy, route.isValid else { return false }
+        selectedFare = fare
+        draft = route
+        if let destination = route.destination { remember(destination) }
+        changedDraft()
+        return true
     }
 
     var observedRideID: UUID? {
@@ -123,10 +192,14 @@ final class TripStore: ObservableObject {
         case .saved: return .alreadySaved
         }
         if let error = commit(edit, place: place) { return error }
+        remember(place)
+        return nil
+    }
+
+    private func remember(_ place: RidePlace) {
         recentPlaces.removeAll { $0.point == place.point }
         recentPlaces.insert(place, at: 0)
         recentPlaces = Array(recentPlaces.prefix(10))
-        return nil
     }
 
     private func commit(_ edit: DraftAddressEdit, place: RidePlace? = nil) -> DraftEditError? {
@@ -349,11 +422,8 @@ extension TripStore {
     static func bookingPreview() -> TripStore {
         let store = TripStore()
         let expiry = Date().addingTimeInterval(300)
-        let values: [(FareClass, Int, Int)] = [(.standard, 1800, 3), (.comfort, 2400, 4), (.business, 3900, 5)]
-        store.quotes = values.map { item in
-            FareQuote(id: UUID(), fare: item.0, total: Money(minorUnits: item.1, currency: "SAR"),
-                      pickupMinutes: item.2, expiresAt: expiry)
-        }
+        store.draft = TripDraft(destination: .kingdom)
+        store.quotes = DemoRideService.sampleQuotes(for: store.draft, expiresAt: expiry)
         store.quoteDraft = store.draft
         store.route = RouteSummary(coordinates: [], distanceMeters: 3800, durationSeconds: 700)
         store.preferences = [.quiet]

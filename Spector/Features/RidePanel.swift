@@ -8,6 +8,7 @@ struct RidePanel: View {
     let wishes: () -> Void
     let details: (FareClass) -> Void
     let review: () -> Void
+    var home: (() -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var dynamicType
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -39,7 +40,17 @@ struct RidePanel: View {
     }
 
     private var heading: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
+            if let home {
+                Button(action: home) {
+                    Image(systemName: "chevron.backward")
+                        .font(.headline).frame(width: 44, height: 44)
+                        .background(Color.spectorField, in: Circle())
+                }.buttonStyle(SpectorPressStyle())
+                    .disabled(store.actionBusy)
+                    .accessibilityLabel(Text("home.back"))
+                    .accessibilityIdentifier("booking.home")
+            }
             VStack(alignment: .leading, spacing: 3) {
                 if let destination = store.draft.destination {
                     Text(verbatim: destination.name)

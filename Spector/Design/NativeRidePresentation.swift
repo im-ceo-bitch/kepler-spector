@@ -14,6 +14,13 @@ enum RidePanelPosition: CaseIterable {
         }
     }
 
+    static let homeCompact = PresentationDetent.height(144)
+
+    static func detents(home: Bool) -> Set<PresentationDetent> {
+        if home { return [homeCompact, expanded.detent, full.detent] }
+        return detents
+    }
+
     static var detents: Set<PresentationDetent> {
         Set(allCases.map(\.detent))
     }
@@ -22,9 +29,11 @@ enum RidePanelPosition: CaseIterable {
 struct NativeRidePresentation<Content: View>: View {
     @Binding var selection: PresentationDetent
     @Binding var measuredHeight: CGFloat
+    private let home: Bool
     private let content: Content
 
-    init(selection: Binding<PresentationDetent>, measuredHeight: Binding<CGFloat>, @ViewBuilder content: () -> Content) {
+    init(selection: Binding<PresentationDetent>, measuredHeight: Binding<CGFloat>, home: Bool = false, @ViewBuilder content: () -> Content) {
+        self.home = home
         _selection = selection
         _measuredHeight = measuredHeight
         self.content = content()
@@ -53,7 +62,12 @@ struct NativeRidePresentation<Content: View>: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             }
-            .presentationDetents(RidePanelPosition.detents, selection: $selection)
+            .presentationDetents(RidePanelPosition.detents(home: home), selection: Binding(
+                get: {
+                    RidePanelPosition.detents(home: home).contains(selection) ? selection : RidePanelPosition.expanded.detent
+                },
+                set: { selection = $0 }
+            ))
             .presentationDragIndicator(.visible)
             .presentationCornerRadius(30)
             // This surface is intentionally opaque, including on iOS 26+.
