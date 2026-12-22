@@ -1,1 +1,117 @@
+name: Unpack Spector iOS ZIP
 
+on:
+  push:
+    paths:
+      - 'spector-ios-update-*.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: spector-ios-unpack-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  unpack:
+    if: github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Unpack updates and delete ZIPs
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re, shutil, stat, subprocess, tempfile, zipfile
+          from pathlib import Path, PurePosixPath
+
+          root = Path.cwd()
+          pattern = re.compile(r"spector-ios-update-[A-Za-z0-9][A-Za-z0-9._-]*\.zip\Z")
+          tracked = subprocess.check_output(["git", "ls-files", "-z"]).split(b"\0")
+          archives = sorted((root / os.fsdecode(p) for p in tracked if pattern.fullmatch(os.fsdecode(p))),
+                            key=lambda p: tuple((0, int(x)) if x.isdigit() else (1, x) for x in re.split(r"(\d+)", p.name)))
+          if not archives:
+              print("No update ZIPs found.")
+              raise SystemExit(0)
+
+          files = set()
+          total = 0
+          with tempfile.TemporaryDirectory() as temp:
+              stage = Path(temp)
+              for archive in archives:
+                  if archive.is_symlink():
+                      raise ValueError(f"Invalid archive: {archive.name}")
+                  count = 0
+                  with zipfile.ZipFile(archive) as z:
+                      for info in z.infolist():
+                          parts = PurePosixPath(info.filename).parts
+                          if (not parts or info.filename.startswith("/") or "\\" in info.filename
+                                  or any(p == ".." or p.lower() == ".git" or ":" in p for p in parts)):
+                              raise ValueError(f"Unsafe path: {info.filename!r}")
+                          if stat.S_IFMT(info.external_attr >> 16) not in (0, stat.S_IFREG, stat.S_IFDIR):
+                              raise ValueError(f"Unsupported entry: {info.filename!r}")
+                          if info.is_dir() or "__MACOSX" in parts or parts[-1] == ".DS_Store" or parts[-1].startswith("._"):
+                              continue
+                          # The built-in token cannot reliably update workflow files.
+                          # Keep the existing repository workflows unchanged.
+                          if parts[:2] == (".github", "workflows"):
+                              print(f"Skipped workflow: {info.filename}")
+                              continue
+                          if len(parts) == 1 and pattern.fullmatch(parts[0]):
+                              raise ValueError("Nested update archive is not allowed")
+                          total += info.file_size
+                          if info.file_size > 95 * 1024 * 1024 or total > 512 * 1024 * 1024:
+                              raise ValueError("ZIP exceeds extraction size limit")
+                          target = stage.joinpath(*parts)
+                          target.parent.mkdir(parents=True, exist_ok=True)
+                          with z.open(info) as src, target.open("wb") as dst:
+                              shutil.copyfileobj(src, dst)
+                          target.chmod(0o755 if (info.external_attr >> 16) & 0o111 else 0o644)
+                          files.add(Path(*parts))
+                          count += 1
+                  if not count:
+                      raise ValueError(f"No application files in {archive.name}")
+                  print(f"Validated {archive.name}: {count} files")
+
+              # Check every destination before modifying the checkout.
+              for relative in files:
+                  dest = root / relative
+                  if any(p.is_symlink() for p in [dest, *dest.parents] if p != root.parent):
+                      raise ValueError(f"Symlink destination: {relative}")
+                  if dest.exists() and not dest.is_file():
+                      raise ValueError(f"Destination is not a file: {relative}")
+              for relative in sorted(files):
+                  dest = root / relative
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  shutil.copy2(stage / relative, dest)
+
+              # Only remove the ZIPs that were successfully unpacked.
+              for archive in archives:
+                  archive.unlink()
+                  print(f"Removed {archive.name}")
+
+          subprocess.run(["git", "add", "-A"], check=True)
+          indexed = {os.fsdecode(p) for p in subprocess.check_output(["git", "ls-files", "-z"]).split(b"\0") if p}
+          if any(relative.as_posix() not in indexed for relative in files):
+              raise ValueError("Some extracted files were not staged by Git")
+          PY
+
+      - name: Commit and push
+        env:
+          BRANCH: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --cached --quiet; then
+            echo 'No updates to commit.'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Unpack Spector iOS update and remove ZIPs'
+          git push origin "HEAD:refs/heads/$BRANCH"
