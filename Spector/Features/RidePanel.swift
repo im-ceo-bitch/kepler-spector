@@ -49,14 +49,38 @@ struct RidePanel: View {
         .shadow(color: .black.opacity(0.14), radius: 16, y: -3)
     }
     private var handle: some View {
-        Button { setExpanded(!store.panelExpanded) } label: {
-            Capsule().fill(Color.secondary.opacity(0.32)).frame(width: 35, height: 4)
-                .frame(maxWidth: .infinity, minHeight: 23)
-                .contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(Text(LocalizedStringKey(store.panelExpanded ? "panel.collapse" : "panel.expand")))
-            .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { value in if abs(value.translation.height) > 22 { setExpanded(value.translation.height < 0) } })
+        // Use one mutually exclusive recognizer: a handled drag cannot
+        // also trigger a tap and reverse the requested snap point.
+        Capsule()
+            .fill(Color.secondary.opacity(0.32))
+            .frame(width: 35, height: 4)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 10)
+                    .onEnded { value in
+                        let height = value.translation.height
+                        let predicted = value.predictedEndTranslation.height
+                        guard abs(height) > abs(value.translation.width),
+                              abs(height) > 14 || abs(predicted) > 45 else { return }
+                        setExpanded(height < 0)
+                    }
+                    .exclusively(before: TapGesture().onEnded { _ in
+                        setExpanded(!store.panelExpanded)
+                    })
+            )
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(LocalizedStringKey(store.panelExpanded ? "panel.collapse" : "panel.expand")))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { setExpanded(!store.panelExpanded) }
     }
-    private func setExpanded(_ value: Bool) { withAnimation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.87)) { store.panelExpanded = value }; selectionHaptic() }
+    private func setExpanded(_ value: Bool) {
+        guard store.panelExpanded != value else { return }
+        withAnimation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.86)) {
+            store.panelExpanded = value
+        }
+        selectionHaptic()
+    }
 
     private var addresses: some View {
         VStack(spacing: 0) {

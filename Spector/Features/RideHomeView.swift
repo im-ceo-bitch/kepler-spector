@@ -13,7 +13,8 @@ private enum HomeSheet: Identifiable {
 struct RideHomeView: View {
     @ObservedObject var store: TripStore
     @ObservedObject var location: LocationProvider
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Namespace private var mapScope
     @Environment(\.scenePhase) private var scenePhase
     @State private var sheet: HomeSheet?
     @State private var locationAlert = false
@@ -30,22 +31,19 @@ struct RideHomeView: View {
                                 RidePanel(store: store, address: { sheet = .address($0) }, pay: { sheet = .payment }, wishes: { sheet = .preferences }, details: { sheet = .fare($0) })
                             }
                         }
-                        .frame(maxHeight: store.panelExpanded || store.ride != nil ? min(geometry.size.height * 0.68, 540) : 98)
+                        .frame(maxHeight: store.panelExpanded || store.ride != nil ? min(geometry.size.height * 0.68, 540) : 120)
                         .padding(.horizontal, 8).padding(.bottom, 3)
                     }
                     .ignoresSafeArea(edges: .top)
-                VStack(alignment: .trailing, spacing: 10) {
-                    HStack {
-                        SpectorBrand()
-                        Spacer()
-                        MapRoundButton(icon: "person.crop.circle.fill", label: "profile.title") { sheet = .profile }
-                    }
-                    MapRoundButton(icon: store.satellite ? "map" : "square.3.layers.3d", label: "map.layers") { store.satellite.toggle(); selectionHaptic() }
-                    MapRoundButton(icon: "location.fill", label: "map.locate") { location.request() }
-                    MapRoundButton(icon: "arrow.up.left.and.arrow.down.right", label: "map.route") { store.centerOnDraft() }
-                    if location.isRequesting { ProgressView().padding(10).background(.regularMaterial, in: Circle()) }
-                }
-                .padding(.horizontal, 16).padding(.top, 8)
+                // Extend the blur behind the status bar without moving the
+                // actual controls out of their safe-area layout.
+                ProgressiveMapBlur()
+                    .frame(height: geometry.safeAreaInsets.top + (reduceTransparency ? 110 : 174))
+                    .offset(y: -geometry.safeAreaInsets.top)
+
+                header
+                    .padding(.horizontal, 16)
+                    .padding(.top, 7)
             }
         }
         .task { store.start() }
@@ -73,12 +71,52 @@ struct RideHomeView: View {
         }
     }
 
+    private var header: some View {
+        VStack(spacing: 7) {
+            HStack(spacing: 12) {
+                SpectorBrand()
+                Spacer(minLength: 8)
+                MapRoundButton(icon: "person.crop.circle.fill", label: "profile.title") {
+                    sheet = .profile
+                }
+            }
+            HStack(spacing: 8) {
+                // Scoped, explicitly placed MapKit controls cannot compete
+                // with the app's own profile button for the same corner.
+                MapCompass(scope: mapScope)
+                MapScaleView(scope: mapScope)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .allowsHitTesting(false)
+                Spacer(minLength: 0)
+                MapRoundButton(icon: store.satellite ? "map" : "square.3.layers.3d", label: "map.layers") {
+                    store.satellite.toggle()
+                    selectionHaptic()
+                }
+                MapRoundButton(icon: "location.fill", label: "map.locate") {
+                    location.request()
+                }
+                .overlay(alignment: .topTrailing) {
+                    if location.isRequesting {
+                        ProgressView()
+                            .controlSize(.mini)
+                            .padding(4)
+                            .background(Color.spectorSurface, in: Circle())
+                            .allowsHitTesting(false)
+                    }
+                }
+                MapRoundButton(icon: "arrow.up.left.and.arrow.down.right", label: "map.route") {
+                    store.centerOnDraft()
+                }
+            }
+        }
+    }
+
     private var demoVehicles: [GeoPoint] {
         let p = store.draft.pickup.point
         return [(-0.005, 0.004), (0.007, -0.006), (0.003, 0.009)].map { GeoPoint(latitude: p.latitude + $0.0, longitude: p.longitude + $0.1) }.filter(\.isValid)
     }
     private var rideMap: some View {
-        Map(position: $store.camera, interactionModes: .all) {
+        Map(position: $store.camera, interactionModes: .all, scope: mapScope) {
             if let route = store.route, route.coordinates.count > 1 {
                 MapPolyline(coordinates: route.coordinates.map(\.coordinate)).stroke(Color.white.opacity(0.9), lineWidth: 9)
                 MapPolyline(coordinates: route.coordinates.map(\.coordinate)).stroke(Color.black.opacity(0.85), lineWidth: 5)
@@ -118,7 +156,7 @@ struct RideHomeView: View {
             if let fix = location.location { Annotation("location.title", coordinate: fix.coordinate) { Image(systemName: "location.circle.fill").font(.system(size: 27)).foregroundStyle(.blue).background(.white, in: Circle()) } }
         }
         .mapStyle(store.satellite ? .imagery(elevation: .realistic) : .standard(elevation: .realistic, pointsOfInterest: .excludingAll))
-        .mapControls { MapCompass(); MapScaleView() }
+        .mapControls { }
         .accessibilityIdentifier("ride.map")
     }
 }

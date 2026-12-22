@@ -5,6 +5,7 @@ struct ProfileView: View {
     @ObservedObject var store: TripStore
     @EnvironmentObject private var preferences: AppPreferences
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
     @State private var modal: ProfileModal?
     private enum ProfileModal: String, Identifiable { case payment, preferences; var id: String { rawValue } }
     var body: some View {
@@ -12,7 +13,7 @@ struct ProfileView: View {
             List {
                 Section {
                     HStack(spacing: 13) {
-                        Image("SpectorMark").resizable().scaledToFit().frame(width: 52, height: 52).clipShape(RoundedRectangle(cornerRadius: 17))
+                        Image(SpectorArtwork.mark(for: scheme)).resizable().scaledToFit().frame(width: 52, height: 52).clipShape(RoundedRectangle(cornerRadius: 17))
                         VStack(alignment: .leading, spacing: 5) { Text("profile.guest").font(.headline); DemoNotice() }
                     }.padding(.vertical, 7)
                 }
@@ -30,7 +31,7 @@ struct ProfileView: View {
                 }
                 Section("profile.developer") {
                     NavigationLink { BackendStatusView() } label: { SectionRow(icon: "server.rack", title: "backend.title") }
-                    HStack { Text("profile.version"); Spacer(); Text(verbatim: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0").foregroundStyle(.secondary) }
+                    HStack { Text("profile.version"); Spacer(); Text(verbatim: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.2.0").foregroundStyle(.secondary) }
                 }
             }.navigationTitle("profile.title").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("common.done") { dismiss() } } }

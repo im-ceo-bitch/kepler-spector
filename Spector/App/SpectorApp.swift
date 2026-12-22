@@ -8,7 +8,7 @@ struct SpectorApp: App {
     @StateObject private var location = LocationProvider()
     var body: some Scene {
         WindowGroup {
-            RideHomeView(store: trip, location: location)
+            SpectorRootView(store: trip, location: location)
                 .environmentObject(preferences)
                 .environment(\.locale, preferences.locale)
                 .environment(\.layoutDirection, preferences.direction)

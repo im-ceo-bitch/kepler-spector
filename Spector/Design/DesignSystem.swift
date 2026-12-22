@@ -37,12 +37,21 @@ struct MapRoundButton: View {
     let icon: String
     let label: LocalizedStringKey
     let action: () -> Void
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     var body: some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 19, weight: .semibold))
                 .frame(width: 46, height: 46)
-                .background(.regularMaterial, in: Circle())
-                .overlay(Circle().strokeBorder(.white.opacity(0.16)))
+                .foregroundStyle(Color.primary)
+                .background {
+                    if reduceTransparency {
+                        Circle().fill(Color.spectorSurface)
+                    } else {
+                        Circle().fill(.regularMaterial)
+                    }
+                }
+                .overlay(Circle().strokeBorder(Color.spectorLine, lineWidth: 0.6))
+                .contentShape(Circle())
         }
         .buttonStyle(.plain).accessibilityLabel(Text(label))
     }
@@ -50,14 +59,8 @@ struct MapRoundButton: View {
 
 struct SpectorBrand: View {
     var body: some View {
-        HStack(spacing: 8) {
-            Image("SpectorMark").resizable().scaledToFit().frame(width: 34, height: 34)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .accessibilityHidden(true)
-            Text(verbatim: "SPECTOR").font(.system(.subheadline, design: .default, weight: .bold)).tracking(2.1)
-        }
-        .padding(.leading, 5).padding(.trailing, 13).padding(.vertical, 5)
-        .background(.regularMaterial, in: Capsule())
+        SpectorWordmark(width: 126)
+            .frame(minHeight: 46, alignment: .leading)
     }
 }
 

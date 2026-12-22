@@ -26,6 +26,25 @@ for catalog in (resources/'Assets.xcassets').rglob('Contents.json'):
 icon=(resources/'Assets.xcassets/AppIcon.appiconset/AppIcon.png').read_bytes()
 assert icon[:8]==b'\x89PNG\r\n\x1a\n' and struct.unpack('>II',icon[16:24])==(1024,1024)
 assert icon[25] in (0,2), 'App icon should not have alpha'
+# Block 02 artwork must be proper, tightly cropped transparent PNG assets.
+for kind,filename,size in [
+    ('SpectorSplashMarkLight','mark.png',(760,800)),
+    ('SpectorSplashMarkDark','mark.png',(760,800)),
+    ('SpectorWordmarkLight','wordmark.png',(1640,244)),
+    ('SpectorWordmarkDark','wordmark.png',(1640,244))
+]:
+    data=(resources/'Assets.xcassets'/f'{kind}.imageset'/filename).read_bytes()
+    assert data[:8]==b'\x89PNG\r\n\x1a\n', kind
+    assert struct.unpack('>II',data[16:24])==size, kind
+    assert data[25]==6, f'{kind} must be RGBA'
+for name in ['SpectorMark','SpectorMarkDark']:
+    assert (resources/'Assets.xcassets'/f'{name}.imageset/mark.png').stat().st_size>0
+for name in ['03-white-wordmark.png','04-black-wordmark.png']:
+    assert (root/'docs/brand-sources'/name).stat().st_size>0
+assert 'MARKETING_VERSION = "0.2.0"' in project and 'CURRENT_PROJECT_VERSION = "2"' in project
+assert 'SpectorRootView(store: trip, location: location)' in (root/'Spector/App/SpectorApp.swift').read_text()
+assert 'ProgressiveMapBlur()' in (root/'Spector/Features/RideHomeView.swift').read_text()
+
 privacy=plistlib.loads((resources/'PrivacyInfo.xcprivacy').read_bytes()); assert privacy['NSPrivacyTracking'] is False
 rows=[line.split('\t') for line in (root/'scripts/localizations.tsv').read_text().splitlines() if line]
 keys={x[0] for x in rows}; assert len(keys)==len(rows)

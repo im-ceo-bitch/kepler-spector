@@ -1,10 +1,10 @@
-# SPECTOR Passenger — iOS 0.1.0
+# SPECTOR Passenger — iOS 0.2.0
 
-Native SwiftUI passenger client for Spector's Saudi-first mobility experience. This is the first runnable-source milestone, with a **local demo ride service**. It does not place real bookings, collect payment details, send driver dispatch requests, authenticate passengers, or provide live emergency support.
+Native SwiftUI passenger client for Spector's Saudi-first mobility experience. This is the cumulative second source milestone, with a **local demo ride service**. It does not place real bookings, collect payment details, send driver dispatch requests, authenticate passengers, or provide live emergency support.
 
 ## Open on macOS
 
-1. Extract the ZIP into the root of a new/existing **empty** `spector-ios` repository.
+1. Extract the ZIP into the repository root, overwriting the previous version 0.1.0 files. The cumulative archive is also suitable for a fresh repository.
 2. Open `Spector.xcodeproj` with Xcode 16 or newer (iOS 17+ deployment target).
 3. Select the shared `Spector` scheme and an available iPhone simulator; Run.
 4. For a physical device or TestFlight, select your Apple Developer team, confirm the available bundle identifier (`app.spector.passenger` is provisional), and configure signing. No signing secrets are included.
@@ -14,12 +14,14 @@ xcodebuild -list -project Spector.xcodeproj
 xcodebuild test -project Spector.xcodeproj -scheme Spector -destination 'platform=iOS Simulator,name=iPhone 16' CODE_SIGNING_ALLOWED=NO
 ```
 
-Choose an installed simulator name rather than assuming iPhone 16 is available. The GitHub Actions CI workflow automatically selects one. There is no automatic TestFlight deployment in this initial archive.
+Choose an installed simulator name rather than assuming iPhone 16 is available. The GitHub Actions CI workflow automatically selects one. There is no automatic TestFlight deployment in this archive.
 
 ## Product experience
 
 - Full-screen Apple MapKit, real geocoding, route leg computation and map point selection, with failure handling rather than invented road paths.
-- Spector branding and supplied white/black vehicle photography. Standard and Comfort share the white concept artwork until individual assets exist.
+- Adaptive Spector artwork from the four supplied PNG files, plus the supplied white/black vehicle photography. Standard and Comfort share the white concept artwork until individual assets exist.
+- Native in-app splash with sequential blur-to-sharp logo/wordmark appearance, an opacity transition to the already-mounted map and a reduced-motion alternative.
+- Gradient-masked native materials at the top of the map, including the status-bar area; adaptive PNG wordmark, profile and compact scoped MapKit controls. Reduced-transparency mode uses solid surfaces.
 - Floating expandable ride panel: origin/destination, up to three intermediate stops, fare cards, ETA, payment choice, preferences and a monochrome capsule CTA. No permanent bottom tab bar.
 - Optional location, requested only by the user (no background tracking).
 - Demo quotes, idempotent booking, explicit simulation state transitions, cancellation, rating and session history.
@@ -34,6 +36,10 @@ The `RideService` protocol is deliberately independent of Apple MapKit and of Ru
 
 ## Validation status
 
-The project, assets, localization, schema references, archive integrity and structural checks are validated by `scripts/validate_project.py`. Seven XCTest cases are included for mock domain behavior and lifecycle. The construction environment has neither an Apple SDK nor an Xcode simulator, so **the iOS build, XCTest execution and visual verification are not yet performed**. Run CI on macOS before installing/distributing. Do not treat source completion as a verified TestFlight release.
+The project, assets, localization, schema references, archive integrity and structural checks are validated by `scripts/validate_project.py`. Nine XCTest cases are included for mock domain behavior and lifecycle. The construction environment has neither an Apple SDK nor an Xcode simulator, so **the iOS build, XCTest execution and visual verification are not yet performed**. Run CI on macOS before installing/distributing. Do not treat source completion as a verified TestFlight release.
 
 See `docs/INTEGRATION.md` and `docs/ACCEPTANCE.md` for scope and next steps.
+
+## Cumulative block 02 — Brand & Motion
+
+See [the brand implementation and asset notes](docs/BRAND_AND_MOTION.md). Existing demo/domain functionality is retained, including the local non-production service boundary.
