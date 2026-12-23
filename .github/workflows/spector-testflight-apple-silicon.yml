@@ -1,0 +1,405 @@
+# Place in .github/workflows/ beside the other Spector workflows.
+# Based on Spector.xcodeproj, shared scheme Spector, app and Live Activity widget.
+# TestFlight prerequisites: an App Store Connect app record, one existing Apple
+# Distribution identity, and an App Store distribution profile for EACH target.
+# Repository secrets (Settings > Secrets and variables > Actions):
+#   SPECTOR_DIST_CERT_BASE64       Base64 of password-protected .p12 with private key
+#   SPECTOR_DIST_CERT_PASSWORD     Password of that .p12
+#   SPECTOR_APP_PROFILE_BASE64     Base64 of app.spector.passenger.mobileprovision
+#   SPECTOR_WIDGET_PROFILE_BASE64  Base64 of app.spector.passenger.RideActivity.mobileprovision
+#   ASC_KEY_ID                     App Store Connect team API key ID
+#   ASC_ISSUER_ID                  App Store Connect API issuer UUID
+#   ASC_KEY_P8_BASE64              Base64 of AuthKey_<KEY_ID>.p8
+# Never commit signing material. Rotate expired material in Secrets, not this YAML.
+# This workflow never creates Apple objects, submits for review or releases an app.
+# Run manually: no input fields. Builds and uploads immediately.
+# Both architecture workflows use the same repository secrets and concurrency group.
+# Hard job limit: 10 min (runner queue and Apple's post-upload processing are separate).
+# Cache only SwiftPM dependencies; never cache signing keys, profiles or archives.
+
+name: Spector TestFlight — Apple Silicon
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spector-ios-testflight
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    env:
+      APP_BUNDLE_ID: app.spector.passenger
+      WIDGET_BUNDLE_ID: app.spector.passenger.RideActivity
+      APPLE_TEAM_ID: HVT4U96286
+      PROJECT: Spector.xcodeproj
+      SCHEME: Spector
+      SIGN_DIR: ${{ runner.temp }}/spector-signing
+      ARCHIVE_PATH: ${{ runner.temp }}/Spector.xcarchive
+      EXPORT_DIR: ${{ runner.temp }}/spector-export
+      DERIVED_DATA: ${{ runner.temp }}/spector-derived
+      SPM_DIR: ${{ runner.temp }}/spector-swiftpm
+      EXPECTED_ARCH: arm64
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Verify architecture, Xcode and project
+        id: xcode
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$EXPECTED_ARCH" || {
+            echo "::error::Unexpected runner architecture."
+            exit 1
+          }
+          echo "START_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
+          xcodebuild -version
+          XCODE_BUILD="$(xcodebuild -version | awk '/Build version/ {print $3}')"
+          test -n "$XCODE_BUILD"
+          echo "build=$XCODE_BUILD" >> "$GITHUB_OUTPUT"
+          # Fingerprint the package references before the temporary signing edits.
+          python3 <<'PYCACHE'
+          import hashlib, pathlib, re, os
+          project = pathlib.Path(os.environ["PROJECT"], "project.pbxproj").read_text()
+          # Hash exact remote package references (URL and requirement) and lockfiles;
+          # ignore ordinary source/configuration churn, including signing settings.
+          lines = [line.strip() for line in project.splitlines() if
+                   "repositoryURL" in line or "requirement" in line or
+                   "XCRemoteSwiftPackageReference" in line or "XCLocalSwiftPackageReference" in line]
+          h = hashlib.sha256("\n".join(lines).encode())
+          for lock in sorted(pathlib.Path(".").glob("**/Package.resolved")):
+              h.update(str(lock).encode())
+              h.update(lock.read_bytes())
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"packages={h.hexdigest()}\n")
+          PYCACHE
+          xcodebuild -version | grep -Eq '^Xcode (2[6-9]|[3-9][0-9])([.]|$)' || {
+            echo "::error::Xcode 26 or newer required."
+            exit 1
+          }
+          test -f "$PROJECT/project.pbxproj"
+          test -f "$PROJECT/xcshareddata/xcschemes/$SCHEME.xcscheme"
+          # xcodeproj is available on many macOS runners. Install only if absent.
+          if ! ruby -e 'require "xcodeproj"' >/dev/null 2>&1; then
+            gem install --user-install xcodeproj --version 1.27.0 --no-document
+          fi
+          ruby -rxcodeproj <<'RUBY'
+          project = Xcodeproj::Project.open(ENV.fetch('PROJECT'))
+          expected = {
+            'Spector' => ENV.fetch('APP_BUNDLE_ID'),
+            'SpectorRideWidget' => ENV.fetch('WIDGET_BUNDLE_ID')
+          }
+          expected.each do |name, bundle|
+            target = project.targets.find { |t| t.name == name }
+            abort "Missing target: #{name}" unless target
+            config = target.build_configurations.find { |c| c.name == 'Release' }
+            abort "Unexpected Release Bundle ID for #{name}" unless
+              config && config.build_settings['PRODUCT_BUNDLE_IDENTIFIER'] == bundle
+            puts "#{name}: #{bundle}"
+          end
+          actual = project.targets.select { |t|
+            %w[com.apple.product-type.application com.apple.product-type.app-extension].include?(t.product_type)
+          }.map(&:name).sort
+          abort 'Additional app/extension targets detected; review signing mapping first.' unless actual == expected.keys.sort
+          RUBY
+
+      - name: Set shared automatic build number
+        run: |
+          set -euo pipefail
+          # UTC timestamp compressed to Apple's three-integer format.
+          # Same sequence for Intel and Apple Silicon, not per-workflow run counters.
+          # Ten-second slots, serialized uploads, valid until the year 2044.
+          python3 <<'PYBUILD'
+          import os, time
+          epoch = int(time.time())
+          day, second = divmod(epoch - 1577836800, 86400)
+          major = 1000 + day
+          minor, patch = divmod(second // 10, 100)
+          assert 1 <= major <= 9999, "Build numbering epoch exhausted"
+          number = f"{major}.{minor}.{patch}"
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write(f"BUILD_NUMBER={number}\n")
+          print(f"Build number: {number}")
+          PYBUILD
+
+      - name: Verify App Store Connect record
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${ASC_KEY_ID:?Missing secret ASC_KEY_ID}"
+          : "${ASC_ISSUER_ID:?Missing secret ASC_ISSUER_ID}"
+          : "${ASC_KEY_P8_BASE64:?Missing secret ASC_KEY_P8_BASE64}"
+          [[ "$ASC_KEY_ID" =~ ^[A-Za-z0-9]+$ ]]
+          mkdir -p "$SIGN_DIR" "$HOME/.appstoreconnect/private_keys"
+          KEY_PATH="$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          printf '%s' "$ASC_KEY_P8_BASE64" | base64 --decode > "$KEY_PATH"
+          chmod 600 "$KEY_PATH"
+          echo "ASC_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+          export KEY_PATH
+          # Generate a short-lived ES256 JWT locally. Never print it or the key.
+          ruby <<'RUBY'
+          require 'openssl'
+          require 'base64'
+          require 'json'
+          require 'net/http'
+          require 'uri'
+          enc = ->(bytes) { Base64.urlsafe_encode64(bytes, padding: false) }
+          now = Time.now.to_i
+          header = {alg: 'ES256', kid: ENV.fetch('ASC_KEY_ID'), typ: 'JWT'}
+          claims = {iss: ENV.fetch('ASC_ISSUER_ID'), iat: now, exp: now + 600, aud: 'appstoreconnect-v1'}
+          input = "#{enc.call(header.to_json)}.#{enc.call(claims.to_json)}"
+          key = OpenSSL::PKey.read(File.binread(ENV.fetch('KEY_PATH')))
+          der = key.dsa_sign_asn1(OpenSSL::Digest::SHA256.digest(input))
+          parts = OpenSSL::ASN1.decode(der).value.map { |part| part.value.to_s(2).rjust(32, "\x00") }
+          abort 'Unexpected ECDSA signature format' unless parts.size == 2 && parts.all? { |p| p.bytesize == 32 }
+          jwt = "#{input}.#{enc.call(parts.join)}"
+          uri = URI('https://api.appstoreconnect.apple.com/v1/apps')
+          uri.query = URI.encode_www_form({
+            'filter[bundleId]' => ENV.fetch('APP_BUNDLE_ID'),
+            'fields[apps]' => 'name,bundleId',
+            'limit' => '2'
+          })
+          req = Net::HTTP::Get.new(uri)
+          req['Authorization'] = "Bearer #{jwt}"
+          res = Net::HTTP.start(uri.hostname, uri.port, use_ssl: true, open_timeout: 20, read_timeout: 30) { |http| http.request(req) }
+          abort "App Store Connect verification failed (HTTP #{res.code}); check API role, key and account" unless res.code == '200'
+          data = JSON.parse(res.body).fetch('data')
+          abort 'Expected exactly one Spector app record with the configured Bundle ID' unless
+            data.length == 1 && data[0].fetch('attributes').fetch('bundleId') == ENV.fetch('APP_BUNDLE_ID')
+          puts 'Verified App Store Connect record for the expected Bundle ID.'
+          RUBY
+
+      - name: Restore architecture-specific SwiftPM cache
+        id: spm_cache
+        uses: actions/cache/restore@v4
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/spector-swiftpm
+          key: spector-spm-v3-${{ runner.arch }}-${{ steps.xcode.outputs.build }}-${{ steps.xcode.outputs.packages }}
+          restore-keys: |
+            spector-spm-v3-${{ runner.arch }}-${{ steps.xcode.outputs.build }}-
+
+      - name: Install and verify existing signing assets
+        env:
+          CERT_BASE64: ${{ secrets.SPECTOR_DIST_CERT_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.SPECTOR_DIST_CERT_PASSWORD }}
+          APP_PROFILE_BASE64: ${{ secrets.SPECTOR_APP_PROFILE_BASE64 }}
+          WIDGET_PROFILE_BASE64: ${{ secrets.SPECTOR_WIDGET_PROFILE_BASE64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${CERT_BASE64:?Missing SPECTOR_DIST_CERT_BASE64}"
+          : "${CERT_PASSWORD:?Missing SPECTOR_DIST_CERT_PASSWORD}"
+          : "${APP_PROFILE_BASE64:?Missing SPECTOR_APP_PROFILE_BASE64}"
+          : "${WIDGET_PROFILE_BASE64:?Missing SPECTOR_WIDGET_PROFILE_BASE64}"
+          mkdir -p "$SIGN_DIR"
+          printf '%s' "$CERT_BASE64" | base64 --decode > "$SIGN_DIR/distribution.p12"
+          printf '%s' "$APP_PROFILE_BASE64" | base64 --decode > "$SIGN_DIR/app.mobileprovision"
+          printf '%s' "$WIDGET_PROFILE_BASE64" | base64 --decode > "$SIGN_DIR/widget.mobileprovision"
+          KEYCHAIN="$SIGN_DIR/spector.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 32)"
+          echo "::add-mask::$KEYCHAIN_PASSWORD"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$SIGN_DIR/distribution.p12" -k "$KEYCHAIN" -P "$CERT_PASSWORD" \
+            -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN"
+          security find-identity -v -p codesigning "$KEYCHAIN" > "$SIGN_DIR/identities.txt"
+          security cms -D -i "$SIGN_DIR/app.mobileprovision" > "$SIGN_DIR/app.plist"
+          security cms -D -i "$SIGN_DIR/widget.mobileprovision" > "$SIGN_DIR/widget.plist"
+          python3 <<'PY'
+          import datetime as dt
+          import hashlib
+          import os
+          import pathlib
+          import plistlib
+          import re
+          import shutil
+
+          root = pathlib.Path(os.environ["SIGN_DIR"])
+          team = os.environ["APPLE_TEAM_ID"]
+          now = dt.datetime.now(dt.timezone.utc)
+          installed = pathlib.Path.home() / "Library/Developer/Xcode/UserData/Provisioning Profiles"
+          installed.mkdir(parents=True, exist_ok=True)
+          identities = set(re.findall(
+              r'\b([A-Fa-f0-9]{40})\s+"(?:Apple Distribution|iPhone Distribution):',
+              (root / "identities.txt").read_text()
+          ))
+          candidates = {x.upper() for x in identities}
+          profiles = {}
+          for label, bundle in [("app", os.environ["APP_BUNDLE_ID"]), ("widget", os.environ["WIDGET_BUNDLE_ID"])]:
+              p = plistlib.loads((root / f"{label}.plist").read_bytes())
+              ent = p["Entitlements"]
+              exp = p["ExpirationDate"]
+              exp = exp.replace(tzinfo=dt.timezone.utc) if exp.tzinfo is None else exp.astimezone(dt.timezone.utc)
+              assert exp > now, f"{label}: provisioning profile expired"
+              assert team in p["TeamIdentifier"], f"{label}: wrong Apple Team"
+              assert ent.get("com.apple.developer.team-identifier") == team, f"{label}: wrong entitlement team"
+              assert ent.get("application-identifier") in {
+                  f"{prefix}.{bundle}" for prefix in p["ApplicationIdentifierPrefix"]
+              }, f"{label}: wrong or wildcard application identifier"
+              assert not ent.get("get-task-allow", False), f"{label}: development profile"
+              assert "ProvisionedDevices" not in p and not p.get("ProvisionsAllDevices"), f"{label}: not an App Store profile"
+              p_certs = {hashlib.sha1(cert).hexdigest().upper() for cert in p["DeveloperCertificates"]}
+              candidates &= p_certs
+              uuid = p["UUID"]
+              assert re.fullmatch(r"[A-Fa-f0-9]{8}(?:-[A-Fa-f0-9]{4}){3}-[A-Fa-f0-9]{12}", uuid), f"{label}: invalid profile UUID"
+              profiles[label] = uuid
+              shutil.copyfile(root / f"{label}.mobileprovision", installed / f"{uuid}.mobileprovision")
+              print(f"{label} distribution profile valid until {exp.date().isoformat()}")
+              if (exp - now).days < 30:
+                  print(f"::warning::{label} profile expires in less than 30 days. Rotate its GitHub secret.")
+          assert profiles["app"] != profiles["widget"], "App and widget require separate profiles"
+          assert len(candidates) == 1, "Need exactly one valid installed distribution identity common to both profiles"
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write(f"APP_PROFILE_UUID={profiles['app']}\n")
+              f.write(f"WIDGET_PROFILE_UUID={profiles['widget']}\n")
+              f.write(f"DIST_CERT_SHA1={next(iter(candidates))}\n")
+          PY
+
+      - name: Set target-specific manual signing in the temporary checkout
+        run: |
+          set -euo pipefail
+          ruby -rxcodeproj <<'RUBY'
+          project = Xcodeproj::Project.open(ENV.fetch('PROJECT'))
+          {'Spector' => ENV.fetch('APP_PROFILE_UUID'),
+           'SpectorRideWidget' => ENV.fetch('WIDGET_PROFILE_UUID')}.each do |name, profile|
+            target = project.targets.find { |t| t.name == name } or abort "Missing #{name}"
+            config = target.build_configurations.find { |c| c.name == 'Release' } or abort "Missing Release for #{name}"
+            settings = config.build_settings
+            settings.keys.grep(/\A(?:CODE_SIGN_STYLE|CODE_SIGN_IDENTITY|DEVELOPMENT_TEAM|PROVISIONING_PROFILE(?:_SPECIFIER)?)(?:\[.*\])?\z/).each { |key| settings.delete(key) }
+            settings['CODE_SIGN_STYLE'] = 'Manual'
+            settings['CODE_SIGN_IDENTITY'] = ENV.fetch('DIST_CERT_SHA1')
+            settings['DEVELOPMENT_TEAM'] = ENV.fetch('APPLE_TEAM_ID')
+            settings['PROVISIONING_PROFILE_SPECIFIER'] = profile
+            attrs = project.root_object.attributes['TargetAttributes'] ||= {}
+            target_attrs = attrs[target.uuid] ||= {}
+            target_attrs['DevelopmentTeam'] = ENV.fetch('APPLE_TEAM_ID')
+            target_attrs['ProvisioningStyle'] = 'Manual'
+          end
+          project.save
+          RUBY
+
+      - name: Archive signed iOS app and widget
+        run: |
+          set -euo pipefail
+          # Deliberately no -allowProvisioningUpdates: no new Apple signing assets.
+          # Archive resolves dependencies once, using restored SwiftPM artifacts.
+          # No simulator, tests, second dependency resolution or duplicate archive.
+          xcodebuild archive -quiet -parallelizeTargets -project "$PROJECT" -scheme "$SCHEME" \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$DERIVED_DATA" -clonedSourcePackagesDirPath "$SPM_DIR" \
+            -archivePath "$ARCHIVE_PATH" COMPILER_INDEX_STORE_ENABLE=NO \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+          APP="$ARCHIVE_PATH/Products/Applications/Spector.app"
+          test -d "$APP/PlugIns/SpectorRideWidget.appex"
+          /usr/bin/codesign --verify --deep --strict "$APP"
+          echo "Signed archive complete."
+
+      - name: Export App Store IPA
+        id: export
+        run: |
+          set -euo pipefail
+          python3 <<'PY'
+          import os, pathlib, plistlib
+          e = os.environ
+          options = {
+              "method": "app-store-connect",
+              "destination": "export",
+              "signingStyle": "manual",
+              "teamID": e["APPLE_TEAM_ID"],
+              "signingCertificate": e["DIST_CERT_SHA1"],
+              "provisioningProfiles": {
+                  e["APP_BUNDLE_ID"]: e["APP_PROFILE_UUID"],
+                  e["WIDGET_BUNDLE_ID"]: e["WIDGET_PROFILE_UUID"],
+              },
+              "manageAppVersionAndBuildNumber": False,
+              "stripSwiftSymbols": True,
+          }
+          pathlib.Path(e["SIGN_DIR"], "ExportOptions.plist").write_bytes(plistlib.dumps(options))
+          PY
+          xcodebuild -quiet -exportArchive -archivePath "$ARCHIVE_PATH" \
+            -exportPath "$EXPORT_DIR" -exportOptionsPlist "$SIGN_DIR/ExportOptions.plist"
+          python3 <<'PY'
+          import os, pathlib, plistlib, zipfile
+          e = os.environ
+          ipa, = pathlib.Path(e["EXPORT_DIR"]).glob("*.ipa")
+          with zipfile.ZipFile(ipa) as z:
+              app = plistlib.loads(z.read("Payload/Spector.app/Info.plist"))
+              widget = plistlib.loads(z.read("Payload/Spector.app/PlugIns/SpectorRideWidget.appex/Info.plist"))
+          assert app["CFBundleIdentifier"] == e["APP_BUNDLE_ID"]
+          assert widget["CFBundleIdentifier"] == e["WIDGET_BUNDLE_ID"]
+          assert app["CFBundleVersion"] == e["BUILD_NUMBER"]
+          assert widget["CFBundleVersion"] == app["CFBundleVersion"]
+          assert widget["CFBundleShortVersionString"] == app["CFBundleShortVersionString"]
+          print("IPA app/widget identifiers and versions verified.")
+          with open(e["GITHUB_ENV"], "a") as f:
+              f.write(f"IPA_PATH={ipa}\n")
+          PY
+
+      - name: Upload build to App Store Connect (TestFlight)
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          test -f "$IPA_PATH"
+          test -f "$ASC_KEY_PATH"
+          # Only upload the binary. No tester groups, review submission or release.
+          xcrun altool --upload-app --type ios --file "$IPA_PATH" \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+          {
+            echo "### Spector uploaded successfully"
+            echo "- Bundle ID: $APP_BUNDLE_ID"
+            echo "- Build: $BUILD_NUMBER"
+            echo "- Await Apple processing in App Store Connect > TestFlight."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check remaining cache-save budget
+        id: cache_budget
+        if: steps.spm_cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          elapsed=$(( $(date +%s) - START_EPOCH ))
+          if (( elapsed < 420 )) && [[ -d "$SPM_DIR" ]]; then
+            echo "save=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "save=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Save SwiftPM cache after successful upload
+        if: steps.cache_budget.outputs.save == 'true'
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        timeout-minutes: 1
+        with:
+          path: ${{ runner.temp }}/spector-swiftpm
+          key: spector-spm-v3-${{ runner.arch }}-${{ steps.xcode.outputs.build }}-${{ steps.xcode.outputs.packages }}
+
+      - name: Remove temporary signing materials
+        if: always()
+        run: |
+          set -euo pipefail
+          security delete-keychain "$SIGN_DIR/spector.keychain-db" 2>/dev/null || true
+          for uuid in "${APP_PROFILE_UUID:-}" "${WIDGET_PROFILE_UUID:-}"; do
+            if [[ -n "$uuid" ]]; then
+              rm -f "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/$uuid.mobileprovision"
+            fi
+          done
+          if [[ -n "${ASC_KEY_PATH:-}" ]]; then rm -f "$ASC_KEY_PATH"; fi
+          rm -rf "$SIGN_DIR"
