@@ -40,13 +40,20 @@ jobs:
       APPLE_TEAM_ID: HVT4U96286
       PROJECT: Spector.xcodeproj
       SCHEME: Spector
-      SIGN_DIR: ${{ runner.temp }}/spector-signing
-      ARCHIVE_PATH: ${{ runner.temp }}/Spector.xcarchive
-      EXPORT_DIR: ${{ runner.temp }}/spector-export
-      DERIVED_DATA: ${{ runner.temp }}/spector-derived
-      SPM_DIR: ${{ runner.temp }}/spector-swiftpm
       EXPECTED_ARCH: x86_64
     steps:
+      - name: Initialize runner paths
+        run: |
+          set -euo pipefail
+          : "${RUNNER_TEMP:?GitHub runner temporary directory missing}"
+          {
+            printf 'SIGN_DIR=%s/spector-signing\n' "$RUNNER_TEMP"
+            printf 'ARCHIVE_PATH=%s/Spector.xcarchive\n' "$RUNNER_TEMP"
+            printf 'EXPORT_DIR=%s/spector-export\n' "$RUNNER_TEMP"
+            printf 'DERIVED_DATA=%s/spector-derived\n' "$RUNNER_TEMP"
+            printf 'SPM_DIR=%s/spector-swiftpm\n' "$RUNNER_TEMP"
+          } >> "$GITHUB_ENV"
+
       - name: Checkout source
         uses: actions/checkout@v6
         with:
@@ -395,6 +402,9 @@ jobs:
         if: always()
         run: |
           set -euo pipefail
+          # No signing work is possible if runner initialization failed.
+          [[ -n "${SIGN_DIR:-}" && -n "${RUNNER_TEMP:-}" ]] || exit 0
+          [[ "$SIGN_DIR" == "$RUNNER_TEMP/spector-signing" ]] || exit 1
           security delete-keychain "$SIGN_DIR/spector.keychain-db" 2>/dev/null || true
           for uuid in "${APP_PROFILE_UUID:-}" "${WIDGET_PROFILE_UUID:-}"; do
             if [[ -n "$uuid" ]]; then
