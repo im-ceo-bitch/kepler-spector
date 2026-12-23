@@ -68,8 +68,16 @@ jobs:
             exit 1
           }
           echo "START_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
-          xcodebuild -version
-          XCODE_BUILD="$(xcodebuild -version | awk '/Build version/ {print $3}')"
+          # Capture all output before inspecting it. grep -q can close a live pipe
+          # early and crash xcodebuild (NSFileHandleOperationException/Broken pipe).
+          XCODE_VERSION_INFO="$(xcodebuild -version)"
+          printf '%s\n' "$XCODE_VERSION_INFO"
+          read -r XCODE_LABEL XCODE_VERSION _ <<< "$XCODE_VERSION_INFO"
+          if [[ "$XCODE_LABEL" != Xcode ]] || ! [[ "$XCODE_VERSION" =~ ^([0-9]+)([.][0-9]+)*$ ]] || (( 10#${BASH_REMATCH[1]} < 26 )); then
+            echo "::error::Xcode 26 or newer required."
+            exit 1
+          fi
+          XCODE_BUILD="$(awk '/Build version/ {print $3}' <<< "$XCODE_VERSION_INFO")"
           test -n "$XCODE_BUILD"
           echo "build=$XCODE_BUILD" >> "$GITHUB_OUTPUT"
           # Fingerprint the package references before the temporary signing edits.
@@ -88,10 +96,6 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write(f"packages={h.hexdigest()}\n")
           PYCACHE
-          xcodebuild -version | grep -Eq '^Xcode (2[6-9]|[3-9][0-9])([.]|$)' || {
-            echo "::error::Xcode 26 or newer required."
-            exit 1
-          }
           test -f "$PROJECT/project.pbxproj"
           test -f "$PROJECT/xcshareddata/xcschemes/$SCHEME.xcscheme"
           # xcodeproj is available on many macOS runners. Install only if absent.
