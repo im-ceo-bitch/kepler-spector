@@ -29,6 +29,7 @@ struct SpectorNativeMap: UIViewRepresentable {
     var route: [GeoPoint] = []
     var onCenter: (GeoPoint) -> Void = { _ in }
     var onMoving: (Bool) -> Void = { _ in }
+    var onViewport: (GeoPoint, Double) -> Void = { _, _ in }
     var onStatus: (Bool) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
@@ -106,13 +107,15 @@ struct SpectorNativeMap: UIViewRepresentable {
         }
         func mapView(_ mapView: MLNMapView, regionDidChangeAnimated animated: Bool) {
             let point = GeoPoint(mapView.centerCoordinate)
+            let zoom = mapView.zoomLevel
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.active else { return }
+                self.parent.onViewport(point, zoom)
                 self.parent.onCenter(point)
                 self.parent.onMoving(false)
             }
         }
-        func mapView(_ mapView: MLNMapView, strokeColorForShapeAnnotation annotation: MLNShape) -> UIColor { .black }
+        func mapView(_ mapView: MLNMapView, strokeColorForShapeAnnotation annotation: MLNShape) -> UIColor { parent.styleURL.lastPathComponent.contains("-dark") ? .white : .black }
         func mapView(_ mapView: MLNMapView, lineWidthForPolylineAnnotation annotation: MLNPolyline) -> CGFloat { 5 }
         func mapView(_ mapView: MLNMapView, annotationCanShowCallout annotation: MLNAnnotation) -> Bool { true }
         func mapView(_ mapView: MLNMapView, imageFor annotation: MLNAnnotation) -> MLNAnnotationImage? {
@@ -152,28 +155,35 @@ struct SpectorMapSurface: View {
     var onMoving: (Bool) -> Void = { _ in }
     var onAvailability: (Bool) -> Void = { _ in }
     @Environment(\.locale) private var locale
+    @Environment(\.colorScheme) private var colorScheme
     @State private var loaded: Bool?
     @State private var visibleCenter: GeoPoint?
     @State private var attempt = UUID()
+    @State private var lastViewport: SpectorMapCamera?
+    @State private var preservedCamera: SpectorMapCamera?
+    private var styleURL: URL { release.style(arabic: arabic, dark: colorScheme == .dark) }
     private var arabic: Bool { locale.language.languageCode?.identifier == "ar" }
 
     var body: some View {
         let rendererAttempt = attempt
-        let rendererLanguage = arabic
+        let rendererStyle = styleURL
         ZStack(alignment: .top) {
             Color.spectorSurface
-            SpectorNativeMap(styleURL: release.style(arabic: arabic), camera: camera,
+            SpectorNativeMap(styleURL: rendererStyle, camera: preservedCamera ?? camera,
                              markers: markers, route: route, onCenter: { point in
-                guard attempt == rendererAttempt, arabic == rendererLanguage, point.isValid else { return }
+                guard attempt == rendererAttempt, styleURL == rendererStyle, point.isValid else { return }
                 if visibleCenter != point { visibleCenter = point }; onCenter(point)
             }, onMoving: { moving in
-                guard attempt == rendererAttempt, arabic == rendererLanguage else { return }
+                guard attempt == rendererAttempt, styleURL == rendererStyle else { return }
                 onMoving(moving)
+            }, onViewport: { point, zoom in
+                guard attempt == rendererAttempt, styleURL == rendererStyle, point.isValid, zoom.isFinite else { return }
+                lastViewport = .init(center: point, zoom: release.displayZoom(zoom), revision: UUID())
             }) { value in
-                guard attempt == rendererAttempt, arabic == rendererLanguage else { return }
+                guard attempt == rendererAttempt, styleURL == rendererStyle else { return }
                 if loaded != value { loaded = value; onAvailability(value) }
             }
-            .id("\(release.version)-\(arabic)-\(attempt)")
+            .id("\(release.version)-\(attempt)")
             .opacity(loaded == false ? 0 : 1)
             .accessibilityHidden(loaded != true)
             .allowsHitTesting(loaded == true)
@@ -196,7 +206,7 @@ struct SpectorMapSurface: View {
             }
             if loaded == true {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: release.manifest.source.attribution).font(.caption2)
+                    Text(verbatim: release.manifest.attribution).font(.caption2)
                     if !release.contains(visibleCenter ?? camera.center) {
                         Text(verbatim: SpectorCopy.text("map.outsideCoverage", locale: locale)).font(.caption2)
                     }
@@ -217,7 +227,11 @@ struct SpectorMapSurface: View {
             guard !Task.isCancelled, loaded == nil else { return }
             loaded = false; onAvailability(false)
         }
-        .onChange(of: arabic) { _, _ in loaded = nil; visibleCenter = nil; onAvailability(false); attempt = UUID() }
+        .onChange(of: styleURL) { _, _ in
+            preservedCamera = lastViewport
+            loaded = nil; onAvailability(false); attempt = UUID()
+        }
+        .onChange(of: camera) { _, _ in preservedCamera = nil; lastViewport = nil }
     }
 }
 

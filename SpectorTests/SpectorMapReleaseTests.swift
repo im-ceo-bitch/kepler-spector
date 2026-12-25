@@ -35,4 +35,28 @@ final class SpectorMapReleaseTests: XCTestCase {
         XCTAssertEqual(release.displayZoom(3), 12)
         XCTAssertEqual(release.displayZoom(100), 22)
     }
+    func testPinnedAssetsDarkStylesAndAttribution() throws {
+        let origin = try PassengerOrigin("https://maps.example.test")
+        let version = String(repeating: "a", count: 64)
+        let assets = String(repeating: "b", count: 64)
+        let manifest = SpectorMapRelease.Manifest(schema_version: 1, graph_sha256: version, gazetteer_sha256: version,
+            bounds: [46.6, 24.6, 46.8, 24.8], min_zoom: 8, max_zoom: 16,
+            source: .init(attribution: "© OpenStreetMap contributors"), fusion: .init(attribution: "Overture Maps Foundation"))
+        let root = "/maps/\(version)"
+        let release = SpectorMapRelease(version: version, manifest: manifest,
+            tilejson: origin.endpoint(root + "/tilejson.json"),
+            style_ar: origin.endpoint(root + "/style-ar.json"),
+            style_en: origin.endpoint(root + "/style-en.json"), labels_available: true,
+            style_ar_dark: origin.endpoint(root + "/style-ar-dark.json"),
+            style_en_dark: origin.endpoint(root + "/style-en-dark.json"), assets_sha256: assets)
+        XCTAssertNoThrow(try release.validate(origin: origin))
+        XCTAssertEqual(release.style(arabic: true, dark: true), release.style_ar_dark)
+        XCTAssertEqual(manifest.attribution, "© OpenStreetMap contributors; Overture Maps Foundation")
+        let prefix = origin.endpoint("/maps/assets/\(assets)").absoluteString
+        var style: [String: Any] = ["version": 8, "sources": ["spector": ["type": "vector", "url": release.tilejson.absoluteString]],
+            "sprite": prefix + "/sprite", "glyphs": prefix + "/{fontstack}/{range}.pbf"]
+        XCTAssertNoThrow(try release.validateStyle(style, origin: origin))
+        style["sprite"] = "https://untrusted.example/sprite"
+        XCTAssertThrowsError(try release.validateStyle(style, origin: origin))
+    }
 }
