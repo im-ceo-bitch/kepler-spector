@@ -310,6 +310,7 @@ jobs:
           # No simulator, tests, second dependency resolution or duplicate archive.
           xcodebuild archive -quiet -parallelizeTargets -project "$PROJECT" -scheme "$SCHEME" \
             -configuration Release -destination 'generic/platform=iOS' \
+            -packageAuthorizationProvider netrc \
             -derivedDataPath "$DERIVED_DATA" -clonedSourcePackagesDirPath "$SPM_DIR" \
             -archivePath "$ARCHIVE_PATH" COMPILER_INDEX_STORE_ENABLE=NO \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
@@ -336,6 +337,7 @@ jobs:
                   e["WIDGET_BUNDLE_ID"]: e["WIDGET_PROFILE_UUID"],
               },
               "manageAppVersionAndBuildNumber": False,
+              "testFlightInternalTestingOnly": True,
               "stripSwiftSymbols": True,
           }
           pathlib.Path(e["SIGN_DIR"], "ExportOptions.plist").write_bytes(plistlib.dumps(options))

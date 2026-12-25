@@ -225,7 +225,7 @@ struct ProfileView: View {
 
     private var connectionStatusKey: String {
         if store.connectionChangePending { return "backend.restart" }
-        guard let connection = store.connection else { return "backend.localDemo" }
+        guard store.connection != nil else { return "backend.localDemo" }
         if store.hasExpiredPairing { return "backend.pairingExpired" }
         if store.recoveryFailed { return "backend.recoveryRequired" }
         return "backend.sandbox"

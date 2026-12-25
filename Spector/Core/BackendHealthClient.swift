@@ -20,7 +20,7 @@ struct BackendHealthClient: Sendable {
         config.timeoutIntervalForResource = 15
         let session = URLSession(configuration: config, delegate: PassengerNoRedirect(), delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
-        func get(_ path: String) async throws -> Int {
+        @Sendable func get(_ path: String) async throws -> Int {
             let url = origin.endpoint(path)
             var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
             req.httpMethod = "GET"

@@ -9,7 +9,7 @@ extension GeoPoint {
 }
 
 @MainActor
-final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDelegate {
+final class LocationProvider: NSObject, ObservableObject, @preconcurrency CLLocationManagerDelegate {
     @Published private(set) var location: CLLocation?
     @Published private(set) var errorKey: String?
     @Published private(set) var isRequesting = false

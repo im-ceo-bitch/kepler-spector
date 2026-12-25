@@ -33,7 +33,7 @@ for target in ['app','widget']:
     edge('build:'+target+':attributes','file:RideActivityAttributes.swift')
     for cfg in ('Debug','Release'):
         settings=obj('cfg:'+target+':'+cfg)[1]
-        assert 'MARKETING_VERSION = "0.6.0"' in settings and 'CURRENT_PROJECT_VERSION = "6"' in settings
+        assert 'MARKETING_VERSION = "0.8.0"' in settings and 'CURRENT_PROJECT_VERSION = "8"' in settings
         if target=='widget':
             assert 'APPLICATION_EXTENSION_API_ONLY = "YES"' in settings
             assert 'app.spector.passenger.RideActivity' in settings
@@ -83,7 +83,6 @@ for name in ['SpectorMark','SpectorMarkDark']:
     assert (resources/'Assets.xcassets'/f'{name}.imageset/mark.png').stat().st_size>0
 for name in ['03-white-wordmark.png','04-black-wordmark.png']:
     assert (root/'docs/brand-sources'/name).stat().st_size>0
-assert 'MARKETING_VERSION = "0.6.0"' in project and 'CURRENT_PROJECT_VERSION = "6"' in project
 assert 'SpectorRootView(store: trip, location: location)' in (root/'Spector/App/SpectorApp.swift').read_text()
 assert 'ProgressiveMapBlur()' in (root/'Spector/Features/RideHomeView.swift').read_text()
 native=(root/'Spector/Design/NativeRidePresentation.swift').read_text()
