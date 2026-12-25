@@ -38,7 +38,9 @@ struct SpectorPrimaryButton: View {
             .background(scheme == .dark ? Color.white : Color.black, in: Capsule())
             .opacity(enabled && !busy ? 1 : 0.48)
         }
-        .buttonStyle(SpectorPressStyle()).disabled(!enabled || busy)
+        .buttonStyle(SpectorPressStyle())
+        .disabled(!enabled || busy)
+        .accessibilityValue(busy ? Text("common.loading") : Text(verbatim: detail ?? ""))
     }
 
     private var buttonTitle: some View {

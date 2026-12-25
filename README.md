@@ -1,4 +1,6 @@
-# SPECTOR Passenger — iOS 0.6.0
+# SPECTOR Passenger — iOS 0.8.0
+
+The passenger sandbox connects to the Spector Backend in Profile → Backend diagnostics. Enter the verified HTTPS origin and the private code issued for your passenger session. The app validates the pinned Spector Maps release and uses MapLibre 6.31.0 for connected maps. Use the local demo for offline design exploration. The connected sandbox endpoints and acceptance gates are described in [Stage 8 acceptance](docs/STAGE_08_ACCEPTANCE_MATRIX.md).
 
 Native SwiftUI passenger client for Spector's Saudi-first mobility experience. This is the cumulative sixth source milestone, with a **local demo ride service**. It does not place real bookings, collect payment details, send driver dispatch requests, authenticate passengers, or provide live emergency support.
 

@@ -232,7 +232,7 @@ struct ProfileView: View {
         case .language: LanguageSettingsView()
         case .accessibility: AccessibilitySettingsView()
         case .about: AboutSettingsView(isDemo: store.isDemo)
-        case .diagnostics: BackendStatusView()
+        case .diagnostics: BackendStatusView(store: store)
         case .location: LocationSettingsView(location: location)
         }
     }
@@ -955,7 +955,12 @@ private struct InfoView: View {
 
 @MainActor
 private struct BackendStatusView: View {
+    @ObservedObject var store: TripStore
     @State private var url = ""
+    @State private var pairCode = ""
+    @State private var pairing = false
+    @State private var pairingError: String?
+    @State private var confirmingDisconnect = false
     @State private var checking: URL?
     @State private var result: BackendHealthClient.Result?
     @State private var failed = false
@@ -963,9 +968,7 @@ private struct BackendStatusView: View {
 
     private var endpoint: URL? {
         let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let value = URL(string: trimmed),
-              value.scheme?.lowercased() == "https", let host = value.host, !host.isEmpty,
-              value.user == nil, value.password == nil, value.query == nil, value.fragment == nil else { return nil }
+        guard let value = URL(string: trimmed), PassengerClient.acceptsOrigin(value) else { return nil }
         return value
     }
 
@@ -974,6 +977,8 @@ private struct BackendStatusView: View {
             Section {
                 TextField("https://", text: $url)
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .accessibilityLabel(Text("backend.origin"))
+                    .accessibilityIdentifier("backend.origin")
                     .focused($editing)
                     .submitLabel(.go)
                     .onSubmit(check)
@@ -997,6 +1002,43 @@ private struct BackendStatusView: View {
                 .disabled(checking != nil || endpoint == nil)
             } footer: { Text("backend.explanation") }
 
+            Section {
+                if let service = store.passengerService {
+                    Label("backend.paired", systemImage: "checkmark.shield")
+                    Text(verbatim: service.client.origin.absoluteString)
+                        .font(.footnote).foregroundStyle(.secondary)
+                    if !service.session.map.labelsAvailable {
+                        Label("backend.noMapLabels", systemImage: "text.bubble")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                SecureField("backend.code", text: $pairCode)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .accessibilityIdentifier("backend.code")
+                Button(action: connect) {
+                    HStack {
+                        Text("backend.pair")
+                        Spacer()
+                        if pairing { ProgressView() }
+                    }
+                    .frame(minHeight: 44)
+                }
+                .disabled(pairing || endpoint == nil || pairCode.isEmpty || store.ride != nil)
+                .accessibilityIdentifier("backend.pair")
+                if store.passengerConfigured {
+                    Button("backend.disconnect", role: .destructive) { confirmingDisconnect = true }
+                        .disabled(pairing || store.ride != nil)
+                }
+                if let pairingError {
+                    Label(LocalizedStringKey(pairingError), systemImage: "exclamationmark.circle")
+                        .foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("backend.sandbox")
+            } footer: {
+                Text("backend.pairExplanation")
+            }
+
             if let result {
                 Section("backend.status") {
                     Label(LocalizedStringKey(result.isReady ? "backend.ready" : "backend.notReady"),
@@ -1012,6 +1054,16 @@ private struct BackendStatusView: View {
         .navigationTitle("backend.title")
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
+        .onAppear { if url.isEmpty { url = store.passengerOrigin?.absoluteString ?? "" } }
+        .confirmationDialog("backend.disconnectQuestion", isPresented: $confirmingDisconnect, titleVisibility: .visible) {
+            Button("backend.disconnect", role: .destructive) {
+                Task {
+                    do { try await store.disconnectPassenger() }
+                    catch { pairingError = TripStore.key(for: error) }
+                }
+            }
+            Button("common.back", role: .cancel) {}
+        }
         .task(id: checking) {
             guard let target = checking else { return }
             defer { if !Task.isCancelled && checking == target { checking = nil } }
@@ -1022,6 +1074,21 @@ private struct BackendStatusView: View {
             } catch {
                 if !Task.isCancelled, checking == target { failed = true }
             }
+        }
+    }
+
+    private func connect() {
+        guard !pairing, let endpoint else { return }
+        editing = false
+        pairing = true
+        pairingError = nil
+        let code = pairCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task {
+            defer { pairing = false }
+            do {
+                try await store.connectPassenger(origin: endpoint, code: code)
+                pairCode = ""
+            } catch { pairingError = TripStore.key(for: error) }
         }
     }
 

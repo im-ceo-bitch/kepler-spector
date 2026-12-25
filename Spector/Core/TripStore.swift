@@ -7,6 +7,7 @@ import Combine
 @MainActor
 final class RideViewport: ObservableObject {
     @Published var camera: MapCameraPosition = .region(.init(center: RidePlace.olaya.point.coordinate, latitudinalMeters: 8_000, longitudinalMeters: 8_000))
+    @Published var spectorCamera = SpectorMapCamera(center: RidePlace.olaya.point, zoom: 13)
 }
 
 @MainActor
@@ -37,8 +38,14 @@ final class TripStore: ObservableObject {
     @Published var savedPlaces: [RidePlace] = [.olaya, .kingdom]
     @Published private(set) var recentPlaces: [RidePlace] = []
 
-    let mapService = AppleMapService()
-    private let service: any RideService
+    private let mapService = AppleMapService()
+    private let localService: any RideService
+    private var service: any RideService { passengerService ?? localService }
+    private var pairing: PassengerPairing?
+    @Published private(set) var passengerService: PassengerRideService?
+    @Published private(set) var passengerConfigured = false
+    @Published private(set) var passengerOrigin: URL?
+    @Published private(set) var passengerPickupConfirmed = false
     private var quoteTask: Task<Void, Never>?
     private var routeTask: Task<Void, Never>?
     private var generation = UUID()
@@ -56,23 +63,47 @@ final class TripStore: ObservableObject {
         return DemoRideService.minimumPickupMinutes
     }
 
-    init(service: any RideService = DemoRideService(), shortcuts: ShortcutArchive = .init(file: nil)) {
-        self.service = service
+    init(service: any RideService = DemoRideService(), shortcuts: ShortcutArchive = .init(file: nil),
+         restorePassenger: Bool = false) {
+        localService = service
         shortcutArchive = shortcuts
+        if restorePassenger {
+            do {
+                pairing = try PassengerPairing.load()
+                passengerOrigin = pairing?.origin
+                passengerConfigured = pairing != nil
+            } catch {
+                passengerConfigured = true
+            }
+        }
     }
-    var isDemo: Bool { service is any DemoRideControlling }
+    var isDemo: Bool { !passengerConfigured && localService is any DemoRideControlling }
+    var canAdvanceSandbox: Bool { isDemo || passengerService?.session.driverSimulationEnabled == true }
     var selectedQuote: FareQuote? { quotes.first(where: { $0.fare == selectedFare }) }
-    var canBook: Bool { ride == nil && !actionBusy && !quoteLoading && draft.isValid && quoteDraft == draft && selectedQuote?.isExpired == false }
+    var canBook: Bool {
+        ride == nil && !actionBusy && !quoteLoading && draft.isValid
+        && (!passengerConfigured || passengerPickupConfirmed)
+        && quoteDraft == draft && selectedQuote?.isExpired == false
+    }
 
     func start() async {
-        guard !started else { return }
+        guard !ready, !started, !actionBusy else { return }
         started = true
+        defer { started = false }
         recoveryFailed = false
+        ready = false
         await loadShortcuts()
         do {
+            if passengerConfigured, passengerService == nil {
+                guard let pairing else { throw RideError.invalidPairing }
+                let client = try PassengerClient(origin: pairing.origin, code: pairing.code)
+                let session = try await client.openSession()
+                install(try PassengerRideService(client: client, session: session))
+            }
             if let restorer = service as? any RestoringRideService,
                let restored = try await restorer.recoverActiveRide(), !restored.phase.isTerminal {
                 draft = restored.request.draft
+                passengerPickupConfirmed = passengerConfigured
                 selectedFare = restored.request.quote.fare
                 payment = restored.request.payment
                 preferences = restored.request.preferences
@@ -82,12 +113,87 @@ final class TripStore: ObservableObject {
             } else {
                 refresh()
             }
+            if let passengerService { history = await passengerService.localHistory() }
             ready = true
         } catch {
             // Never overwrite an order when protected data cannot be read yet.
-            started = false
             recoveryFailed = true
         }
+    }
+
+    func connectPassenger(origin: URL, code: String) async throws {
+        guard ride == nil, !actionBusy, !started else { throw RideError.conflict }
+        actionBusy = true
+        defer { actionBusy = false }
+        let candidate = PassengerPairing(origin: origin, code: code)
+        let client = try PassengerClient(origin: origin, code: code)
+        let session = try await client.openSession()
+        let service = try PassengerRideService(client: client, session: session)
+        let active = try await service.recoverActiveRide()
+        try candidate.save()
+        pairing = candidate
+        passengerOrigin = origin
+        install(service)
+        history = await service.localHistory()
+        if let active {
+            draft = active.request.draft
+            passengerPickupConfirmed = true
+            selectedFare = active.request.quote.fare
+            applyRide(active)
+            requestRoute(for: draft, generation: generation)
+        }
+        recoveryFailed = false
+        ready = true
+        centerOnDraft()
+    }
+
+    func disconnectPassenger() async throws {
+        guard ride == nil, !actionBusy, !started else { throw RideError.conflict }
+        try PassengerPairing.clear()
+        pairing = nil
+        passengerOrigin = nil
+        install(nil)
+        await start()
+    }
+
+    private func install(_ next: PassengerRideService?) {
+        quoteTask?.cancel()
+        routeTask?.cancel()
+        generation = UUID()
+        passengerService = next
+        passengerConfigured = next != nil
+        passengerPickupConfirmed = false
+        ready = false
+        draft = TripDraft(destination: nil)
+        if let center = next?.session.map.center {
+            draft.pickup = RidePlace(name: String(format: "%.5f, %.5f", center.latitude, center.longitude), point: center)
+        }
+        quotes = []
+        quoteDraft = nil
+        pendingRequest = nil
+        quoteErrorKey = nil
+        errorKey = nil
+        route = nil
+        routeLine = nil
+        routeLoading = false
+        routeUnavailable = false
+        quoteLoading = false
+        selectedFare = .comfort
+        payment = .cash
+        preferences = []
+        satellite = false
+        history = []
+        savedPlaces = next == nil ? [.olaya, .kingdom] : []
+        recentPlaces = []
+    }
+
+    func searchAddresses(_ query: String, nearby point: GeoPoint, language: String,
+                         airportsOnly: Bool = false) async throws -> [RidePlace] {
+        if passengerConfigured {
+            guard let passengerService else { throw RideError.invalidPairing }
+            return try await passengerService.search(query, nearby: point, language: language, airportsOnly: airportsOnly)
+        }
+        return try await mapService.search(query, nearby: point)
     }
 
     func loadShortcuts() async {
@@ -138,6 +244,8 @@ final class TripStore: ObservableObject {
     @discardableResult
     func openPlan(draft route: TripDraft, fare: FareClass) -> Bool {
         guard ready, isHome, !actionBusy, route.isValid else { return false }
+        guard !passengerConfigured || route.stops.isEmpty else { return false }
+        if passengerConfigured { passengerPickupConfirmed = false }
         selectedFare = fare
         draft = route
         if let destination = route.destination { remember(destination) }
@@ -192,6 +300,10 @@ final class TripStore: ObservableObject {
         case .saved: return .alreadySaved
         }
         if let error = commit(edit, place: place) { return error }
+        if target == .pickup, passengerConfigured, !passengerPickupConfirmed {
+            passengerPickupConfirmed = true
+            changedDraft()
+        }
         remember(place)
         return nil
     }
@@ -204,6 +316,12 @@ final class TripStore: ObservableObject {
 
     private func commit(_ edit: DraftAddressEdit, place: RidePlace? = nil) -> DraftEditError? {
         guard ride == nil, !actionBusy else { return .unavailable }
+        if passengerConfigured {
+            switch edit {
+            case .appendStop, .replaceStop: return .unavailable
+            default: break
+            }
+        }
         do {
             let candidate = try draft.editing(edit, place: place)
             if candidate != draft {
@@ -230,6 +348,7 @@ final class TripStore: ObservableObject {
     func repeatTrip(_ previous: Ride) {
         guard ride == nil, !actionBusy, previous.request.draft.isValid else { return }
         draft = previous.request.draft
+        passengerPickupConfirmed = false
         selectedFare = previous.request.quote.fare
         changedDraft()
     }
@@ -242,14 +361,24 @@ final class TripStore: ObservableObject {
         quotes = []; route = nil; routeLine = nil; quoteDraft = nil; quoteLoading = false; quoteErrorKey = nil; routeLoading = false; routeUnavailable = false
         centerOnDraft()
         guard input.isValid else { if input.destination != nil { errorKey = "error.invalidRoute" }; return }
+        guard !passengerConfigured || passengerPickupConfirmed else {
+            quoteErrorKey = "backend.confirmPickup"
+            return
+        }
         requestQuotes(for: input, generation: currentGeneration, retainExisting: false)
         requestRoute(for: input, generation: currentGeneration)
     }
     private func requestRoute(for input: TripDraft, generation currentGeneration: UUID) {
         routeLoading = true
-        routeTask = Task { [weak self, mapService] in
+        routeTask = Task { [weak self, mapService, passengerConfigured, passengerService] in
             do {
-                let summary = try await mapService.route(for: input)
+                let summary: RouteSummary
+                if passengerConfigured {
+                    guard let passengerService else { throw RideError.invalidPairing }
+                    summary = try await passengerService.route(for: input)
+                } else {
+                    summary = try await mapService.route(for: input)
+                }
                 guard !Task.isCancelled, let self, self.generation == currentGeneration else { return }
                 if summary.coordinates.count > 1 {
                     let coordinates = summary.coordinates.map(\.coordinate)
@@ -292,6 +421,7 @@ final class TripStore: ObservableObject {
 
     func retryQuotes() {
         guard ride == nil, !actionBusy, !quoteLoading, draft.isValid else { return }
+        guard !passengerConfigured || passengerPickupConfirmed else { return }
         requestQuotes(for: draft, generation: generation, retainExisting: !quotes.isEmpty && quoteDraft == draft)
     }
 
@@ -308,10 +438,19 @@ final class TripStore: ObservableObject {
         var lowLat = first.latitude, highLat = first.latitude, lowLon = first.longitude, highLon = first.longitude
         for p in points { lowLat = min(lowLat, p.latitude); highLat = max(highLat, p.latitude); lowLon = min(lowLon, p.longitude); highLon = max(highLon, p.longitude) }
         let region = MKCoordinateRegion(center: .init(latitude: (lowLat + highLat) / 2, longitude: (lowLon + highLon) / 2), span: .init(latitudeDelta: max(0.018, (highLat-lowLat)*1.7), longitudeDelta: max(0.018, (highLon-lowLon)*1.7)))
+        if passengerConfigured {
+            viewport.spectorCamera = SpectorMapCamera(center: GeoPoint(region.center), zoom: 13,
+                                                       fit: draft.destination == nil ? [] : points)
+            return
+        }
         viewport.camera = .region(region)
     }
     func focusOnLocation(_ location: CLLocation) {
         guard CLLocationCoordinate2DIsValid(location.coordinate) else { return }
+        if passengerConfigured {
+            viewport.spectorCamera = SpectorMapCamera(center: GeoPoint(location.coordinate), zoom: 15)
+            return
+        }
         viewport.camera = .region(.init(center: location.coordinate, latitudinalMeters: 2200, longitudinalMeters: 2200))
     }
     func makeReview() -> BookingReview? {
@@ -354,9 +493,15 @@ final class TripStore: ObservableObject {
         }
     }
     func advanceDemo(from expected: RidePhase) async {
-        guard let id = ride?.id, ride?.phase == expected, !expected.isTerminal, !actionBusy, let demo = service as? any DemoRideControlling else { return }
+        guard let current = ride, current.phase == expected, !expected.isTerminal, !actionBusy else { return }
         actionBusy = true; defer { actionBusy = false }
-        do { applyRide(try await demo.advance(id: id)) } catch { errorKey = Self.key(for: error) }
+        do {
+            if let passengerService, let revision = current.serverRevision {
+                applyRide(try await passengerService.advance(id: current.id, revision: revision))
+            } else if !passengerConfigured, let demo = localService as? any DemoRideControlling {
+                applyRide(try await demo.advance(id: current.id))
+            }
+        } catch { errorKey = Self.key(for: error) }
     }
     func cancel() async {
         guard let id = ride?.id, ride?.phase.canCancel == true, !actionBusy else { return }
@@ -376,6 +521,7 @@ final class TripStore: ObservableObject {
         statusFailed = false
         draft.destination = nil
         draft.stops = []
+        if passengerConfigured { passengerPickupConfirmed = false }
         refresh()
     }
     private func applyRide(_ value: Ride) {

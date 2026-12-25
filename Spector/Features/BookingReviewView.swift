@@ -129,7 +129,8 @@ struct BookingReviewView: View {
     private var options: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("booking.conditions").font(.headline).accessibilityAddTraits(.isHeader)
-            Label(LocalizedStringKey(review.payment.titleKey), systemImage: review.payment.symbol)
+            Label(store.passengerConfigured ? "backend.noPayment" : LocalizedStringKey(review.payment.titleKey),
+                  systemImage: review.payment.symbol)
                 .font(.subheadline.weight(.medium))
             if review.preferences.isEmpty {
                 Label("booking.noPreferences", systemImage: "slider.horizontal.3").font(.subheadline)
@@ -178,7 +179,7 @@ struct BookingReviewView: View {
                     Label(LocalizedStringKey(store.quoteErrorKey ?? status.titleKey), systemImage: "info.circle")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                if store.isDemo { DemoNotice() }
+                if store.isDemo || store.passengerConfigured { DemoNotice() }
                 if status == .ready || busy || status == .alreadyBooked {
                     SpectorPrimaryButton(title: "order.book", busy: busy, enabled: status == .ready) {
                         submit()

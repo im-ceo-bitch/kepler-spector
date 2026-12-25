@@ -23,6 +23,7 @@ struct AddressSearchView: View {
     @State private var retry = 0
     @State private var pinPicker = false
     @State private var pendingPin: RidePlace?
+    @State private var pinStart: GeoPoint?
     @State private var waitingForLocation = false
     @State private var locationError: String?
     @State private var selectionError: DraftEditError?
@@ -100,6 +101,12 @@ struct AddressSearchView: View {
             }
             .onReceive(location.$location) { value in
                 guard waitingForLocation, !pinPicker, !committed, let value else { return }
+                if store.passengerConfigured {
+                    waitingForLocation = false
+                    pinStart = GeoPoint(value.coordinate)
+                    pinPicker = true
+                    return
+                }
                 select(RidePlace(name: String(localized: "location.title", locale: locale), point: GeoPoint(value.coordinate)))
             }
             .onReceive(location.$errorKey) { error in
@@ -109,13 +116,20 @@ struct AddressSearchView: View {
             }
             .onDisappear { waitingForLocation = false }
             .sheet(isPresented: $pinPicker, onDismiss: {
+                pinStart = nil
                 guard let point = pendingPin else { return }
                 pendingPin = nil
                 select(point)
             }) {
-                MapPinPicker(start: startPoint) { point in
-                    pendingPin = point
-                    pinPicker = false
+                Group {
+                    if let service = store.passengerService {
+                        PassengerPinPicker(service: service, start: pinStart ?? startPoint,
+                                           suggestPickup: target == .pickup, onPick: rememberPin)
+                    } else if store.passengerConfigured {
+                        ContentUnavailableView("backend.mapUnavailable", systemImage: "map")
+                    } else {
+                        MapPinPicker(start: startPoint, onPick: rememberPin)
+                    }
                 }
                 .presentationBackground(Color.spectorSurface)
             }
@@ -133,6 +147,11 @@ struct AddressSearchView: View {
                 Button("common.back", role: .cancel) {}
             }
         }
+    }
+
+    private func rememberPin(_ point: RidePlace) {
+        pendingPin = point
+        pinPicker = false
     }
 
     private var chooseOnMap: some View {
@@ -241,10 +260,15 @@ struct AddressSearchView: View {
         do {
             let values: [RidePlace]
             if nearbyAirports {
-                values = try await airports(near: startPoint)
+                if store.passengerConfigured {
+                    values = try await store.searchAddresses("airport", nearby: startPoint,
+                                                             language: locale.identifier, airportsOnly: true)
+                } else {
+                    values = try await airports(near: startPoint)
+                }
             } else {
                 try await Task.sleep(for: .milliseconds(300))
-                values = try await store.mapService.search(input, nearby: startPoint)
+                values = try await store.searchAddresses(input, nearby: startPoint, language: locale.identifier)
             }
             try Task.checkCancellation()
             guard trimmedQuery == input else { return }

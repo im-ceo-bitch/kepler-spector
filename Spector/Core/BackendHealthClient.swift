@@ -16,7 +16,7 @@ struct BackendHealthClient: Sendable {
               baseURL.fragment == nil else { throw RideError.serviceUnavailable }
         let session = URLSession(configuration: .ephemeral)
         defer { session.finishTasksAndInvalidate() }
-        func get(_ path: String) async throws -> Int {
+        @Sendable func get(_ path: String) async throws -> Int {
             let url = baseURL.appendingPathComponent(path)
             var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
             req.httpMethod = "GET"

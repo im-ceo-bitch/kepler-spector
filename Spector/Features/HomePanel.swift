@@ -36,8 +36,12 @@ struct HomePanel: View {
                     } action: { value in
                         if value > 0 { introHeight = value }
                     }
-                    catalog(layout)
-                        .padding(.horizontal, HomeGridLayout.inset)
+                    if store.passengerConfigured {
+                        Text("backend.sandbox").font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary).padding(.top, 10)
+                    } else {
+                        catalog(layout).padding(.horizontal, HomeGridLayout.inset)
+                    }
                     recent
                     if store.isDemo { DemoNotice().padding(.top, 18) }
                 }

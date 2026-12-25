@@ -49,7 +49,7 @@ struct RideHomeView: View {
 
     private var snapshot: RideActivitySnapshot? {
         guard let ride = store.ride else { return nil }
-        return RideActivitySnapshot(ride: ride, demo: store.isDemo, language: appPreferences.language.rawValue,
+        return RideActivitySnapshot(ride: ride, demo: store.isDemo || store.passengerConfigured, language: appPreferences.language.rawValue,
                                     eta: store.eta, verified: store.confirmedAt ?? ride.createdAt)
     }
 
@@ -73,9 +73,7 @@ struct RideHomeView: View {
                 ? min(panelHeight > 0 ? panelHeight : geometry.size.height * 0.61, max(0, geometry.size.height - 134))
                 : 0
             ZStack(alignment: .top) {
-                PassengerMap(store: store, viewport: store.viewport, location: location, mapScope: mapScope) {
-                    if store.ready, sheet == nil { sheet = .address(.pickup) }
-                }
+                passengerMap
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     Color.clear.frame(height: covered)
                         .allowsHitTesting(false).accessibilityHidden(true)
@@ -106,6 +104,27 @@ struct RideHomeView: View {
                         .animation(SpectorMotion.panel(reduceMotion: reduceMotion), value: covered)
                         .transition(.opacity)
                 }
+            }
+        }
+    }
+
+    @ViewBuilder private var passengerMap: some View {
+        if let service = store.passengerService {
+            ConnectedPassengerMap(store: store, viewport: store.viewport, location: location, service: service) {
+                if sheet == nil { sheet = .address(.pickup) }
+            }
+        } else if store.passengerConfigured {
+            Color.spectorSurface
+                .overlay {
+                    if store.recoveryFailed {
+                        Text("backend.mapUnavailable").foregroundStyle(.secondary)
+                    } else {
+                        ProgressView("backend.loadingMap")
+                    }
+                }
+        } else {
+            PassengerMap(store: store, viewport: store.viewport, location: location, mapScope: mapScope) {
+                if store.ready, sheet == nil { sheet = .address(.pickup) }
             }
         }
     }
@@ -334,7 +353,7 @@ struct RideHomeView: View {
                 }
                 .accessibilityIdentifier("settings.open")
             }
-            if !store.isHome {
+            if !store.isHome && !store.passengerConfigured {
                 HStack(spacing: 8) {
                     MapCompass(scope: mapScope)
                     MapScaleView(scope: mapScope)
@@ -409,8 +428,8 @@ private struct PassengerMap: View {
             } else {
                 Annotation("map.pickup", coordinate: store.draft.pickup.point.coordinate, anchor: .bottom) {
                     VStack(spacing: 4) {
-                        if let quote = store.selectedQuote, store.ride == nil {
-                            HStack(spacing: 4) { Text("map.pickup"); Text(verbatim: "\(quote.pickupMinutes)"); Text("common.min") }
+                        if let minutes = store.selectedQuote?.pickupMinutes, store.ride == nil {
+                            HStack(spacing: 4) { Text("map.pickup"); Text(minutes, format: .number); Text("common.min") }
                                 .font(.caption.weight(.semibold)).foregroundStyle(.primary)
                                 .padding(.horizontal, 10).padding(.vertical, 7).background(.regularMaterial, in: Capsule())
                         }

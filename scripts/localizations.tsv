@@ -1,4 +1,5 @@
 common.ok	OK	ОК	حسنًا
+common.loading	Loading	Загрузка	جارٍ التحميل
 common.close	Close	Закрыть	إغلاق
 common.done	Done	Готово	تم
 common.back	Back	Назад	رجوع
@@ -105,6 +106,27 @@ backend.status	Connection status	Статус соединения	حالة ال
 backend.ready	Core reports ready	Core готов	الخادم الأساسي جاهز
 backend.notReady	Core is not ready	Core не готов	الخادم الأساسي غير جاهز
 backend.failed	Could not reach the configured backend.	Не удалось связаться с указанным бэкендом.	تعذّر الوصول إلى الخادم المحدد.
+backend.origin	Passenger HTTPS address	HTTPS-адрес пассажирского API	عنوان HTTPS لخدمة الركاب
+backend.sandbox	Spector server sandbox	Серверная песочница Spector	بيئة Spector التجريبية على الخادم
+backend.code	Passenger pairing code	Код пассажирской сессии	رمز اقتران الراكب
+backend.pair	Connect to sandbox	Подключиться к песочнице	الاتصال بالبيئة التجريبية
+backend.paired	Passenger session connected	Пассажирская сессия подключена	جلسة الراكب متصلة
+backend.pairExplanation	Use the passenger code supplied by your Spector pilot operator. This sandbox does not provide rides or process payments.	Введите код, выданный оператором пилота Spector. Песочница не выполняет поездки и не принимает платежи.	استخدم رمز الراكب الذي يقدمه مشغّل Spector التجريبي. لا توفر هذه البيئة رحلات ولا تعالج المدفوعات.
+backend.invalidPairing	The passenger address or code is invalid, or the session has expired.	Проверьте адрес и код пассажира. Возможно, срок действия сессии истёк.	تحقق من عنوان الخدمة ورمز الراكب. ربما انتهت صلاحية الجلسة.
+backend.disconnect	Disconnect passenger session	Отключить пассажирскую сессию	قطع اتصال جلسة الراكب
+backend.disconnectQuestion	Return to the local demo?	Вернуться в локальный деморежим?	العودة إلى العرض المحلي؟
+backend.inconsistentMap	Spector Maps and the routing data do not match.	Версии Spector Maps и данных маршрутизации различаются.	إصدار خرائط Spector لا يطابق بيانات التوجيه.
+backend.loadingMap	Loading Spector Maps	Загрузка Spector Maps	جارٍ تحميل خرائط Spector
+backend.mapUnavailable	Spector Maps is unavailable	Карты Spector Maps недоступны	خرائط Spector غير متاحة
+backend.retryMap	Reload map	Перезагрузить карту	إعادة تحميل الخريطة
+backend.noMapLabels	Map labels are unavailable in this map release.	Подписи в этом выпуске карты недоступны.	تسميات الخريطة غير متاحة في هذا الإصدار.
+backend.optionsUnavailable	This option is unavailable in the server sandbox.	Эта опция недоступна в серверной песочнице.	هذا الخيار غير متاح في البيئة التجريبية على الخادم.
+backend.noPickupETA	Pickup time unavailable	Время подачи неизвестно	وقت الالتقاط غير متاح
+backend.confirmPickup	Choose pickup point	Указать место посадки	اختيار نقطة الالتقاط
+backend.checkPin	Check this point	Проверить точку	التحقق من هذه النقطة
+backend.pinConfirmation	Confirm the location shown on Spector Maps.	Подтвердите точку, показанную на Spector Maps.	أكّد الموقع الظاهر على خرائط Spector.
+backend.advance	Simulate next driver action	Смоделировать следующее действие водителя	محاكاة إجراء السائق التالي
+backend.noPayment	Sandbox · no payment	Песочница · без оплаты	بيئة تجريبية · بلا دفع
 demo.notice	Demo mode · no real booking	Демо-режим · без реального заказа	وضع تجريبي · لا يوجد طلب حقيقي
 error.invalidRoute	Choose different valid pickup, stop and destination points.	Выберите разные допустимые точки отправления, остановок и назначения.	اختر نقاط انطلاق وتوقف ووجهة صالحة ومختلفة.
 error.expiredQuote	The quote expired. Refresh prices and try again.	Срок цены истёк. Обновите тарифы и повторите.	انتهت صلاحية العرض. حدّث الأسعار وحاول مجددًا.

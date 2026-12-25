@@ -46,13 +46,17 @@ extension Ride {
         if let telemetry, telemetry.recordedAt >= (phaseChangedAt ?? createdAt),
            let estimate = telemetry.estimatedArrival { return estimate }
         guard demo, let start = phaseChangedAt else { return nil }
-        let seconds = phase == .assigned ? Double(request.quote.pickupMinutes) * 60 : duration
+        let seconds = phase == .assigned ? request.quote.pickupMinutes.map { Double($0) * 60 } : duration
         guard let seconds, seconds.isFinite, seconds > 0, seconds <= 86400 else { return nil }
         return start.addingTimeInterval(seconds)
     }
 
     func accepts(_ other: Ride) -> Bool {
         guard other.id == id, request == other.request, phase.permits(other.phase) else { return false }
+        if let revision = serverRevision {
+            guard let next = other.serverRevision, next >= revision,
+                  next != revision || phase == other.phase else { return false }
+        }
         if other.phase == phase, let last = telemetry, let next = other.telemetry {
             return next.recordedAt >= last.recordedAt
         }

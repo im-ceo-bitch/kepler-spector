@@ -373,7 +373,7 @@ private final class Checks {
             }
         }
         guard let start = active.phaseChangedAt else { throw CheckFailure("No pickup time") }
-        let pickup = start.addingTimeInterval(Double(active.request.quote.pickupMinutes) * 60)
+        let pickup = start.addingTimeInterval(Double(active.request.quote.pickupMinutes ?? 0) * 60)
         try verify(active.estimatedArrival(demo: true, duration: nil) == pickup, "Pickup ETA")
         try verify(active.estimatedArrival(demo: false, duration: nil) == nil, "Live ETA is never invented")
         var riding = active

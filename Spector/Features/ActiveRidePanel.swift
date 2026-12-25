@@ -26,7 +26,7 @@ struct ActiveRidePanel: View {
                 PanelScrollContent {
                     VStack(alignment: .leading, spacing: 16) {
                         if scrollAll { header(ride).padding(.top, 18) }
-                        if ride.phase == .completed { rating(ride) }
+                        if ride.phase == .completed && store.isDemo { rating(ride) }
                         if !ride.phase.isTerminal {
                             vehicle(ride)
                             actions(ride)
@@ -66,7 +66,7 @@ struct ActiveRidePanel: View {
                                     } else {
                                         Text(verbatim: ride.request.quote.fare.title).font(.headline)
                                     }
-                                    if store.isDemo {
+                                    if store.isDemo || store.passengerConfigured {
                                         Text("activity.demo").font(.subheadline).foregroundStyle(.secondary)
                                     }
                                     Spacer(minLength: 6)
@@ -113,7 +113,7 @@ struct ActiveRidePanel: View {
                         .font(.title2).foregroundStyle(Color.spectorGreen).accessibilityHidden(true)
                 }
             }
-            if ride.phase.isTerminal && store.isDemo {
+            if ride.phase.isTerminal && (store.isDemo || store.passengerConfigured) {
                 DemoNotice()
             }
             if !ride.phase.isTerminal {
@@ -164,7 +164,7 @@ struct ActiveRidePanel: View {
         return layout {
             Button(action: onSafety) { actionLabel("safety.title", icon: "shield.checkered") }
                 .accessibilityIdentifier("active.safety")
-            ShareLink(item: ride.shareSummary(demo: store.isDemo, preferences: preferences)) {
+            ShareLink(item: ride.shareSummary(demo: store.isDemo || store.passengerConfigured, preferences: preferences)) {
                 actionLabel("active.share", icon: "square.and.arrow.up")
             }.accessibilityIdentifier("active.share")
         }
@@ -264,10 +264,10 @@ struct ActiveRidePanel: View {
         if ride.phase.isTerminal {
             SpectorPrimaryButton(title: "ride.new", busy: store.actionBusy) { store.closeTrip() }
                 .accessibilityIdentifier("active.new")
-        } else if store.isDemo, let next = ride.phase.demoNext {
+        } else if store.canAdvanceSandbox, let next = ride.phase.demoNext {
             VStack(spacing: 6) {
                 DemoNotice()
-                SpectorPrimaryButton(title: LocalizedStringKey("active.next.\(next.rawValue)"), busy: store.actionBusy) {
+                SpectorPrimaryButton(title: store.passengerConfigured ? "backend.advance" : LocalizedStringKey("active.next.\(next.rawValue)"), busy: store.actionBusy) {
                     Task { await store.advanceDemo(from: ride.phase) }
                 }
                 .accessibilityIdentifier("active.advance")

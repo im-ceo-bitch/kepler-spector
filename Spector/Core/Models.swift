@@ -73,7 +73,7 @@ struct FareQuote: Codable, Hashable, Identifiable, Sendable {
     let id: UUID
     let fare: FareClass
     let total: Money
-    let pickupMinutes: Int
+    let pickupMinutes: Int?
     let expiresAt: Date
     var isExpired: Bool { expiresAt <= Date() }
 }
@@ -120,6 +120,7 @@ struct Ride: Codable, Hashable, Identifiable, Sendable {
     var assignment: RideAssignment? = nil
     var phaseChangedAt: Date? = nil
     var telemetry: RideTelemetry? = nil
+    var serverRevision: Int64? = nil
     var displayID: String { String(id.uuidString.prefix(8)).uppercased() }
 }
 
@@ -132,6 +133,7 @@ struct RouteSummary: Equatable, Sendable {
 
 enum RideError: LocalizedError {
     case invalidRoute, expiredQuote, incorrectQuote, conflict, noRide, invalidTransition, serviceUnavailable
+    case invalidPairing, inconsistentMap, passengerOptionsUnavailable
     var errorDescription: String? {
         switch self {
         case .invalidRoute: return "error.invalidRoute"
@@ -141,6 +143,9 @@ enum RideError: LocalizedError {
         case .noRide: return "error.noRide"
         case .invalidTransition: return "error.invalidTransition"
         case .serviceUnavailable: return "error.serviceUnavailable"
+        case .invalidPairing: return "backend.invalidPairing"
+        case .inconsistentMap: return "backend.inconsistentMap"
+        case .passengerOptionsUnavailable: return "backend.optionsUnavailable"
         }
     }
 }

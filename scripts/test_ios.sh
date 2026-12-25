@@ -25,6 +25,7 @@ echo "Simulator $SIM_ID"
 echo "Results $out"
 for scheme in Spector SpectorVisualQA; do
   xcodebuild test -project Spector.xcodeproj -scheme "$scheme" \
+    -jobs 2 -packageAuthorizationProvider netrc \
     -destination "platform=iOS Simulator,id=$SIM_ID" \
     -parallel-testing-enabled NO -resultBundlePath "$out/$scheme.xcresult" \
     -derivedDataPath "$out/DerivedData" CODE_SIGNING_ALLOWED=NO

@@ -23,7 +23,12 @@ struct RidePanel: View {
                     routeEditor
                     if store.draft.destination != nil {
                         FarePicker(store: store, details: details)
-                        options
+                        if store.passengerConfigured {
+                            Label("backend.sandbox", systemImage: "flask")
+                                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        } else {
+                            options
+                        }
                     }
                     // Allow every line of large text to scroll into view on short phones.
                     if dynamicType >= .xxLarge { checkout }
@@ -108,10 +113,11 @@ struct RidePanel: View {
     private var routeEditor: some View {
         VStack(spacing: 0) {
             HStack(spacing: 4) {
-                addressRow(icon: "circle.inset.filled", label: "address.pickup", value: store.draft.pickup.name) {
+                addressRow(icon: "circle.inset.filled", label: "address.pickup",
+                           value: store.passengerConfigured && !store.passengerPickupConfirmed ? nil : store.draft.pickup.name) {
                     address(.pickup)
                 }
-                if store.draft.destination != nil {
+                if store.draft.destination != nil && (!store.passengerConfigured || store.passengerPickupConfirmed) {
                     Button {
                         store.reverseRoute()
                         selectionHaptic()
@@ -153,7 +159,7 @@ struct RidePanel: View {
                     address(.destination)
                 }
                 .accessibilityIdentifier("booking.destination")
-                if store.draft.destination != nil && store.draft.stops.count < 3 {
+                if !store.passengerConfigured && store.draft.destination != nil && store.draft.stops.count < 3 {
                     Button { address(.newStop) } label: {
                         Image(systemName: "plus").font(.headline)
                             .frame(width: 44, height: 44).contentShape(Rectangle())
@@ -224,6 +230,8 @@ struct RidePanel: View {
             if store.draft.destination == nil {
                 SpectorPrimaryButton(title: "address.chooseDestination") { address(.destination) }
                     .accessibilityIdentifier("booking.search")
+            } else if store.passengerConfigured && !store.passengerPickupConfirmed {
+                SpectorPrimaryButton(title: "backend.confirmPickup") { address(.pickup) }
             } else if store.quotes.isEmpty && !store.quoteLoading {
                 SpectorPrimaryButton(title: "common.retry", action: store.retryQuotes)
             } else {
@@ -262,23 +270,27 @@ struct RouteMetrics: View {
 }
 
 struct PickupETA: View {
-    let minutes: Int
+    let minutes: Int?
     var showsLabel = false
 
     var body: some View {
-        HStack(spacing: 4) {
-            if showsLabel { Text("map.pickup") }
-            else { Image(systemName: "clock").accessibilityHidden(true) }
-            Text(verbatim: String(minutes)).monospacedDigit()
-            Text("common.min")
-        }
-        .accessibilityRepresentation {
-            HStack {
-                Text("map.pickup")
-                Text(verbatim: String(minutes))
+        if let minutes {
+            HStack(spacing: 4) {
+                if showsLabel { Text("map.pickup") }
+                else { Image(systemName: "clock").accessibilityHidden(true) }
+                Text(minutes, format: .number).monospacedDigit()
                 Text("common.min")
             }
-            .accessibilityElement(children: .combine)
+            .accessibilityRepresentation {
+                HStack {
+                    Text("map.pickup")
+                    Text(minutes, format: .number)
+                    Text("common.min")
+                }
+                .accessibilityElement(children: .combine)
+            }
+        } else {
+            Text("backend.noPickupETA")
         }
     }
 }
