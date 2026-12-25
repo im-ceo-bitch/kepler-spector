@@ -111,7 +111,7 @@ backend.sandbox	Spector server sandbox	Серверная песочница Spe
 backend.code	Passenger pairing code	Код пассажирской сессии	رمز اقتران الراكب
 backend.pair	Connect to sandbox	Подключиться к песочнице	الاتصال بالبيئة التجريبية
 backend.paired	Passenger session connected	Пассажирская сессия подключена	جلسة الراكب متصلة
-backend.pairExplanation	Use the passenger code supplied by your Spector pilot operator. This sandbox does not provide rides or process payments.	Введите код, выданный оператором пилота Spector. Песочница не выполняет поездки и не принимает платежи.	استخدم رمز الراكب الذي يقدمه مشغّل Spector التجريبي. لا توفر هذه البيئة رحلات ولا تعالج المدفوعات.
+backend.pairExplanation	Use the code supplied by your Spector pilot operator. The sandbox stores the pickup and destination coordinates of test bookings with your passenger session. It does not provide rides or process payments.	Введите код оператора пилота Spector. Песочница сохраняет координаты посадки и назначения тестовых заказов в вашей пассажирской сессии. Поездки и платежи недоступны.	استخدم الرمز الذي يقدمه مشغّل Spector التجريبي. تحفظ البيئة التجريبية إحداثيات الالتقاط والوجهة للحجوزات التجريبية مع جلسة الراكب. لا توفر رحلات ولا تعالج المدفوعات.
 backend.invalidPairing	The passenger address or code is invalid, or the session has expired.	Проверьте адрес и код пассажира. Возможно, срок действия сессии истёк.	تحقق من عنوان الخدمة ورمز الراكب. ربما انتهت صلاحية الجلسة.
 backend.disconnect	Disconnect passenger session	Отключить пассажирскую сессию	قطع اتصال جلسة الراكب
 backend.disconnectQuestion	Return to the local demo?	Вернуться в локальный деморежим?	العودة إلى العرض المحلي؟

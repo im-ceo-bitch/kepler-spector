@@ -111,7 +111,7 @@
 "backend.code" = "Passenger pairing code";
 "backend.pair" = "Connect to sandbox";
 "backend.paired" = "Passenger session connected";
-"backend.pairExplanation" = "Use the passenger code supplied by your Spector pilot operator. This sandbox does not provide rides or process payments.";
+"backend.pairExplanation" = "Use the code supplied by your Spector pilot operator. The sandbox stores the pickup and destination coordinates of test bookings with your passenger session. It does not provide rides or process payments.";
 "backend.invalidPairing" = "The passenger address or code is invalid, or the session has expired.";
 "backend.disconnect" = "Disconnect passenger session";
 "backend.disconnectQuestion" = "Return to the local demo?";
