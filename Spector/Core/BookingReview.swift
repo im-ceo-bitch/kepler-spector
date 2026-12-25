@@ -20,7 +20,7 @@ struct BookingReview: Equatable, Sendable {
 }
 
 enum BookingReviewStatus: Equatable {
-    case ready, submitting, alreadyBooked, missingQuote, expired, changed
+    case ready, submitting, alreadyBooked, missingQuote, expired, changed, connectionExpired
 
     var titleKey: String {
         switch self {
@@ -30,6 +30,7 @@ enum BookingReviewStatus: Equatable {
         case .missingQuote: return "booking.priceUnavailable"
         case .expired: return "booking.priceExpired"
         case .changed: return "booking.detailsChanged"
+        case .connectionExpired: return "backend.pairingExpired"
         }
     }
 

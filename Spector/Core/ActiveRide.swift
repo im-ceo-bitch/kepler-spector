@@ -44,7 +44,8 @@ extension Ride {
     func estimatedArrival(demo: Bool, duration: TimeInterval?) -> Date? {
         guard phase == .assigned || phase == .inProgress else { return nil }
         if let telemetry, telemetry.recordedAt >= (phaseChangedAt ?? createdAt),
-           let estimate = telemetry.estimatedArrival { return estimate }
+           let estimate = telemetry.estimatedArrival, estimate >= telemetry.recordedAt,
+           estimate.timeIntervalSince(telemetry.recordedAt) <= 86400 { return estimate }
         guard demo, let start = phaseChangedAt else { return nil }
         let seconds = phase == .assigned ? Double(request.quote.pickupMinutes) * 60 : duration
         guard let seconds, seconds.isFinite, seconds > 0, seconds <= 86400 else { return nil }
@@ -52,7 +53,14 @@ extension Ride {
     }
 
     func accepts(_ other: Ride) -> Bool {
-        guard other.id == id, request == other.request, phase.permits(other.phase) else { return false }
+        guard other.id == id, request == other.request else { return false }
+        guard (serverRevision == nil) == (other.serverRevision == nil) else { return false }
+        if let old = serverRevision, let next = other.serverRevision {
+            // The server may release a vehicle back to Requested, and may abort.
+            // Equal revisions may update telemetry, but never lifecycle state.
+            guard next >= old, !phase.isTerminal || phase == other.phase,
+                  next > old || phase == other.phase else { return false }
+        } else if !phase.permits(other.phase) { return false }
         if other.phase == phase, let last = telemetry, let next = other.telemetry {
             return next.recordedAt >= last.recordedAt
         }

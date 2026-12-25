@@ -1,6 +1,7 @@
 import ActivityKit
 import Foundation
 import XCTest
+import CoreLocation
 @testable import Spector
 
 final class ActiveRideTests: XCTestCase {
@@ -89,5 +90,33 @@ final class ActiveRideTests: XCTestCase {
         XCTAssertNil(SpectorMotion.selection(reduceMotion: true))
         XCTAssertNil(SpectorMotion.reveal(reduceMotion: true))
         XCTAssertNil(SpectorMotion.touch(down: true, reduceMotion: true))
+    }
+    func testUncertainRemoteActivityDoesNotStartOrShowETA() async throws {
+        let service = DemoRideService()
+        let order = try await ride(service)
+        let assigned = try await service.advance(id: order.id)
+        let now = Date()
+        let snapshot = RideActivitySnapshot(ride: assigned, demo: true, language: "en",
+            eta: now.addingTimeInterval(45), verified: now, remote: true, remoteUncertain: true)
+        XCTAssertTrue(snapshot.statusUncertain)
+        XCTAssertNil(snapshot.state.eta)
+        XCTAssertEqual(snapshot.deadline, Date.distantPast)
+        XCTAssertEqual(RideActivityPlan(snapshot: snapshot, allowed: true, foreground: true,
+                                        requested: nil, existing: []).action, .none)
+        XCTAssertEqual(RideActivityPlan(snapshot: snapshot, allowed: true, foreground: true,
+            requested: nil, existing: [.init(id: "old", rideID: assigned.id)]).action, .synchronize)
+    }
+
+    @MainActor
+    func testGPSRejectsOldAndFutureFixes() {
+        let now = Date()
+        func fix(_ delta: TimeInterval, accuracy: CLLocationAccuracy = 25) -> CLLocation {
+            CLLocation(coordinate: .init(latitude: 24.7, longitude: 46.7), altitude: 0,
+                       horizontalAccuracy: accuracy, verticalAccuracy: 10, timestamp: now.addingTimeInterval(delta))
+        }
+        XCTAssertTrue(LocationProvider.isFresh(fix(-20), at: now))
+        XCTAssertFalse(LocationProvider.isFresh(fix(-61), at: now))
+        XCTAssertFalse(LocationProvider.isFresh(fix(1), at: now))
+        XCTAssertFalse(LocationProvider.isFresh(fix(-1, accuracy: -1), at: now))
     }
 }

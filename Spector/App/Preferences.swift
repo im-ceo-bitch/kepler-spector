@@ -115,20 +115,8 @@ final class AppPreferences: ObservableObject {
         avatar = nil
     }
 
-    // Avoid repeated filesystem lookups as each keystroke filters Settings.
-    private static let localizationBundles: [String: Bundle] = {
-        var result: [String: Bundle] = [:]
-        for language in AppLanguage.allCases {
-            if let path = Bundle.main.path(forResource: language.rawValue, ofType: "lproj"),
-               let bundle = Bundle(path: path) {
-                result[language.rawValue] = bundle
-            }
-        }
-        return result
-    }()
-
+    // Use the same generated catalog as the SwiftUI explicit text path.
     func localized(_ key: String) -> String {
-        let bundle = Self.localizationBundles[language.rawValue] ?? Bundle.main
-        return bundle.localizedString(forKey: key, value: nil, table: nil)
+        SpectorCopy.text(key, language: language.rawValue)
     }
 }

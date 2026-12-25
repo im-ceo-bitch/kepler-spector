@@ -86,6 +86,7 @@ enum SettingsDestination: String, Hashable, CaseIterable {
 
 @MainActor
 struct ProfileView: View {
+    @Environment(\.locale) private var copyLocale
     @ObservedObject var store: TripStore
     @ObservedObject var location: LocationProvider
     @EnvironmentObject private var preferences: AppPreferences
@@ -97,6 +98,12 @@ struct ProfileView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicType
 
+    init(store: TripStore, location: LocationProvider, initialDestination: SettingsDestination? = nil) {
+        self.store = store
+        self.location = location
+        _route = State(initialValue: initialDestination.map { [$0] } ?? [])
+    }
+
     private var query: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private var matches: [SettingsDestination] {
@@ -107,67 +114,75 @@ struct ProfileView: View {
     }
 
     private var notices: [SettingsNotice] {
-        SettingsNotice.current(tripAlerts: preferences.tripAlertsEnabled,
+        SettingsNotice.current(tripAlerts: false,
                                notifications: notificationPreferences.permission,
                                location: location.authorizationStatus)
     }
 
     var body: some View {
         NavigationStack(path: $route) {
-            List {
+            SettingsCanvas {
                 if query.isEmpty {
-                    Section {
+                    TripCard(radius: SpectorDesign.Radius.hero) {
                         NavigationLink(value: SettingsDestination.account) { accountRow }
+                            .buttonStyle(SpectorPressStyle())
                             .accessibilityIdentifier("settings.account")
-                        NavigationLink(value: SettingsDestination.important) {
-                            HStack(spacing: 12) {
-                                Text("settings.important")
-                                Spacer(minLength: 8)
-                                if !notices.isEmpty {
+                    }
+                    TripCard(radius: SpectorDesign.Radius.compact) {
+                        NavigationLink(value: SettingsDestination.diagnostics) {
+                            SettingsRow(page: .diagnostics, value: preferences.localized(connectionStatusKey), showsChevron: true)
+                        }
+                        .buttonStyle(SpectorPressStyle())
+                        .accessibilityIdentifier("settings.connection")
+                    }
+                    if !notices.isEmpty {
+                        SettingsGroup {
+                            NavigationLink(value: SettingsDestination.important) {
+                                HStack(spacing: 10) {
+                                    SettingsRow(page: .important)
                                     Text(verbatim: String(notices.count))
                                         .font(.subheadline.weight(.semibold).monospacedDigit())
-                                        .foregroundStyle(Color.white)
-                                        .padding(.horizontal, 7).padding(.vertical, 3)
-                                        .frame(minWidth: 26, minHeight: 26)
-                                        .background(Color(uiColor: .systemRed), in: Capsule())
-                                        .contentTransition(reduceMotion ? .identity : .numericText())
-                                        .transition(.opacity)
-                                        .accessibilityLabel(Text("settings.importantCount"))
+                                        .padding(.horizontal, 10).padding(.vertical, 5)
+                                        .background(Color(uiColor: .systemRed).opacity(0.12), in: Capsule())
+                                        .foregroundStyle(Color(uiColor: .systemRed))
+                                        .accessibilityLabel(Text(verbatim: SpectorCopy.text("settings.importantCount", locale: copyLocale)))
                                         .accessibilityValue(Text(verbatim: String(notices.count)))
+                                    SettingsChevron()
                                 }
-                            }
-                            .frame(minHeight: 44)
-                            .animation(SpectorMotion.reveal(reduceMotion: reduceMotion), value: notices.count)
+                            }.buttonStyle(SpectorPressStyle())
+                            .accessibilityIdentifier("settings.important")
                         }
-                        .accessibilityIdentifier("settings.important")
                     }
                     ForEach(Array(SettingsDestination.groups.enumerated()), id: \.offset) { _, group in
-                        Section {
-                            ForEach(group, id: \.self) { page in settingsLink(page) }
+                        SettingsGroup {
+                            ForEach(group, id: \.self) { page in
+                                settingsLink(page)
+                                if page != group.last { Divider() }
+                            }
                         }
                     }
+                } else if matches.isEmpty {
+                    ContentUnavailableView.search(text: query)
+                        .frame(maxWidth: .infinity)
                 } else {
-                    let results = matches
-                    if results.isEmpty {
-                        ContentUnavailableView.search(text: query)
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                    } else {
-                        Section { ForEach(results, id: \.self) { settingsLink($0) } }
+                    SettingsGroup {
+                        ForEach(matches, id: \.self) { page in
+                            settingsLink(page)
+                            if page != matches.last { Divider() }
+                        }
                     }
                 }
             }
-            .listStyle(.insetGrouped)
-            .navigationTitle("profile.settings")
+            .navigationTitle(SpectorCopy.text("profile.settings", locale: copyLocale))
             .navigationBarTitleDisplayMode(.large)
-            .searchable(text: $search, prompt: Text("settings.search"))
+            .searchable(text: $search, prompt: Text(verbatim: SpectorCopy.text("settings.search", locale: copyLocale)))
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { dismiss() } label: {
                         Image(systemName: "xmark").fontWeight(.semibold)
                     }
-                    .accessibilityLabel(Text("common.close"))
+                    .accessibilityLabel(Text(verbatim: SpectorCopy.text("common.close", locale: copyLocale)))
                 }
             }
             .navigationDestination(for: SettingsDestination.self) { page in destination(page) }
@@ -188,11 +203,12 @@ struct ProfileView: View {
                 if !preferences.cleanDisplayName.isEmpty {
                     Text(verbatim: preferences.cleanDisplayName).font(.title3.weight(.semibold)).lineLimit(2)
                 } else {
-                    Text("profile.guest").font(.title3.weight(.semibold))
+                    Text(verbatim: SpectorCopy.text("profile.guest", locale: copyLocale)).font(.title3.weight(.semibold))
                 }
-                Text("settings.accountSubtitle").font(.subheadline).foregroundStyle(.secondary)
+                Text(verbatim: SpectorCopy.text("settings.accountSubtitle", locale: copyLocale)).font(.subheadline).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            SettingsChevron()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 7)
@@ -201,9 +217,18 @@ struct ProfileView: View {
 
     private func settingsLink(_ page: SettingsDestination) -> some View {
         NavigationLink(value: page) {
-            SettingsRow(page: page, value: secondaryValue(page))
+            SettingsRow(page: page, value: secondaryValue(page), showsChevron: true)
         }
+        .buttonStyle(SpectorPressStyle())
         .accessibilityIdentifier("settings.link.\(page.rawValue)")
+    }
+
+    private var connectionStatusKey: String {
+        if store.connectionChangePending { return "backend.restart" }
+        guard let connection = store.connection else { return "backend.localDemo" }
+        if store.hasExpiredPairing { return "backend.pairingExpired" }
+        if store.recoveryFailed { return "backend.recoveryRequired" }
+        return "backend.sandbox"
     }
 
     private func secondaryValue(_ page: SettingsDestination) -> String? {
@@ -231,45 +256,52 @@ struct ProfileView: View {
         case .appearance: AppearanceSettingsView()
         case .language: LanguageSettingsView()
         case .accessibility: AccessibilitySettingsView()
-        case .about: AboutSettingsView(isDemo: store.isDemo)
-        case .diagnostics: BackendStatusView()
+        case .about: AboutSettingsView(connected: store.isConnected)
+        case .diagnostics: BackendStatusView(store: store)
         case .location: LocationSettingsView(location: location)
         }
     }
 }
 
 struct SettingsRow: View {
+    @Environment(\.locale) private var copyLocale
     let page: SettingsDestination
     var value: String? = nil
-    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 29
+    var showsChevron = false
+    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 38
     @Environment(\.dynamicTypeSize) private var dynamicType
 
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: page.symbol)
                 .font(.system(size: min(22, iconSize * 0.55), weight: .semibold))
-                .foregroundStyle(Color.white)
-                .frame(width: min(iconSize, 42), height: min(iconSize, 42))
-                .background(page.tint, in: RoundedRectangle(cornerRadius: min(iconSize, 42) * 0.24, style: .continuous))
+                .foregroundStyle(Color.primary)
+                .frame(width: min(iconSize, 44), height: min(iconSize, 44))
+                .background(Color.spectorSurface, in: Circle())
                 .accessibilityHidden(true)
             if let value {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 10) {
-                        Text(LocalizedStringKey(page.titleKey)).fixedSize(horizontal: true, vertical: false)
+                        Text(verbatim: SpectorCopy.text(page.titleKey, locale: copyLocale)).fixedSize(horizontal: true, vertical: false)
                         Spacer(minLength: 0)
                         Text(verbatim: value).foregroundStyle(.secondary).fixedSize(horizontal: true, vertical: false)
                     }
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(LocalizedStringKey(page.titleKey))
+                        Text(verbatim: SpectorCopy.text(page.titleKey, locale: copyLocale))
                         Text(verbatim: value).font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
             } else {
-                Text(LocalizedStringKey(page.titleKey))
+                Text(verbatim: SpectorCopy.text(page.titleKey, locale: copyLocale))
+            }
+            if showsChevron {
+                Spacer(minLength: 0)
+                SettingsChevron()
             }
         }
+        .foregroundStyle(Color.primary)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(minHeight: dynamicType.isAccessibilitySize ? 52 : 38)
+        .frame(minHeight: 52)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -301,6 +333,7 @@ struct AccountAvatar: View {
 
 @MainActor
 private struct AccountSettingsView: View {
+    @Environment(\.locale) private var copyLocale
     @EnvironmentObject private var preferences: AppPreferences
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var draftName = ""
@@ -316,57 +349,53 @@ private struct AccountSettingsView: View {
     }
 
     var body: some View {
-        Form {
-            Section {
-                VStack(spacing: 7) {
-                    AccountAvatar(initials: preferences.initials, image: preferences.avatar, size: 88)
+        SettingsCanvas {
+            TripCard(radius: SpectorDesign.Radius.hero) {
+                VStack(spacing: 12) {
+                    AccountAvatar(initials: preferences.initials, image: preferences.avatar, size: 96)
                         .overlay {
                             if photoLoading {
                                 Circle().fill(Color.spectorSurface.opacity(0.72))
                                 ProgressView()
                             }
                         }
-                        .animation(SpectorMotion.reveal(reduceMotion: reduceMotion), value: photoLoading)
                     Text(verbatim: preferences.cleanDisplayName.isEmpty ? preferences.localized("profile.guest") : preferences.cleanDisplayName)
                         .font(.title2.bold()).multilineTextAlignment(.center)
-                    Text("settings.localAccount").font(.subheadline).foregroundStyle(.secondary)
+                    Text(verbatim: SpectorCopy.text("settings.localAccount", locale: copyLocale))
+                        .font(.subheadline).foregroundStyle(.secondary)
                     PhotosPicker(selection: $selectedPhoto, matching: .images) {
-                        Label("settings.editPhoto", systemImage: "photo")
-                            .font(.subheadline.weight(.medium))
-                            .frame(minHeight: 44)
+                        SettingsActionLabel(title: "settings.editPhoto", symbol: "photo")
                     }
-                    .buttonStyle(.borderless)
-                    .disabled(photoLoading)
-                }
-                .frame(maxWidth: .infinity).padding(.top, 8)
-                .listRowBackground(Color.clear)
+                    .buttonStyle(SpectorPressStyle()).disabled(photoLoading)
+                }.frame(maxWidth: .infinity)
             }
-            Section {
-                TextField("settings.name", text: $draftName)
+            SettingsGroup("settings.personalData") {
+                TextField(SpectorCopy.text("settings.name", locale: copyLocale), text: $draftName)
                     .textContentType(.name).textInputAutocapitalization(.words)
-                    .focused($nameFocused)
-                    .submitLabel(.done)
+                    .focused($nameFocused).submitLabel(.done)
+                    .padding(14).background(Color.spectorSurface, in: SpectorDesign.card(SpectorDesign.Radius.compact))
                     .onChange(of: draftName) { _, value in
                         if value.count > 60 { draftName = String(value.prefix(60)) }
-                    }
-                    .onSubmit(save)
-                Button("settings.save", action: save)
-                    .disabled(cleanDraft == preferences.cleanDisplayName)
+                    }.onSubmit(save)
+                SpectorPrimaryButton(title: "settings.save", enabled: cleanDraft != preferences.cleanDisplayName) { save() }
                 if preferences.avatar != nil {
-                    Button("settings.removePhoto", role: .destructive) { confirmRemoval = true }
-                        .disabled(photoLoading)
-                        .confirmationDialog("settings.photoConfirm", isPresented: $confirmRemoval, titleVisibility: .visible) {
-                            Button("settings.removePhoto", role: .destructive) { preferences.removeAvatar() }
-                            Button("common.back", role: .cancel) {}
-                        }
+                    SpectorDestructiveButton(title: "settings.removePhoto", enabled: !photoLoading) { confirmRemoval = true }
                 }
-            } header: { Text("settings.personalData") } footer: { Text("settings.localAccountDetail") }
-            Section {
-                NavigationLink(value: SettingsDestination.privacy) { SettingsRow(page: .privacy) }
-                NavigationLink(value: SettingsDestination.safety) { SettingsRow(page: .safety) }
+                TripInlineNotice(title: "settings.localAccountDetail", symbol: "iphone")
+            }
+            SettingsGroup {
+                NavigationLink(value: SettingsDestination.privacy) { SettingsRow(page: .privacy, showsChevron: true) }
+                    .buttonStyle(SpectorPressStyle())
+                Divider()
+                NavigationLink(value: SettingsDestination.safety) { SettingsRow(page: .safety, showsChevron: true) }
+                    .buttonStyle(SpectorPressStyle())
             }
         }
-        .navigationTitle("settings.account")
+        .confirmationDialog(SpectorCopy.text("settings.photoConfirm", locale: copyLocale), isPresented: $confirmRemoval, titleVisibility: .visible) {
+            Button(SpectorCopy.text("settings.removePhoto", locale: copyLocale), role: .destructive) { preferences.removeAvatar() }
+            Button(SpectorCopy.text("common.back", locale: copyLocale), role: .cancel) {}
+        }
+        .navigationTitle(SpectorCopy.text("settings.account", locale: copyLocale))
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
         .onAppear {
@@ -396,9 +425,9 @@ private struct AccountSettingsView: View {
                 if !Task.isCancelled { photoError = true }
             }
         }
-        .alert("common.error", isPresented: $photoError) {
-            Button("common.ok", role: .cancel) { }
-        } message: { Text("settings.photoError") }
+        .alert(SpectorCopy.text("common.error", locale: copyLocale), isPresented: $photoError) {
+            Button(SpectorCopy.text("common.ok", locale: copyLocale), role: .cancel) { }
+        } message: { Text(verbatim: SpectorCopy.text("settings.photoError", locale: copyLocale)) }
     }
     private func save() {
         nameFocused = false
@@ -411,36 +440,37 @@ private struct AccountSettingsView: View {
 }
 
 private struct ImportantSettingsView: View {
+    @Environment(\.locale) private var copyLocale
     let notices: [SettingsNotice]
     var body: some View {
-        List {
+        SettingsCanvas {
             if notices.isEmpty {
-                ContentUnavailableView("settings.noImportant", systemImage: "checkmark.circle",
-                                       description: Text("settings.noImportantDetail"))
-                    .listRowBackground(Color.clear)
+                TripCard {
+                    ContentUnavailableView(SpectorCopy.text("settings.noImportant", locale: copyLocale), systemImage: "checkmark.circle",
+                        description: Text(verbatim: SpectorCopy.text("settings.noImportantDetail", locale: copyLocale)))
+                }
             } else {
-                Section {
+                SettingsGroup {
                     ForEach(notices) { notice in
                         NavigationLink(value: notice == .notifications ? SettingsDestination.notifications : .location) {
-                            Label {
-                                Text(LocalizedStringKey(notice.titleKey))
-                            } icon: {
-                                Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.red)
-                            }
-                            .frame(minHeight: 44)
-                        }
+                            HStack {
+                                TripInlineNotice(title: notice.titleKey, symbol: "exclamationmark.circle", warning: true)
+                                SettingsChevron()
+                            }.frame(minHeight: 52)
+                        }.buttonStyle(SpectorPressStyle())
+                        if notice != notices.last { Divider() }
                     }
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .navigationTitle("settings.important")
+        .navigationTitle(SpectorCopy.text("settings.important", locale: copyLocale))
         .navigationBarTitleDisplayMode(.inline)
     }
 }
 
 @MainActor
 private struct NotificationSettingsView: View {
+    @Environment(\.locale) private var copyLocale
     @ObservedObject var model: NotificationPreferences
     @EnvironmentObject private var preferences: AppPreferences
     @Environment(\.openURL) private var openURL
@@ -449,50 +479,37 @@ private struct NotificationSettingsView: View {
     @State private var activitiesAllowed = ActivityAuthorizationInfo().areActivitiesEnabled
 
     var body: some View {
-        Form {
-            Section {
-                Toggle("settings.liveActivity", isOn: Binding(
+        SettingsCanvas {
+            SettingsGroup {
+                Toggle(SpectorCopy.text("settings.liveActivity", locale: copyLocale), isOn: Binding(
                     get: { activitiesAllowed && wantsLiveActivities },
                     set: { wantsLiveActivities = $0 }
                 ))
-                .tint(.green)
+                .tint(.primary).frame(minHeight: 48)
                 .disabled(!activitiesAllowed)
                 .accessibilityIdentifier("settings.liveActivity")
+                TripInlineNotice(title: "settings.liveDetail")
                 if !activitiesAllowed {
-                    Label("settings.liveUnavailable", systemImage: "info.circle")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    Button("settings.openSystem", action: openSystemSettings)
+                    TripInlineNotice(title: "settings.liveUnavailable", warning: true)
+                    Button(action: openSystemSettings) {
+                        SettingsActionLabel(title: "settings.openSystem", symbol: "gear")
+                    }.buttonStyle(SpectorPressStyle())
                 }
-            } footer: {
-                Text("settings.liveDetail")
             }
-            Section {
-                Toggle("settings.tripAlerts", isOn: $preferences.tripAlertsEnabled)
-                    .tint(.green).disabled(model.requesting)
-                LabeledContent("settings.permission") {
-                    Text(LocalizedStringKey(model.permission.titleKey))
+            SettingsGroup {
+                TripSectionTitle(title: "settings.tripAlerts")
+                TripInlineNotice(title: "settings.pushUnavailable", symbol: "bell.slash")
+                LabeledContent(SpectorCopy.text("settings.permission", locale: copyLocale)) {
+                    Text(verbatim: SpectorCopy.text(model.permission.titleKey, locale: copyLocale))
                 }
-                if preferences.tripAlertsEnabled && model.permission == .notDetermined {
-                    Button {
-                        Task { await model.request() }
-                    } label: {
-                        HStack {
-                            Text("settings.allowNotifications")
-                            Spacer()
-                            if model.requesting { ProgressView() }
-                        }
-                    }
-                    .disabled(model.requesting)
+                if model.permission == .denied {
+                    Button(action: openSystemSettings) {
+                        SettingsActionLabel(title: "settings.openSystem", symbol: "gear")
+                    }.buttonStyle(SpectorPressStyle())
                 }
-                if model.permission == .denied && activitiesAllowed {
-                    Button("settings.openSystem", action: openSystemSettings)
-                }
-                if model.requestFailed && preferences.tripAlertsEnabled {
-                    Text("settings.permissionFailed").font(.footnote).foregroundStyle(.secondary)
-                }
-            } footer: { Text("settings.alertsDemoDetail") }
+            }
         }
-        .navigationTitle("settings.notifications")
+        .navigationTitle(SpectorCopy.text("settings.notifications", locale: copyLocale))
         .navigationBarTitleDisplayMode(.inline)
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
@@ -508,48 +525,60 @@ private struct NotificationSettingsView: View {
 
 @MainActor
 private struct LocationSettingsView: View {
+    @Environment(\.locale) private var copyLocale
     @ObservedObject var location: LocationProvider
     @Environment(\.openURL) private var openURL
     var body: some View {
-        Form {
-            Section {
-                LabeledContent("settings.permission") {
+        SettingsCanvas {
+            SettingsGroup {
+                LabeledContent(SpectorCopy.text("settings.permission", locale: copyLocale)) {
                     switch location.authorizationStatus {
-                    case .authorizedAlways, .authorizedWhenInUse: Text("settings.permissionAllowed")
-                    case .denied, .restricted: Text("settings.permissionDenied")
-                    default: Text("settings.permissionPending")
+                    case .authorizedAlways, .authorizedWhenInUse: Text(verbatim: SpectorCopy.text("settings.permissionAllowed", locale: copyLocale))
+                    case .denied, .restricted: Text(verbatim: SpectorCopy.text("settings.permissionDenied", locale: copyLocale))
+                    default: Text(verbatim: SpectorCopy.text("settings.permissionPending", locale: copyLocale))
                     }
                 }
-                Button("settings.openSystem") {
+                Button {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                }
-            } footer: { Text("privacy.location") }
+                } label: { SettingsActionLabel(title: "settings.openSystem", symbol: "gear") }
+                    .buttonStyle(SpectorPressStyle())
+                TripInlineNotice(title: "privacy.location")
+            }
         }
-        .navigationTitle("settings.location")
+        .navigationTitle(SpectorCopy.text("settings.location", locale: copyLocale))
         .navigationBarTitleDisplayMode(.inline)
     }
 }
 
 @MainActor
 private struct GeneralSettingsView: View {
+    @Environment(\.locale) private var copyLocale
     @ObservedObject var store: TripStore
     @EnvironmentObject private var preferences: AppPreferences
     var body: some View {
-        Form {
-            Section {
-                Toggle("settings.satellite", isOn: $store.satellite).tint(.green)
-                NavigationLink(value: SettingsDestination.location) { SettingsRow(page: .location) }
+        SettingsCanvas {
+            SettingsGroup {
+                if store.isConnected {
+                    TripInlineNotice(title: "settings.spectorMapOnly", symbol: "map")
+                } else {
+                    Toggle(SpectorCopy.text("settings.satellite", locale: copyLocale), isOn: $store.satellite).tint(.primary)
+                        .frame(minHeight: 48)
+                }
+                Divider()
+                NavigationLink(value: SettingsDestination.location) { SettingsRow(page: .location, showsChevron: true) }
+                    .buttonStyle(SpectorPressStyle())
             }
-            Section {
+            SettingsGroup {
                 NavigationLink(value: SettingsDestination.appearance) {
-                    SettingsRow(page: .appearance, value: preferences.localized(preferences.appearance.key))
-                }
+                    SettingsRow(page: .appearance, value: preferences.localized(preferences.appearance.key), showsChevron: true)
+                }.buttonStyle(SpectorPressStyle())
+                Divider()
                 NavigationLink(value: SettingsDestination.language) {
-                    SettingsRow(page: .language, value: preferences.language.title)
-                }
+                    SettingsRow(page: .language, value: preferences.language.title, showsChevron: true)
+                }.buttonStyle(SpectorPressStyle())
             }
         }
-        .navigationTitle("settings.general")
+        .navigationTitle(SpectorCopy.text("settings.general", locale: copyLocale))
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -591,16 +620,21 @@ private struct SettingsChoice: View {
 
 @MainActor
 private struct AppearanceSettingsView: View {
+    @Environment(\.locale) private var copyLocale
     @EnvironmentObject private var preferences: AppPreferences
     var body: some View {
-        List(AppAppearance.allCases) { mode in
-            SettingsChoice(label: Text(LocalizedStringKey(mode.key)), symbol: symbol(mode),
-                           selected: preferences.appearance == mode) {
-                preferences.appearance = mode
+        SettingsCanvas {
+            SettingsGroup {
+                ForEach(AppAppearance.allCases) { mode in
+                    SettingsChoice(label: Text(verbatim: SpectorCopy.text(mode.key, locale: copyLocale)), symbol: symbol(mode),
+                                   selected: preferences.appearance == mode) {
+                        preferences.appearance = mode
+                    }
+                    if mode != AppAppearance.allCases.last { Divider() }
+                }
             }
         }
-        .listStyle(.insetGrouped)
-        .navigationTitle("appearance.title")
+        .navigationTitle(SpectorCopy.text("appearance.title", locale: copyLocale))
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -615,66 +649,89 @@ private struct AppearanceSettingsView: View {
 
 @MainActor
 private struct LanguageSettingsView: View {
+    @Environment(\.locale) private var copyLocale
     @EnvironmentObject private var preferences: AppPreferences
     var body: some View {
-        List(AppLanguage.allCases) { language in
-            SettingsChoice(label: Text(verbatim: language.title), selected: preferences.language == language) {
-                preferences.language = language
+        SettingsCanvas {
+            SettingsGroup {
+                ForEach(AppLanguage.allCases) { language in
+                    SettingsChoice(label: Text(verbatim: language.title), selected: preferences.language == language) {
+                        preferences.language = language
+                    }
+                    if language != AppLanguage.allCases.last { Divider() }
+                }
             }
         }
-        .listStyle(.insetGrouped)
-        .navigationTitle("language.title")
+        .navigationTitle(SpectorCopy.text("language.title", locale: copyLocale))
         .navigationBarTitleDisplayMode(.inline)
     }
 }
 
 @MainActor
 private struct AccessibilitySettingsView: View {
+    @Environment(\.locale) private var copyLocale
     @EnvironmentObject private var preferences: AppPreferences
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     var body: some View {
-        Form {
-            Section {
-                Toggle("settings.haptics", isOn: $preferences.hapticsEnabled)
-                    .tint(.green)
+        SettingsCanvas {
+            SettingsGroup {
+                Toggle(SpectorCopy.text("settings.haptics", locale: copyLocale), isOn: $preferences.hapticsEnabled)
+                    .tint(.primary).frame(minHeight: 48)
                     .onChange(of: preferences.hapticsEnabled) { _, enabled in
                         if enabled { selectionHaptic() }
                     }
+                    .accessibilityIdentifier("settings.haptics")
             }
-            Section {
-                LabeledContent("settings.reduceMotion") { Text(LocalizedStringKey(reduceMotion ? "settings.on" : "settings.off")) }
-                LabeledContent("settings.reduceTransparency") { Text(LocalizedStringKey(reduceTransparency ? "settings.on" : "settings.off")) }
-            } footer: { Text("settings.accessibilityDetail") }
+            SettingsGroup {
+                LabeledContent(SpectorCopy.text("settings.reduceMotion", locale: copyLocale)) {
+                    Text(verbatim: SpectorCopy.text(reduceMotion ? "settings.on" : "settings.off", locale: copyLocale))
+                }.frame(minHeight: 44)
+                Divider()
+                LabeledContent(SpectorCopy.text("settings.reduceTransparency", locale: copyLocale)) {
+                    Text(verbatim: SpectorCopy.text(reduceTransparency ? "settings.on" : "settings.off", locale: copyLocale))
+                }.frame(minHeight: 44)
+                Divider()
+                TripInlineNotice(title: "settings.accessibilityDetail", symbol: "accessibility")
+                TripInlineNotice(title: "settings.dynamicType", symbol: "textformat.size")
+            }
         }
-        .navigationTitle("settings.accessibility")
+        .navigationTitle(SpectorCopy.text("settings.accessibility", locale: copyLocale))
         .navigationBarTitleDisplayMode(.inline)
     }
 }
 
 private struct SettingsSafetyView: View {
+    @Environment(\.locale) private var copyLocale
     let ride: Ride?
     let isDemo: Bool
     var body: some View {
-        List {
-            Section {
-                Label("safety.checkCar", systemImage: "car.side")
-                Label("safety.emergency", systemImage: "exclamationmark.shield")
+        SettingsCanvas {
+            SettingsGroup {
+                TripInlineNotice(title: "safety.checkCar", symbol: "car.side")
+                Divider()
+                TripInlineNotice(title: "safety.emergency", symbol: "exclamationmark.shield")
+                Divider()
+                TripInlineNotice(title: "settings.safetyScope", warning: true)
                 if let ride, isDemo {
                     ShareLink(item: "SPECTOR DEMO · \(ride.displayID)") {
-                        Label("safety.shareDemo", systemImage: "square.and.arrow.up")
-                    }
+                        SettingsActionLabel(title: "safety.shareDemo", symbol: "square.and.arrow.up")
+                    }.buttonStyle(SpectorPressStyle())
                 }
-            } footer: { Text("safety.disclaimer") }
-            Section { NavigationLink(value: SettingsDestination.location) { SettingsRow(page: .location) } }
+            }
+            SettingsGroup {
+                NavigationLink(value: SettingsDestination.location) { SettingsRow(page: .location, showsChevron: true) }
+                    .buttonStyle(SpectorPressStyle())
+            }
         }
-        .navigationTitle("safety.title")
+        .navigationTitle(SpectorCopy.text("safety.title", locale: copyLocale))
         .navigationBarTitleDisplayMode(.inline)
     }
 }
 
 private struct AboutSettingsView: View {
-    let isDemo: Bool
+    @Environment(\.locale) private var copyLocale
+    let connected: Bool
 
     private var version: String {
         let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
@@ -685,88 +742,101 @@ private struct AboutSettingsView: View {
     }
 
     var body: some View {
-        List {
-            Section {
-                VStack(spacing: 12) {
+        SettingsCanvas {
+            TripCard(radius: SpectorDesign.Radius.hero) {
+                VStack(spacing: 16) {
                     SpectorWordmark(width: 180)
-                    Text(verbatim: "SPEED · SAFETY · SYSTEM")
-                        .font(.caption).tracking(1.5).foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity).padding(.vertical, 18)
-                LabeledContent("profile.version", value: version)
-                if isDemo { DemoNotice() }
+                    LabeledContent(SpectorCopy.text("profile.version", locale: copyLocale), value: version)
+                    DemoNotice(connected: connected)
+                }.frame(maxWidth: .infinity).padding(.vertical, 12)
             }
-            Section {
-                NavigationLink(value: SettingsDestination.diagnostics) { SettingsRow(page: .diagnostics) }
-                NavigationLink(value: SettingsDestination.privacy) { SettingsRow(page: .privacy) }
+            SettingsGroup {
+                NavigationLink(value: SettingsDestination.diagnostics) { SettingsRow(page: .diagnostics, showsChevron: true) }
+                    .buttonStyle(SpectorPressStyle())
+                Divider()
+                NavigationLink(value: SettingsDestination.privacy) { SettingsRow(page: .privacy, showsChevron: true) }
+                    .buttonStyle(SpectorPressStyle())
             }
         }
-        .navigationTitle("settings.about")
+        .navigationTitle(SpectorCopy.text("settings.about", locale: copyLocale))
         .navigationBarTitleDisplayMode(.inline)
     }
 }
 
 @MainActor
 private struct SavedPlacesView: View {
+    @Environment(\.locale) private var copyLocale
     @ObservedObject var store: TripStore
     let onUse: () -> Void
     @State private var adding = false
     @State private var error: DraftEditError?
+    @State private var pendingRemove: RidePlace?
     @StateObject private var location = LocationProvider()
 
     var body: some View {
-        List {
-            if store.savedPlaces.isEmpty {
-                ContentUnavailableView("profile.noSaved", systemImage: "bookmark")
-                    .listRowBackground(Color.clear)
-            } else {
-                Section {
-                    ForEach(store.savedPlaces) { place in
-                        Menu {
-                            Button { use(place, for: .destination) } label: {
-                                Label("settings.addressUse", systemImage: "flag.fill")
-                            }
-                            Button { use(place, for: .pickup) } label: {
-                                Label("settings.addressFrom", systemImage: "circle.inset.filled")
-                            }
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "bookmark").foregroundStyle(.secondary)
-                                    .accessibilityHidden(true)
-                                PlaceLabel(place: place)
-                                Spacer(minLength: 4)
-                                Image(systemName: "ellipsis.circle").foregroundStyle(.secondary)
-                                    .accessibilityHidden(true)
-                            }
-                            .foregroundStyle(.primary)
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                        }
-                        .disabled(store.ride != nil || store.actionBusy)
-                    }
-                    .onDelete { store.savedPlaces.remove(atOffsets: $0) }
+        SettingsCanvas {
+            LocalDataNotice(store: store)
+            if store.savedPlaces.isEmpty && !store.localDataReadFailed {
+                TripCard(radius: SpectorDesign.Radius.hero) {
+                    ContentUnavailableView(SpectorCopy.text("profile.noSaved", locale: copyLocale), systemImage: "bookmark")
                 }
             }
-            Section {
-                Button { adding = true } label: { Label("profile.addSaved", systemImage: "plus") }
-            } footer: { Text("settings.savedSession") }
-        }
-        .listStyle(.insetGrouped)
-        .navigationTitle("profile.saved")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                EditButton()
+            ForEach(store.savedPlaces) { place in
+                TripCard(radius: SpectorDesign.Radius.compact) {
+                    HStack(alignment: .center, spacing: 12) {
+                        Image(systemName: "bookmark.fill")
+                            .font(.title3)
+                            .frame(width: 40, height: 40)
+                            .background(Color.spectorSurface, in: Circle())
+                            .accessibilityHidden(true)
+                        PlaceLabel(place: place)
+                        Spacer(minLength: 4)
+                        Menu {
+                            Button { use(place, for: .destination) } label: {
+                                Label(SpectorCopy.text("settings.addressUse", locale: copyLocale), systemImage: "flag.fill")
+                            }.disabled(!store.canEditTripOptions)
+                            Button { use(place, for: .pickup) } label: {
+                                Label(SpectorCopy.text("settings.addressFrom", locale: copyLocale), systemImage: "circle.inset.filled")
+                            }.disabled(!store.canEditTripOptions)
+                            Button(role: .destructive) { pendingRemove = place } label: {
+                                Label(SpectorCopy.text("settings.removeSaved", locale: copyLocale), systemImage: "trash")
+                            }.disabled(!store.canEditLocalData)
+                        } label: {
+                            Image(systemName: "ellipsis.circle").font(.title2)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(Text(verbatim: SpectorCopy.text("settings.savedActions", locale: copyLocale)))
+                        .accessibilityValue(Text(verbatim: place.name))
+                    }
+                }
+            }
+            SpectorPrimaryButton(title: "profile.addSaved", enabled: store.canEditLocalData && store.savedPlaces.count < PassengerLocalData.placeLimit) {
+                adding = true
+            }.accessibilityIdentifier("settings.addSaved")
+            TripInlineNotice(title: "settings.savedSession", symbol: "iphone")
+            if store.savedPlaces.count >= PassengerLocalData.placeLimit {
+                TripInlineNotice(title: "settings.savedLimit")
             }
         }
+        .navigationTitle(SpectorCopy.text("profile.saved", locale: copyLocale))
+        .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $adding) {
             AddressSearchView(store: store, location: location, target: .saved)
                 .presentationDragIndicator(.visible)
         }
-        .alert("common.error", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
-            Button("common.ok", role: .cancel) {}
-        } message: { Text(LocalizedStringKey(error?.titleKey ?? "booking.editUnavailable")) }
+        .confirmationDialog(SpectorCopy.text("settings.removeSaved", locale: copyLocale),
+                            isPresented: Binding(get: { pendingRemove != nil }, set: { if !$0 { pendingRemove = nil } }),
+                            titleVisibility: .visible, presenting: pendingRemove) { place in
+            Button(SpectorCopy.text("settings.removeSaved", locale: copyLocale), role: .destructive) {
+                _ = store.removeSavedPlace(place.id)
+                pendingRemove = nil
+            }
+            Button(SpectorCopy.text("common.back", locale: copyLocale), role: .cancel) {}
+        } message: { place in Text(verbatim: place.name) }
+        .alert(SpectorCopy.text("common.error", locale: copyLocale), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button(SpectorCopy.text("common.ok", locale: copyLocale), role: .cancel) {}
+        } message: { Text(verbatim: SpectorCopy.text(error?.titleKey ?? "booking.editUnavailable", locale: copyLocale)) }
     }
 
     private func use(_ place: RidePlace, for target: AddressTarget) {
@@ -792,226 +862,280 @@ private struct PlaceLabel: View {
 
 @MainActor
 private struct TripHistoryView: View {
+    @Environment(\.locale) private var copyLocale
     @ObservedObject var store: TripStore
     let onRepeat: () -> Void
+    @State private var filter = HistoryFilter.all
+    @State private var clearing = false
+    @Environment(\.dynamicTypeSize) private var type
 
+    private var filtered: [Ride] { store.history.filter { filter.includes($0.phase) } }
     var body: some View {
-        List {
-            if store.history.isEmpty {
-                ContentUnavailableView("history.empty", systemImage: "clock.arrow.circlepath",
-                                       description: Text("history.emptyDetail"))
-                    .listRowBackground(Color.clear)
+        SettingsCanvas {
+            SettingsStatusNotice(title: store.isConnected ? "history.connectedLocal" : "history.demoLocal", symbol: "iphone")
+            LocalDataNotice(store: store)
+            if !store.history.isEmpty {
+                if type >= .xxLarge {
+                    filterPicker.pickerStyle(.menu)
+                } else {
+                    filterPicker.pickerStyle(.segmented)
+                }
             }
-            ForEach(store.history) { ride in
+            if filtered.isEmpty && !store.localDataReadFailed {
+                TripCard(radius: SpectorDesign.Radius.hero) {
+                    ContentUnavailableView(SpectorCopy.text("history.empty", locale: copyLocale), systemImage: "clock.arrow.circlepath",
+                        description: Text(verbatim: SpectorCopy.text(store.history.isEmpty ? "history.emptyDetail" : "history.filterEmpty", locale: copyLocale)))
+                }
+            }
+            ForEach(filtered) { ride in
                 NavigationLink {
                     TripSummaryView(ride: ride, store: store, onRepeat: onRepeat)
                 } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(verbatim: ride.request.draft.destination?.name ?? "—")
-                            .font(.headline)
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 8) {
-                                phase(ride).fixedSize(horizontal: true, vertical: false)
-                                Spacer(minLength: 0)
-                                date(ride).fixedSize(horizontal: true, vertical: false)
+                    TripCard(radius: SpectorDesign.Radius.card) {
+                        HStack(alignment: .top, spacing: 10) {
+                            VStack(alignment: .leading, spacing: 9) {
+                                Label(SpectorCopy.text(ride.phase.titleKey, locale: copyLocale), systemImage: ride.phase.presentationSymbol)
+                                    .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                                Text(verbatim: ride.request.draft.destination?.name ?? "—")
+                                    .font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                                Text(ride.createdAt, format: .dateTime.day().month(.abbreviated).year().hour().minute())
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                                TripAmountRow(title: "settings.quotedPrice", amount: ride.request.quote.total)
                             }
-                            VStack(alignment: .leading, spacing: 4) { phase(ride); date(ride) }
-                        }
-                        .font(.subheadline).foregroundStyle(.secondary)
-                        if ride.phase == .completed {
-                            Text(verbatim: ride.request.quote.total.display)
-                                .font(.subheadline.weight(.medium).monospacedDigit())
-                        }
+                            Spacer(minLength: 0)
+                            SettingsChevron()
+                        }.foregroundStyle(Color.primary)
                     }
-                    .padding(.vertical, 5)
-                    .accessibilityElement(children: .combine)
                 }
+                .buttonStyle(SpectorPressStyle())
+                .accessibilityIdentifier("history.trip.\(ride.id.uuidString)")
+            }
+            if !store.history.isEmpty {
+                SpectorDestructiveButton(title: "history.clearLocal", enabled: store.canEditLocalData) { clearing = true }
+                    .accessibilityIdentifier("history.clear")
             }
         }
-        .listStyle(.insetGrouped)
-        .navigationTitle("profile.history")
+        .navigationTitle(SpectorCopy.text("profile.history", locale: copyLocale))
         .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog(SpectorCopy.text("history.clearLocal", locale: copyLocale), isPresented: $clearing, titleVisibility: .visible) {
+            Button(SpectorCopy.text("history.clearLocal", locale: copyLocale), role: .destructive) {
+                if store.clearLocalHistory() { filter = .all }
+            }
+            Button(SpectorCopy.text("common.back", locale: copyLocale), role: .cancel) {}
+        } message: { Text(verbatim: SpectorCopy.text("history.clearLocalDetail", locale: copyLocale)) }
+        .accessibilityIdentifier("history.root")
     }
 
-    private func phase(_ ride: Ride) -> some View {
-        Text(LocalizedStringKey(ride.phase.titleKey))
-    }
-
-    private func date(_ ride: Ride) -> some View {
-        Text(ride.createdAt, format: .dateTime.day().month(.abbreviated).year().hour().minute())
+    private var filterPicker: some View {
+        Picker(SpectorCopy.text("history.filter", locale: copyLocale), selection: $filter) {
+            ForEach(HistoryFilter.allCases, id: \.self) { item in
+                Text(verbatim: SpectorCopy.text(item.titleKey, locale: copyLocale)).tag(item)
+            }
+        }.accessibilityIdentifier("history.filter")
     }
 }
 
 @MainActor
 private struct TripSummaryView: View {
+    @Environment(\.locale) private var copyLocale
     let ride: Ride
     @ObservedObject var store: TripStore
     let onRepeat: () -> Void
-    @Environment(\.dynamicTypeSize) private var dynamicType
-
-    private var summaryLayout: AnyLayout {
-        dynamicType.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-            : AnyLayout(HStackLayout(spacing: 12))
-    }
 
     var body: some View {
-        List {
-            Section {
-                summaryLayout {
-                    VehicleArtwork(fare: ride.request.quote.fare).frame(width: 88)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(LocalizedStringKey(ride.phase.titleKey)).font(.headline)
-                        Text(verbatim: ride.request.quote.fare.title).font(.subheadline).foregroundStyle(.secondary)
+        SettingsCanvas {
+            TripCard(radius: SpectorDesign.Radius.hero) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Label(SpectorCopy.text(ride.phase.titleKey, locale: copyLocale), systemImage: ride.phase.presentationSymbol)
+                        .font(.title2.bold())
+                    Text(verbatim: SpectorCopy.text(ride.request.quote.fare.titleKey, locale: copyLocale))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    VehicleArtwork(fare: ride.request.quote.fare).accessibilityHidden(true)
+                    LabeledContent(SpectorCopy.text("history.id", locale: copyLocale), value: ride.displayID)
+                    LabeledContent(SpectorCopy.text("settings.tripDate", locale: copyLocale)) {
+                        Text(ride.createdAt, format: .dateTime.day().month(.abbreviated).year().hour().minute())
+                    }
+                    if let stars = ride.rating {
+                        LabeledContent(SpectorCopy.text("settings.rating", locale: copyLocale), value: "\(stars)/5")
                     }
                 }
-                LabeledContent("history.id", value: ride.displayID)
-                LabeledContent("settings.tripDate") {
-                    Text(ride.createdAt, format: .dateTime.day().month(.abbreviated).year().hour().minute())
-                }
-                if let stars = ride.rating {
-                    LabeledContent("settings.rating", value: "\(stars)/5")
-                }
             }
-
-            Section("booking.routeTitle") {
-                point(ride.request.draft.pickup, title: "address.pickup")
-                ForEach(ride.request.draft.stops) { point($0, title: "address.stop") }
-                if let destination = ride.request.draft.destination {
-                    point(destination, title: "address.destination")
+            SettingsGroup("booking.routeTitle") { TripReadOnlyRoute(draft: ride.request.draft) }
+            SettingsGroup {
+                LabeledContent(SpectorCopy.text("payment.title", locale: copyLocale)) {
+                    Text(verbatim: SpectorCopy.text(ride.request.payment.titleKey, locale: copyLocale))
                 }
+                Divider()
+                TripAmountRow(title: "settings.quotedPrice", amount: ride.request.quote.total, prominent: true)
+                TripInlineNotice(title: "history.noReceipt", symbol: "info.circle")
+                DemoNotice(connected: ride.serverRevision != nil)
             }
-
-            Section {
-                LabeledContent("payment.title") { Text(LocalizedStringKey(ride.request.payment.titleKey)) }
-                LabeledContent(LocalizedStringKey(ride.phase == .cancelled ? "settings.quotedPrice" : "history.total"),
-                               value: ride.request.quote.total.display)
-                if store.isDemo { DemoNotice() }
-            } footer: {
-                if store.isDemo { Text("history.noReceipt") }
+            SpectorPrimaryButton(title: "history.repeat", enabled: store.canRepeat(ride)) {
+                if store.repeatTrip(ride) { onRepeat() }
             }
-
-            Section {
-                Button {
-                    store.repeatTrip(ride)
-                    onRepeat()
-                } label: {
-                    Label("history.repeat", systemImage: "arrow.clockwise")
-                }
-                .disabled(store.ride != nil || store.actionBusy || !ride.request.draft.isValid)
-                if store.isDemo {
-                    ShareLink(item: "SPECTOR DEMO · \(ride.displayID)") {
-                        Label("history.share", systemImage: "square.and.arrow.up")
-                    }
-                }
+            .accessibilityIdentifier("history.repeatRoute")
+            TripInlineNotice(title: "history.repeatRequiresReview")
+            if ride.serverRevision == nil {
+                ShareLink(item: "SPECTOR DEMO · \(ride.displayID)") {
+                    SettingsActionLabel(title: "history.share", symbol: "square.and.arrow.up")
+                }.buttonStyle(SpectorPressStyle())
             }
         }
-        .navigationTitle("history.details")
+        .navigationTitle(SpectorCopy.text("history.details", locale: copyLocale))
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func point(_ place: RidePlace, title: LocalizedStringKey) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            PlaceLabel(place: place)
-        }
-        .padding(.vertical, 2)
     }
 }
 
 @MainActor
 private struct InfoView: View {
+    @Environment(\.locale) private var copyLocale
     enum Kind: Equatable { case privacy, support }
     let kind: Kind
 
     var body: some View {
-        List {
+        SettingsCanvas {
             if kind == .privacy {
-                Section {
-                    Label("privacy.location", systemImage: "location")
-                    Label("settings.localData", systemImage: "iphone")
-                    Label("home.privacy", systemImage: "house")
-                    Label("privacy.backend", systemImage: "map")
+                SettingsGroup {
+                    TripInlineNotice(title: "privacy.location", symbol: "location")
+                    Divider()
+                    TripInlineNotice(title: "settings.localData", symbol: "iphone")
+                    Divider()
+                    TripInlineNotice(title: "home.privacy", symbol: "house")
+                    Divider()
+                    TripInlineNotice(title: "privacy.backend", symbol: "map")
                 }
-                Section {
-                    NavigationLink(value: SettingsDestination.location) { SettingsRow(page: .location) }
-                    NavigationLink(value: SettingsDestination.notifications) { SettingsRow(page: .notifications) }
+                SettingsGroup {
+                    NavigationLink(value: SettingsDestination.history) { SettingsRow(page: .history, showsChevron: true) }.buttonStyle(SpectorPressStyle())
+                    Divider()
+                    NavigationLink(value: SettingsDestination.saved) { SettingsRow(page: .saved, showsChevron: true) }.buttonStyle(SpectorPressStyle())
+                    Divider()
+                    NavigationLink(value: SettingsDestination.location) { SettingsRow(page: .location, showsChevron: true) }.buttonStyle(SpectorPressStyle())
                 }
             } else {
-                Section {
-                    Label("support.demo", systemImage: "headphones")
-                    Label("support.emergency", systemImage: "exclamationmark.shield")
+                SettingsGroup {
+                    TripInlineNotice(title: "support.demo", symbol: "headphones")
+                    Divider()
+                    TripInlineNotice(title: "support.emergency", symbol: "exclamationmark.shield")
                 }
-                Section {
-                    NavigationLink(value: SettingsDestination.safety) { SettingsRow(page: .safety) }
+                SettingsGroup {
+                    NavigationLink(value: SettingsDestination.safety) { SettingsRow(page: .safety, showsChevron: true) }.buttonStyle(SpectorPressStyle())
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .navigationTitle(LocalizedStringKey(kind == .privacy ? "profile.privacy" : "profile.support"))
+        .navigationTitle(SpectorCopy.text(kind == .privacy ? "profile.privacy" : "profile.support", locale: copyLocale))
         .navigationBarTitleDisplayMode(.inline)
     }
 }
 
 @MainActor
 private struct BackendStatusView: View {
+    @ObservedObject var store: TripStore
+    @State private var pairingCode = ""
+    @State private var pairing = false
+    @State private var changed = false
+    @State private var pairError: String?
+    @State private var confirmDisconnect = false
+    @State private var pairTask: Task<Void, Never>?
+    @Environment(\.locale) private var copyLocale
     @State private var url = ""
     @State private var checking: URL?
     @State private var result: BackendHealthClient.Result?
     @State private var failed = false
     @FocusState private var editing: Bool
 
-    private var endpoint: URL? {
-        let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let value = URL(string: trimmed),
-              value.scheme?.lowercased() == "https", let host = value.host, !host.isEmpty,
-              value.user == nil, value.password == nil, value.query == nil, value.fragment == nil else { return nil }
-        return value
+    private var origin: PassengerOrigin? { try? PassengerOrigin(url) }
+    private var endpoint: URL? { origin?.url }
+    private var mayPair: Bool {
+        !pairing && !store.actionBusy && !store.recovering && !store.connectionChangePending && (store.isConnected || store.mayChangeConnection)
+            && origin != nil && PassengerConnection.validCode(pairingCode.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     var body: some View {
-        Form {
-            Section {
+        SettingsCanvas {
+            SettingsGroup {
+                if let connection = store.connection {
+                    Label(SpectorCopy.text("backend.sandbox", locale: copyLocale), systemImage: "checkmark.shield")
+                        .font(.headline)
+                    LabeledContent(SpectorCopy.text("backend.origin", locale: copyLocale), value: connection.origin.url.host ?? "")
+                    LabeledContent(SpectorCopy.text("backend.mapVersion", locale: copyLocale), value: String(connection.release.version.prefix(12)))
+                    LabeledContent(SpectorCopy.text("backend.expires", locale: copyLocale)) {
+                        Text(connection.expires, format: .dateTime.day().month().hour().minute())
+                    }
+                    if store.hasExpiredPairing {
+                        TripInlineNotice(title: "backend.pairingExpired", warning: true)
+                    }
+                    if !store.ready && !store.connectionChangePending {
+                        TripInlineNotice(title: "backend.recoveryRequired", warning: true)
+                    }
+                } else {
+                    Label(SpectorCopy.text("backend.localDemo", locale: copyLocale), systemImage: "flask").font(.headline)
+                }
+                TripInlineNotice(title: "backend.pairingNotice")
+            }
+            SettingsGroup {
                 TextField("https://", text: $url)
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     .focused($editing)
-                    .submitLabel(.go)
-                    .onSubmit(check)
-                    .onChange(of: url) { _, _ in
-                        checking = nil
-                        result = nil
-                        failed = false
-                    }
+                    .disabled(pairing || store.connectionChangePending || store.isConnected)
+                    .submitLabel(.go).onSubmit(check)
+                    .padding(14).background(Color.spectorSurface, in: SpectorDesign.card(SpectorDesign.Radius.compact))
+                    .accessibilityLabel(Text(verbatim: SpectorCopy.text("backend.origin", locale: copyLocale)))
+                    .onChange(of: url) { _, _ in checking = nil; result = nil; failed = false }
                 if !url.isEmpty && endpoint == nil && !editing {
-                    Text("settings.invalidURL").font(.footnote).foregroundStyle(.secondary)
+                    TripInlineNotice(title: "settings.invalidURL", warning: true)
                 }
-                Button(action: check) {
-                    HStack {
-                        Text("backend.check")
-                        Spacer()
-                        if checking != nil { ProgressView() }
-                    }
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
+                SpectorPrimaryButton(title: "backend.check", busy: checking != nil, enabled: endpoint != nil) { check() }
+                if let origin = try? PassengerOrigin(url) {
+                    NavigationLink {
+                        SpectorMapPreview(origin: origin)
+                    } label: {
+                        SettingsActionLabel(title: "map.spectorPreview", symbol: "map")
+                    }.buttonStyle(SpectorPressStyle())
                 }
-                .disabled(checking != nil || endpoint == nil)
-            } footer: { Text("backend.explanation") }
-
-            if let result {
-                Section("backend.status") {
-                    Label(LocalizedStringKey(result.isReady ? "backend.ready" : "backend.notReady"),
+                TripInlineNotice(title: "backend.explanation")
+                if let result {
+                    Divider()
+                    Label(SpectorCopy.text(result.isReady ? "backend.ready" : "backend.notReady", locale: copyLocale),
                           systemImage: result.isReady ? "checkmark.circle" : "exclamationmark.circle")
                     LabeledContent("/health/live", value: String(result.liveStatus))
                     LabeledContent("/health/ready", value: String(result.readyStatus))
                 }
+                if failed { TripInlineNotice(title: "backend.failed", warning: true) }
             }
-            if failed {
-                Section { Label("backend.failed", systemImage: "exclamationmark.triangle").foregroundStyle(.secondary) }
+            SettingsGroup {
+                SecureField(SpectorCopy.text("backend.code", locale: copyLocale), text: $pairingCode)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .disabled(pairing || store.connectionChangePending)
+                    .padding(14).background(Color.spectorSurface, in: SpectorDesign.card(SpectorDesign.Radius.compact))
+                SpectorPrimaryButton(title: store.isConnected ? "backend.rotate" : "backend.connect",
+                                     busy: pairing, enabled: mayPair) {
+                    pairTask = Task { await connect() }
+                }
+                if store.isConnected {
+                    SpectorDestructiveButton(title: "backend.disconnect", enabled: store.mayChangeConnection && !pairing) {
+                        confirmDisconnect = true
+                    }
+                }
+                if changed || store.connectionChangePending {
+                    TripInlineNotice(title: "backend.restart", symbol: "checkmark.circle")
+                }
+                if let pairError { TripInlineNotice(title: pairError, warning: true) }
+                TripInlineNotice(title: "backend.codeNotice", symbol: "lock.shield")
             }
         }
-        .navigationTitle("backend.title")
+        .navigationTitle(SpectorCopy.text("backend.title", locale: copyLocale))
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
+        .onAppear {
+            if let connection = store.connection { url = connection.origin.url.absoluteString }
+        }
+        .onDisappear { pairTask?.cancel(); pairingCode = "" }
+        .confirmationDialog(SpectorCopy.text("backend.disconnectQuestion", locale: copyLocale), isPresented: $confirmDisconnect, titleVisibility: .visible) {
+            Button(SpectorCopy.text("backend.disconnect", locale: copyLocale), role: .destructive) {
+                pairTask = Task { await disconnect() }
+            }
+            Button(SpectorCopy.text("common.back", locale: copyLocale), role: .cancel) {}
+        }
         .task(id: checking) {
             guard let target = checking else { return }
             defer { if !Task.isCancelled && checking == target { checking = nil } }
@@ -1022,6 +1146,41 @@ private struct BackendStatusView: View {
             } catch {
                 if !Task.isCancelled, checking == target { failed = true }
             }
+        }
+    }
+
+    private func connect() async {
+        guard mayPair, let origin else { return }
+        editing = false; pairing = true; pairError = nil
+        defer { pairing = false; pairingCode = "" }
+        do {
+            let connection = try await PassengerConnection.pair(origin: origin, code: pairingCode)
+            try Task.checkCancellation()
+            if let old = store.connection {
+                // Same origin and same passenger session only. Never abandon an
+                // unknown/active ride by pairing a different account.
+                guard old.origin == connection.origin, old.sessionID == connection.sessionID else { throw RideError.conflict }
+            } else { guard store.mayChangeConnection else { throw RideError.conflict } }
+            try PassengerKeychain.save(connection)
+            changed = true; store.markConnectionChanged()
+        } catch {
+            if !Task.isCancelled { pairError = TripStore.key(for: error) }
+        }
+    }
+
+    private func disconnect() async {
+        guard let connection = store.connection, store.mayChangeConnection, !pairing else { return }
+        pairing = true; pairError = nil
+        defer { pairing = false }
+        do {
+            let client = PassengerHTTP(origin: connection.origin, code: connection.code, expires: connection.expires)
+            let active: PassengerRideDTO? = try await client.get("/v1/mobile/bookings/active")
+            try Task.checkCancellation()
+            guard active == nil, store.mayChangeConnection else { throw RideError.conflict }
+            try PassengerKeychain.clear()
+            changed = true; store.markConnectionChanged()
+        } catch {
+            if !Task.isCancelled { pairError = TripStore.key(for: error) }
         }
     }
 

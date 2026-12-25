@@ -87,7 +87,7 @@ appearance.light	Light	Светлое	فاتح
 appearance.dark	Dark	Тёмное	داكن
 language.title	Language	Язык	اللغة
 history.empty	No trips yet	Пока нет поездок	لا توجد رحلات بعد
-history.emptyDetail	Complete or cancel a demo ride to see it here.	Завершите или отмените демо-заказ, чтобы увидеть его здесь.	أكمل رحلة تجريبية أو ألغها لتظهر هنا.
+history.emptyDetail	Completed or cancelled orders observed on this device will appear here.	Завершённые или отменённые заказы, статус которых получен на этом устройстве, появятся здесь.	ستظهر هنا الطلبات المكتملة أو الملغاة التي تم رصد حالتها على هذا الجهاز.
 history.id	Reference	Номер	المرجع
 history.total	Demo total	Демо-стоимость	المجموع التجريبي
 history.repeat	Repeat route	Повторить маршрут	تكرار المسار
@@ -95,11 +95,11 @@ history.share	Share reference	Поделиться номером	مشاركة �
 history.noReceipt	This is not a payment receipt. No transaction was made.	Это не платёжный чек. Транзакция не совершалась.	هذا ليس إيصال دفع. لم تُجرَ أي معاملة.
 history.details	Trip details	Детали поездки	تفاصيل الرحلة
 privacy.location	Location is requested only when you choose to use it. Background tracking is not enabled.	Геолокация запрашивается только по Вашему действию. Фоновое отслеживание не включено.	يُطلب الموقع فقط عندما تختار استخدامه. لا يعمل التتبع في الخلفية.
-privacy.backend	Map search and routing use Apple MapKit. Optional backend diagnostics send only health requests to the address you provide.	Поиск и маршруты используют Apple MapKit. Диагностика отправляет только health-запросы по указанному Вами адресу.	يستخدم البحث والمسار خرائط Apple. يرسل التشخيص الاختياري طلبات فحص فقط إلى العنوان الذي تدخله.
-support.demo	Spector is currently in demo mode. Live customer support is not connected.	Spector работает в демо-режиме. Живая поддержка пока не подключена.	يعمل Spector في الوضع التجريبي. دعم العملاء المباشر غير متاح.
+privacy.backend	Local demo uses Apple Maps. Paired sandbox sends search text and selected trip coordinates to your Spector HTTPS origin. Pairing is stored on this device only.	Локальное демо использует Apple Maps. Подключённый sandbox передаёт поисковый текст и выбранные координаты поездки на твой HTTPS-адрес Spector. Код сессии хранится только на устройстве.	يستخدم العرض المحلي خرائط Apple. ترسل البيئة المقترنة نص البحث وإحداثيات الرحلة المختارة إلى عنوان HTTPS الخاص بسبيكتور. يُحفظ رمز الاقتران على هذا الجهاز فقط.
+support.demo	Live customer support is not connected in this sandbox.	Поддержка клиентов в этой тестовой версии не подключена.	دعم العملاء المباشر غير متصل في هذه البيئة التجريبية.
 support.emergency	Do not use this demo to request emergency assistance.	Не используйте демо для запроса экстренной помощи.	لا تستخدم هذا الإصدار التجريبي لطلب المساعدة الطارئة.
 backend.title	Backend diagnostics	Диагностика бэкенда	تشخيص الخادم
-backend.explanation	Checks the Rust Core v1 public health endpoints over HTTPS. Does not enable real orders or send location data.	Проверяет публичные health-эндпоинты Rust Core v1 по HTTPS. Не включает реальные заказы и не отправляет геолокацию.	يفحص نقاط الصحة العامة لخادم Rust Core v1 عبر HTTPS. لا يفعّل الطلبات الحقيقية ولا يرسل بيانات الموقع.
+backend.explanation	Health checks and public map preview do not use the private passenger code. Connect separately to enable the Rust sandbox.	Health-проверки и просмотр публичных карт не используют код сессии. Для Rust sandbox нужно подключиться отдельно.	لا تستخدم فحوص الصحة ومعاينة الخرائط العامة رمز الراكب الخاص. اتصل بشكل منفصل لتفعيل بيئة Rust التجريبية.
 backend.check	Check connection	Проверить подключение	فحص الاتصال
 backend.status	Connection status	Статус соединения	حالة الاتصال
 backend.ready	Core reports ready	Core готов	الخادم الأساسي جاهز
@@ -115,8 +115,8 @@ error.invalidTransition	This action is not available at the current trip stage.	
 error.serviceUnavailable	Service unavailable. Try again.	Сервис недоступен. Попробуйте снова.	الخدمة غير متاحة. حاول مجددًا.
 address.clearDestination	Clear destination	Очистить назначение	مسح الوجهة
 map.demoVehicle	Demo vehicle	Демо-автомобиль	سيارة تجريبية
-settings.account	Spector ID	Spector ID	معرّف Spector
-settings.accountSubtitle	Personal details and security	Личные данные и безопасность	البيانات الشخصية والأمان
+settings.account	Profile	Профиль	الملف الشخصي
+settings.accountSubtitle	Name and photo on this device	Имя и фото на устройстве	الاسم والصورة على هذا الجهاز
 settings.important	Important information	Важная информация	معلومات مهمة
 settings.importantCount	Actions requiring attention	Действия, требующие внимания	إجراءات تتطلب الانتباه
 settings.search	Search settings	Поиск настроек	البحث في الإعدادات
@@ -126,11 +126,11 @@ settings.general	General	Основные	عام
 settings.accessibility	Accessibility	Универсальный доступ	تسهيلات الاستخدام
 settings.about	About Spector	О Spector	حول Spector
 settings.location	Location	Геолокация	الموقع
-settings.localAccount	Local profile · demo	Локальный профиль · демо	ملف محلي · تجريبي
+settings.localAccount	Local profile	Локальный профиль	ملف شخصي محلي
 settings.personalData	Personal details	Личные данные	البيانات الشخصية
 settings.name	Display name	Имя	الاسم
 settings.save	Save	Сохранить	حفظ
-settings.localAccountDetail	Name and avatar are saved only on this device. Server authentication, phone verification and Spector ID creation are not connected yet.	Имя и аватар сохраняются только на этом устройстве. Авторизация, проверка телефона и создание Spector ID на сервере пока не подключены.	يُحفظ الاسم والصورة على هذا الجهاز فقط. تسجيل الدخول والتحقق من الهاتف وإنشاء معرّف Spector على الخادم غير متاحة بعد.
+settings.localAccountDetail	Name and photo are stored locally and are not sent to the ride server. Pairing does not create a Spector ID or verify a phone number.	Имя и фото хранятся локально и не направляются на сервер поездок. Подключение к sandbox не создаёт Spector ID и не подтверждает номер телефона.	يُحفظ الاسم والصورة محليًا ولا يُرسلان إلى خادم الرحلات. لا يؤدي الاقتران إلى إنشاء معرّف Spector أو التحقق من رقم الهاتف.
 settings.noImportant	All clear	Всё в порядке	كل شيء على ما يرام
 settings.noImportantDetail	There are no actions requiring your attention right now.	Сейчас нет действий, требующих Вашего внимания.	لا توجد إجراءات تتطلب انتباهك الآن.
 settings.alertsAction	Enable trip notification permission	Разрешите уведомления о поездках	اسمح بإشعارات الرحلات
@@ -208,14 +208,14 @@ settings.liveActivity	Live Activities	Эфир активности	الأنشط
 settings.liveDetail	Show ride status on the Lock Screen and Dynamic Island without names or addresses. Changes apply to the current ride too.	Статус поездки на экране блокировки и в Dynamic Island без имён и адресов. Настройка действует и для текущей поездки.	تظهر حالة الرحلة على شاشة القفل وفي Dynamic Island من دون أسماء أو عناوين. يسري التغيير على الرحلة الحالية أيضًا.
 settings.liveUnavailable	Live Activities are unavailable in iOS. Check the system setting for Spector.	Эфир активности недоступен в iOS. Проверьте системные настройки Spector.	الأنشطة المباشرة غير متاحة في iOS. تحقّق من إعدادات Spector في النظام.
 settings.photoConfirm	Remove your profile photo?	Удалить фото профиля?	هل تريد إزالة صورة الملف الشخصي؟
-settings.savedSession	Saved places are kept for this session.	Адреса сохраняются до закрытия приложения.	تُحفظ الأماكن لهذه الجلسة فقط.
+settings.savedSession	Saved places stay on this device and are separate for each paired session and the local demo.	Адреса хранятся на устройстве отдельно для каждой подключённой сессии и локального демо.	تُحفظ الأماكن على الجهاز بشكل منفصل لكل جلسة مقترنة وللعرض المحلي.
 settings.addressUse	Use as destination	Выбрать пунктом назначения	اختيار كوجهة
 settings.addressFrom	Use as pickup	Выбрать местом подачи	اختيار كموقع الانطلاق
 settings.tripDate	Requested	Дата заказа	تاريخ الطلب
 settings.rating	Your rating	Ваша оценка	تقييمك
 settings.quotedPrice	Quoted fare	Цена при заказе	السعر المعروض
 settings.invalidURL	Enter an HTTPS address without sign-in details, a query or a fragment.	Введите HTTPS-адрес без данных для входа, параметров и фрагмента.	أدخل عنوان HTTPS من دون بيانات دخول أو معلمات استعلام أو جزء مرجعي.
-settings.localData	An active demo ride can be restored for 8 hours. The device copy is deleted when the ride ends or the app reopens after expiry. Trip history and recent addresses last for this session. Your profile and settings stay on this device.	Демо-поездку можно восстановить в течение 8 часов. Её копия удаляется при завершении, отмене или открытии приложения после истечения срока. История поездок и недавние адреса доступны до закрытия приложения. Профиль и настройки хранятся на устройстве.	يمكن استعادة الرحلة التجريبية خلال ٨ ساعات. تُحذف النسخة المحلية عند انتهاء الرحلة أو إلغائها أو عند فتح التطبيق بعد انقضاء المهلة. يبقى سجل الرحلات والعناوين الأخيرة لهذه الجلسة فقط وتُحفظ الإعدادات والملف الشخصي على الجهاز.
+settings.localData	Up to 50 observed closed orders and 40 saved places are stored in protected, non-backed-up device files, separately for each paired session and the demo. Clear history or remove places here. Recent addresses last until the app closes. Name, photo and settings are local.	До 50 заказов с полученным конечным статусом и 40 адресов хранятся в защищённых файлах без резервного копирования, отдельно для каждой подключённой сессии и демо. Историю и адреса можно удалить здесь. Недавние адреса доступны до закрытия приложения. Имя, фото и настройки хранятся локально.	يُحفظ ما يصل إلى ٥٠ طلبًا مغلقًا تم رصد حالته و٤٠ مكانًا في ملفات محمية غير مشمولة بالنسخ الاحتياطي، بشكل منفصل لكل جلسة مقترنة وللعرض المحلي. يمكنك مسح السجل أو إزالة الأماكن هنا. تبقى الأماكن الأخيرة حتى إغلاق التطبيق. يُحفظ الاسم والصورة والإعدادات محليًا.
 activity.demo	Demo	Демо	تجريبي
 activity.stale	Check ride status	Уточните статус поездки	تحقّق من حالة الرحلة
 activity.open	Open ride details	Открыть поездку	فتح تفاصيل الرحلة
@@ -264,3 +264,82 @@ plan.invalidTime	Choose a future departure time.	Укажите время вы�
 plan.unavailable	Couldn’t read your plans	Не удалось открыть планы	تعذّر فتح الخطط
 plan.writeError	Couldn’t save your changes. Please try again.	Не удалось сохранить изменения. Попробуйте ещё раз.	تعذّر حفظ التغييرات. حاول مجددًا.
 home.recenter	Return to pickup	Вернуться к точке подачи	العودة إلى نقطة الانطلاق
+address.clearSearch	Clear search	Очистить поиск	مسح البحث
+address.quickActions	Quick actions	Быстрые действия	إجراءات سريعة
+address.searching	Searching addresses…	Ищем адреса…	جارٍ البحث عن العناوين…
+map.spectorPreview	Spector Maps preview	Просмотр Spector Maps	معاينة خرائط سبيكتور
+map.spectorUnavailable	Spector Maps unavailable. Retry when connected.	Spector Maps недоступны. Повтори при подключении.	خرائط سبيكتور غير متاحة. أعد المحاولة عند الاتصال.
+map.labelsUnavailable	Map labels unavailable	Подписи карты недоступны	تسميات الخريطة غير متاحة
+backend.sandbox	Spector Sandbox	Spector Sandbox	بيئة سبيكتور التجريبية
+backend.sandboxNotice	Connected sandbox · no real transport or payment	Серверный sandbox · без реальной поездки и оплаты	بيئة خادم تجريبية · لا نقل أو دفع حقيقي
+backend.localDemo	Local demo · Apple Maps	Локальное демо · Apple Maps	عرض محلي · خرائط Apple
+backend.origin	Passenger origin	Адрес пассажирского API	عنوان واجهة الركاب
+backend.mapVersion	Map release	Релиз карт	إصدار الخرائط
+backend.expires	Pairing expires	Срок действия сессии	انتهاء صلاحية الاقتران
+backend.pairingExpired	Passenger pairing expired or invalid. Renew in diagnostics.	Сессия недействительна или истекла. Обнови код в диагностике.	انتهت صلاحية اقتران الراكب أو أنه غير صالح. جدده في التشخيص.
+backend.secureUnavailable	Secure session storage is unavailable. Unlock the device and retry.	Защищённое хранилище недоступно. Разблокируй устройство и повтори.	التخزين الآمن للجلسة غير متاح. افتح قفل الجهاز وأعد المحاولة.
+backend.pairingNotice	Use your dedicated HTTPS passenger origin. Paired mode uses Spector Maps and the Rust sandbox; Apple Maps is local demo only.	Укажи выделенный HTTPS-адрес пассажирского API. В подключённом режиме используются Spector Maps и Rust sandbox; Apple Maps — только в локальном демо.	استخدم عنوان HTTPS المخصص للركاب. يستخدم الوضع المقترن خرائط سبيكتور وخادم Rust التجريبي؛ خرائط Apple للعرض المحلي فقط.
+backend.code	Passenger pairing code	Код пассажирской сессии	رمز اقتران الراكب
+backend.codeNotice	Use only the private passenger code, not an operator key. Rotation must use the same session. Disconnect requires a verified absence of an active ride.	Только приватный пассажирский код, не ключ оператора. Обновление — для той же сессии. Отключение возможно лишь после проверки отсутствия активного заказа.	استخدم رمز الراكب الخاص فقط وليس مفتاح المشغل. يجب أن يستخدم التجديد الجلسة نفسها. يتطلب الفصل التحقق من عدم وجود رحلة نشطة.
+backend.connect	Connect to Spector	Подключить Spector	الاتصال بسبيكتور
+backend.rotate	Renew pairing	Обновить сессию	تجديد الاقتران
+backend.disconnect	Disconnect	Отключить	قطع الاتصال
+backend.disconnectQuestion	Disconnect and return to the isolated local demo after restart?	Отключить сессию и после перезапуска вернуться к отдельному демо?	قطع الاتصال والعودة إلى العرض المحلي المعزول بعد إعادة التشغيل؟
+backend.restart	Connection saved. Close and reopen Spector to apply it.	Подключение сохранено. Закрой и снова открой Spector, чтобы применить.	تم حفظ الاتصال. أغلق سبيكتور وافتحه مجددًا لتطبيقه.
+backend.pickupRequired	Choose pickup point	Выбери точку подачи	اختر نقطة الالتقاء
+backend.pickupETAUnknown	Pickup ETA unavailable	Время подачи неизвестно	وقت الوصول للالتقاء غير متاح
+backend.cashOnly	Cash is a sandbox selection only. No payment is processed.	Наличные — только тестовый способ выбора. Оплата не производится.	النقد اختيار تجريبي فقط. لا تتم أي معاملة دفع.
+backend.optionsUnavailable	Additional ride preferences are not supported by this sandbox.	Дополнительные пожелания пока не поддерживаются sandbox.	التفضيلات الإضافية للرحلة غير مدعومة في هذه البيئة.
+backend.pinEvidence	Mapped label or road candidate only. Confirm local access and safe stopping yourself.	Это метка карты или кандидат на дороге. Подтверди доступность и безопасную остановку на месте.	هذه تسمية على الخريطة أو نقطة طريق مرشحة فقط. تحقق محليًا من الوصول والتوقف الآمن.
+backend.candidate	Suggested road point	Предлагаемая точка дороги	نقطة طريق مقترحة
+backend.inspectPin	Check selected point	Проверить точку	التحقق من النقطة المحددة
+map.outsideCoverage	Outside map data extent	За пределами данных карты	خارج نطاق بيانات الخريطة
+backend.simulateDriver	Simulate next driver action	Симулировать действие водителя	محاكاة إجراء السائق التالي
+backend.routePreview	Trip estimate uses the selected server quote. The map shows the server route preview.	Оценка поездки взята из выбранной серверной котировки. На карте — предварительный маршрут сервера.	يستخدم تقدير الرحلة عرض السعر المحدد من الخادم. تعرض الخريطة مسار الخادم المبدئي.
+booking.preparing	Preparing your ride…	Подготавливаем поездку…	جارٍ إعداد رحلتك…
+booking.retryRoute	Refresh route	Обновить маршрут	تحديث المسار
+booking.retryPrice	Refresh price	Обновить цену	تحديث السعر
+booking.checkOrder	Check order status	Проверить статус заказа	التحقق من حالة الطلب
+booking.editRoute	Edit route	Изменить маршрут	تعديل المسار
+booking.openOrder	Open active ride	Открыть поездку	فتح الرحلة النشطة
+booking.expand	Expand ride options	Развернуть варианты поездки	توسيع خيارات الرحلة
+booking.uncertainOutcome	The server may already have received this order. Check its status before placing another request.	Сервер мог уже принять заказ. Проверьте его статус перед новым запросом.	ربما استلم الخادم هذا الطلب بالفعل. تحقّق من حالته قبل إرسال طلب آخر.
+booking.replacementReady	A new offer is available. Review it before confirming.	Новая цена доступна. Проверьте её перед подтверждением.	يتوفر عرض جديد. راجعه قبل التأكيد.
+active.searchingDetail	Your request is being processed.	Заказ обрабатывается.	تجري معالجة طلبك.
+active.assignedDetail	A vehicle has been assigned to this request.	На заказ назначена машина.	تم تخصيص سيارة لهذا الطلب.
+active.arrivedDetail	Your vehicle has reached the pickup point.	Машина прибыла к точке подачи.	وصلت سيارتك إلى نقطة الالتقاء.
+active.inProgressDetail	The ride is in progress.	Поездка продолжается.	الرحلة جارية.
+active.completedDetail	The trip has ended.	Поездка завершена.	انتهت الرحلة.
+active.cancelledDetail	This order has been closed.	Этот заказ закрыт.	تم إغلاق هذا الطلب.
+active.openDetails	Trip details	Детали поездки	تفاصيل الرحلة
+active.lastConfirmed	Last confirmed	Последнее подтверждение	آخر تأكيد
+active.staleStatus	Status is not current. Check for an update.	Статус не актуализирован. Проверьте обновление.	الحالة غير محدثة. تحقّق من وجود تحديث.
+active.checkStatus	Refresh status	Обновить статус	تحديث الحالة
+active.assignmentPending	Waiting for a vehicle assignment	Ожидаем назначения машины	بانتظار تخصيص سيارة
+active.vehicleDetailsUnavailable	Vehicle details have not been provided.	Данные автомобиля не предоставлены.	لم تُقدَّم بيانات السيارة.
+active.orderDetails	Order details	Данные заказа	تفاصيل الطلب
+active.reference	Order reference	Номер заказа	مرجع الطلب
+active.cancelExplanation	The order will only be cancelled after confirmation from the ride service.	Заказ будет отменён только после подтверждения от сервиса поездок.	لن يُلغى الطلب إلا بعد تأكيد خدمة الرحلات.
+active.cancelUnavailable	This ride can no longer be cancelled from here.	Эту поездку больше нельзя отменить здесь.	لم يعد من الممكن إلغاء هذه الرحلة من هنا.
+active.cancelUnconfirmed	Cancellation is not confirmed. Refresh the order status before trying again.	Отмена не подтверждена. Обновите статус заказа перед повторной попыткой.	لم يتم تأكيد الإلغاء. حدّث حالة الطلب قبل إعادة المحاولة.
+active.keepRide	Keep ride	Оставить заказ	الإبقاء على الرحلة
+backend.recoveryRequired	An active server order could not be verified. Check its status before continuing.	Не удалось проверить активный заказ на сервере. Проверьте статус перед продолжением.	تعذر التحقق من الطلب النشط على الخادم. تحقّق من حالته قبل المتابعة.
+history.connectedLocal	This device · confirmed sandbox orders only. Full server history is not available.	Это устройство · только заказы sandbox с подтверждённым статусом. Полная история сервера недоступна.	هذا الجهاز · طلبات البيئة التجريبية ذات الحالة المؤكدة فقط. سجل الخادم الكامل غير متاح.
+history.demoLocal	This device · local demo rides only.	Это устройство · только локальные демо-поездки.	هذا الجهاز · الرحلات التجريبية المحلية فقط.
+history.filter	Filter rides	Фильтр поездок	تصفية الرحلات
+history.all	All	Все	الكل
+history.filterEmpty	No orders match this filter.	Нет заказов с выбранным статусом.	لا توجد طلبات تطابق هذا الفلتر.
+history.clearLocal	Clear local history	Очистить локальную историю	مسح السجل المحلي
+history.clearLocalDetail	Only the history on this device for the current mode is removed. Server orders are not deleted or cancelled.	Удалится только история на этом устройстве для текущего режима. Заказы на сервере не будут удалены или отменены.	سيُحذف فقط سجل الوضع الحالي على هذا الجهاز. لن تُحذف طلبات الخادم أو تُلغى.
+history.repeatRequiresReview	Creates a new draft, not an order. Confirm the pickup and review a new fare before booking.	Создаётся новый черновик, а не заказ. Подтвердите точку подачи и проверьте новую цену перед заказом.	ينشئ مسودة جديدة وليس طلبًا. أكّد نقطة الالتقاء وراجع السعر الجديد قبل الحجز.
+settings.removeSaved	Remove saved place	Удалить сохранённый адрес	إزالة المكان المحفوظ
+settings.savedActions	Place actions	Действия с адресом	إجراءات المكان
+settings.savedLimit	You can save up to 40 places. Remove one to add another.	Можно сохранить до 40 адресов. Удалите один, чтобы добавить новый.	يمكن حفظ ما يصل إلى ٤٠ مكانًا. أزل أحدها لإضافة مكان آخر.
+settings.localReadError	Could not read protected local data. Unlock the device and retry. Existing records have not been overwritten.	Не удалось прочитать защищённые данные. Разблокируйте устройство и повторите попытку. Существующие записи не перезаписаны.	تعذر قراءة البيانات المحلية المحمية. افتح قفل الجهاز وأعد المحاولة. لم تتم الكتابة فوق السجلات الحالية.
+settings.localWriteError	Could not save changes on this device. Retry before closing the app.	Не удалось сохранить изменения на устройстве. Повторите попытку до закрытия приложения.	تعذر حفظ التغييرات على هذا الجهاز. أعد المحاولة قبل إغلاق التطبيق.
+settings.spectorMapOnly	Paired mode uses the Spector vector map. Satellite imagery is not offered by this map release.	В подключённом режиме используется векторная карта Spector. Спутниковый слой в этой версии карты недоступен.	يستخدم الوضع المقترن خريطة Spector المتجهة. صور الأقمار الصناعية غير متاحة في إصدار الخريطة هذا.
+settings.pushUnavailable	Server push notifications are not connected. Live Activities can display updates while the app receives them.	Серверные push-уведомления не подключены. Live Activity показывает обновления, которые получает приложение.	إشعارات الخادم الفورية غير متصلة. يمكن للأنشطة المباشرة عرض التحديثات أثناء تلقي التطبيق لها.
+settings.dynamicType	Text and controls adapt to the text size set in iOS.	Текст и элементы управления адаптируются к выбранному размеру текста iOS.	يتكيف النص وعناصر التحكم مع حجم النص المحدد في iOS.
+settings.safetyScope	No real vehicle dispatch, emergency routing or driver communication is available in this sandbox.	В этом sandbox нет реальной подачи машины, вызова экстренных служб или связи с водителем.	لا تتوفر خدمة إرسال سيارات حقيقية أو توجيه الطوارئ أو التواصل مع السائق في هذه البيئة التجريبية.
+backend.openConnection	Connection settings	Настройки подключения	إعدادات الاتصال
+location.confirmFix	Confirm this location before using it in the route.	Подтвердите эту точку перед добавлением в маршрут.	أكّد هذا الموقع قبل استخدامه في المسار.

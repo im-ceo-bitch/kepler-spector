@@ -118,11 +118,12 @@ actor ShortcutArchive {
     }
 }
 
-/// The upper group is 26 + 54 + 10 + 44 + 10 pt at the standard text size.
+/// The home panel measures its own header. The initial estimate covers the
+/// search and quick actions at the standard text size.
 /// Leave enough room for two rows and the handle without stretching photos.
 struct HomeGridLayout: Equatable {
-    static let gap: CGFloat = 8
-    static let inset: CGFloat = 11
+    static let gap: CGFloat = 10
+    static let inset: CGFloat = 18
     let columns: Int
     let tileHeight: CGFloat
 

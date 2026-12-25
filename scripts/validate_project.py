@@ -101,7 +101,7 @@ assert '#available(iOS 26.0, *)' in design and '.glassEffect(.regular.interactiv
 for source in ['HomePanel.swift','RidePanel.swift','ActiveRidePanel.swift','BookingReviewView.swift','BookingOptions.swift']:
     assert 'glassEffect' not in (root/'Spector/Features'/source).read_text()
 settings=(root/'Spector/Features/ProfileView.swift').read_text()
-assert '.listStyle(.insetGrouped)' in settings and 'NavigationStack(path:' in settings
+assert 'SettingsCanvas {' in settings and 'NavigationStack(path:' in settings
 assert '.searchable(text:' in settings and 'PhotosPicker(' in settings
 assert 'SettingsNotice.current' in settings and 'notices.count' in settings
 
@@ -112,9 +112,31 @@ keys={x[0] for x in rows}; assert len(keys)==len(rows)
 for n,lang in enumerate(('en','ru','ar'),1):
     path=resources/f'{lang}.lproj/Localizable.strings'; text=path.read_text(); found=dict(re.findall(r'^"([^"\n]+)" = "(.*)";$',text,re.M)); assert set(found)==keys,(lang,keys-set(found))
     assert all(found[r[0]]==r[n] for r in rows),lang
+# Explicit Swift fallback must exactly mirror the native resources, not silently drift.
+fallback=(root/'Spector/Core/SpectorCopy.swift').read_text()
+for n,lang in enumerate(('en','ru','ar'),1):
+    entries=re.search(r'        "'+lang+r'": \[\n(.*?)\n        \],',fallback,re.S)
+    assert entries,lang
+    pairs={}
+    for line in entries.group(1).splitlines():
+        key,value=line.strip().removesuffix(',').split(': ',1)
+        pairs[json.loads(key)]=json.loads(value)
+    assert pairs=={r[0]:r[n] for r in rows},f'Explicit catalog drift: {lang}'
+assert 'SpectorCopy.text(key, language: language.rawValue)' in (root/'Spector/App/Preferences.swift').read_text()
+assert 'SpectorDestructiveButton(title: "ride.cancel"' in (root/'Spector/Features/ActiveRidePanel.swift').read_text()
+active=(root/'Spector/Features/ActiveRidePanel.swift').read_text()
+assert active.count('SpectorDestructiveButton(title: "ride.cancel"') == 2
+assert 'RideCancellationSheet(store: store, intent: intent)' in active
+assert '.accessibilityIdentifier("active.confirmCancel")' in active
+assert '.accessibilityIdentifier("active.keepRide")' in active
+assert 'await store.cancel(intent)' in active
+assert 'actionLabel(preferences.localized(' not in (root/'Spector/Features/ActiveRidePanel.swift').read_text()
+assert 'case .compact:' in native and 'SpectorDesign.Radius.sheet' in native
+assert all(f'{k}: CGFloat = {v}' in design for k,v in [('compact',28),('card',36),('hero',42),('primary',56)])
+
 # Carefully limit matching to localization families to avoid SF Symbols/product IDs.
 pattern=re.compile(r'"((?:home|plan|activity|active|common|map|panel|address|location|fare|route|payment|preferences|preference|order|ride\.phase|safety|profile|settings|appearance|language|history|privacy|support|backend|demo|error|booking)\.[A-Za-z][\w.]*)"')
-ignore={'home.category.','map.layers.3d','location.fill','location.circle.fill','fare.','address.','fare.standard','fare.comfort','fare.business','preference.','ride.phase.','appearance.','ride.map','ride.book','settings.root','settings.open','booking.panel','booking.destination','booking.reverse','booking.addStop','booking.fareDetails','booking.payment','booking.wishes','booking.search','booking.addressError','booking.reviewScreen','booking.submissionError','booking.confirm','booking.refreshOffer','booking.activeStatus'}
+ignore={'home.category.','map.layers.3d','location.fill','location.circle.fill','fare.','address.','fare.standard','fare.comfort','fare.business','preference.','ride.phase.','appearance.','ride.map','ride.book','settings.root','settings.open','booking.panel','booking.destination','booking.reverse','booking.addStop','booking.fareDetails','booking.payment','booking.wishes','booking.search','booking.addressError','booking.reviewScreen','booking.submissionError','booking.confirm','booking.refreshOffer','booking.activeStatus','booking.checkoutAction'}
 missing=set()
 for phase in ['searching','assigned','arrived','inProgress','completed','cancelled']:
     assert 'ride.phase.'+phase in keys
@@ -144,6 +166,42 @@ assert struct.unpack('>II',atlas.read_bytes()[16:24])==(1122,1402)
 for model in ['HomeCatalog','TripPlan']:
     assert 'Spector/Core/'+model+'.swift' in project
 assert not missing,f'Missing or ambiguous localization keys: {missing}'
+# Stage 02: one explicit copy catalog in both app and Live Activity.
+edge('phase:widget:sources','build:widget:copy')
+edge('build:widget:copy','file:SpectorCopy.swift')
+assert 'SpectorCopy.text(key, language: language)' in widget
+address=(root/'Spector/Features/AddressSearchView.swift').read_text()
+assert 'SpectorSurfaceCard {' in address and 'SpectorPlaceRow(' in address
+assert 'address.query.clear' in address and 'address.search.status' in address
+assert 'try Task.checkCancellation()' in address and 'guard trimmedQuery == input' in address
+assert 'if let onPick { error = onPick(place) }' in address
+assert 'searchFocused = false' in address and 'store.clearDestination()' in address
+assert 'Capsule()' in catalog and 'SpectorSurfaceCard {' in catalog
+# UI APIs should not rely on SwiftUI implicit lookup for Spector-managed keys.
+native_ui=[*root.glob('Spector/Features/*.swift'),*root.glob('Spector/Design/*.swift'),*root.glob('SpectorRideWidget/*.swift')]
+ui_calls=re.compile(r'(?<![\w])(?:Text|Button|Label|Section|ContentUnavailableView|navigationTitle|confirmationDialog|alert|TextField|Toggle|LabeledContent|Picker|DatePicker|GroupBox|accessibilityLabel|accessibilityHint|ProgressView|Annotation)\("([^"\n]+)"')
+for path in native_ui:
+    source=path.read_text()
+    assert 'LocalizedStringKey' not in source and 'String(localized:' not in source, path
+    raw=[key for key in ui_calls.findall(source) if key in keys]
+    assert not raw,(path,raw)
+    direct=re.findall(r'SpectorCopy\.text\("([^"\n]+)"\s*,',source)
+    assert all(key in keys for key in direct),(path,direct)
+for fare in ["standard","comfort","business","xl","electric"]:
+    assert "home.category."+fare in keys
+assert 'SpectorCopy.text("home.category." + classID, language: code)' in widget
+# Native UI runtime still requires Xcode; these shape calculations verify model
+# constraints against known compact portrait scenarios.
+from math import ceil
+grid=(root/'Spector/Core/HomeCatalog.swift').read_text()
+gap=float(re.search(r'static let gap: CGFloat = (\d+)',grid)[1])
+inset=float(re.search(r'static let inset: CGFloat = (\d+)',grid)[1])
+for w,h,header in [(375,380,144),(393,475,144),(402,487,153),(430,533,144)]:
+    half=(w-2*inset-gap)/2
+    height=ceil(min(half/1.04,max(half/1.64,(h-header-gap-6)/2)))
+    bottom=header+2*height+gap
+    assert bottom <= h <= bottom+gap,(w,h,bottom)
+
 # No credential-bearing production API, no forced unwrap in native client.
 for path in root.glob('Spector/**/*.swift'):
     text=path.read_text()
@@ -151,3 +209,10 @@ for path in root.glob('Spector/**/*.swift'):
     assert not re.search(r'\b(?:sk_live_|pk_live_|ghp_)[A-Za-z0-9]{12,}',text),path
 print(f'PASS: {len(ids)} Xcode references, {len(list(root.glob("Spector/**/*.swift")))} linked Swift source files, {len(keys)} localization keys × 3, asset catalog, icon dimensions, privacy manifest, scheme, credential checks.')
 print('LIMITATION: This does not compile or execute Swift; run xcodebuild test on macOS.')
+
+edge('project','package:maplibre')
+edge('target:app','product:maplibre')
+edge('phase:app:frameworks','build:maplibre')
+edge('build:maplibre','product:maplibre')
+assert 'exactVersion' in obj('package:maplibre')[1] and '6.31.0' in obj('package:maplibre')[1]
+assert 'import MapLibre' in (root/'Spector/Features/SpectorNativeMap.swift').read_text()

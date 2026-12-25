@@ -1,7 +1,8 @@
 import SwiftUI
+import UIKit
 
-/// The enclosing sheet and map stay mounted through all six phases. Only the
-/// small status components animate, never a new sheet for each provider event.
+/// The native enclosing sheet and map remain mounted over all lifecycle
+/// states. Status, route, vehicle and payment share the booking design system.
 @MainActor
 struct ActiveRidePanel: View {
     @ObservedObject var store: TripStore
@@ -13,265 +14,375 @@ struct ActiveRidePanel: View {
     @EnvironmentObject private var preferences: AppPreferences
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduced
-    @State private var confirmingCancel = false
+    @State private var cancelIntent: RideCancellationIntent?
 
     private var scrollAll: Bool { type >= .xxLarge }
-
     var body: some View {
         if let ride = store.ride {
             VStack(spacing: 0) {
-                if !scrollAll {
-                    header(ride).padding(.horizontal, 18).padding(.top, 17).padding(.bottom, 12)
-                }
-                PanelScrollContent {
-                    VStack(alignment: .leading, spacing: 16) {
-                        if scrollAll { header(ride).padding(.top, 18) }
-                        if ride.phase == .completed { rating(ride) }
-                        if !ride.phase.isTerminal {
-                            vehicle(ride)
-                            actions(ride)
-                            if store.statusFailed {
-                                retry("active.noStatus") { Task { await store.refreshStatus() } }
-                            }
-                            if liveFailed { retry("active.noLive", action: onRetryLive) }
-                        }
-                        route(ride)
-                        Divider()
-                        receipt(ride)
-                        if ride.phase.canCancel {
-                            Button(role: .destructive) { confirmingCancel = true } label: {
-                                Text("ride.cancel").font(.body.weight(.medium))
-                                    .foregroundStyle(.red).frame(maxWidth: .infinity, minHeight: 46)
-                            }
-                            .buttonStyle(SpectorPressStyle())
-                            .accessibilityIdentifier("active.cancel")
-                            .disabled(store.actionBusy)
-                        }
-                        if scrollAll { footer(ride) }
+                if compact && !scrollAll {
+                    compactBody(ride)
+                } else {
+                    if !scrollAll {
+                        header(ride, condensed: false)
+                            .padding(.horizontal, SpectorDesign.Space.page).padding(.top, 14).padding(.bottom, 10)
                     }
-                    .padding(.horizontal, 18).padding(.top, 4).padding(.bottom, 14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .opacity(compact && !scrollAll ? 0 : 1)
-                .animation(SpectorMotion.reveal(reduceMotion: reduced), value: compact)
-                .allowsHitTesting(!compact || scrollAll)
-                .accessibilityHidden(compact && !scrollAll)
-                if !scrollAll {
-                    Group {
-                        if compact {
-                            Button(action: expand) {
-                                HStack(spacing: 8) {
-                                    if let driver = ride.assignment, !ride.phase.isTerminal {
-                                        Text(verbatim: driver.plate).font(.headline.monospacedDigit())
-                                    } else {
-                                        Text(verbatim: ride.request.quote.fare.title).font(.headline)
-                                    }
-                                    if store.isDemo {
-                                        Text("activity.demo").font(.subheadline).foregroundStyle(.secondary)
-                                    }
-                                    Spacer(minLength: 6)
-                                    Image(systemName: "chevron.up").font(.headline)
+                    PanelScrollContent {
+                        VStack(alignment: .leading, spacing: SpectorDesign.Space.md) {
+                            if scrollAll { header(ride, condensed: false).padding(.top, 14) }
+                            if ride.phase == .completed && store.isDemo { rating(ride) }
+                            if !ride.phase.isTerminal {
+                                vehicle(ride)
+                                actions(ride)
+                                if liveFailed {
+                                    retryCard("active.noLive", action: onRetryLive)
                                 }
-                                .frame(minHeight: 46).contentShape(Rectangle())
                             }
-                            .buttonStyle(SpectorPressStyle())
-                            .accessibilityHint(Text("activity.open"))
-                            .accessibilityIdentifier("active.expand")
-                        } else {
-                            footer(ride)
+                            route(ride)
+                            receipt(ride)
+                            if ride.phase.isTerminal { LocalDataNotice(store: store) }
+                            if ride.phase.canCancel { cancellationControl(ride) }
+                            if scrollAll { footer(ride) }
                         }
-                    }.padding(.horizontal, 16).padding(.vertical, 9)
+                        .padding(.horizontal, SpectorDesign.Space.page).padding(.bottom, 14)
+                    }
+                    if !scrollAll {
+                        footer(ride).padding(.horizontal, SpectorDesign.Space.page).padding(.vertical, 9)
+                    }
                 }
             }
             .background(Color.spectorSurface)
-            .onChange(of: ride.phase) { _, phase in
-                if !phase.canCancel { confirmingCancel = false }
-            }
-            .confirmationDialog("active.cancelQuestion", isPresented: $confirmingCancel, titleVisibility: .visible) {
-                Button("ride.cancel", role: .destructive) { Task { await store.cancel() } }
-                    .accessibilityIdentifier("active.confirmCancel")
-                Button("common.back", role: .cancel) {}
+            .sheet(item: $cancelIntent) { intent in
+                RideCancellationSheet(store: store, intent: intent)
             }
         }
     }
 
-    private func header(_ ride: Ride) -> some View {
-        VStack(alignment: .leading, spacing: 11) {
-            HStack(alignment: .center, spacing: 10) {
-                Text(LocalizedStringKey(ride.phase.titleKey))
-                    .font(.title2.weight(.bold))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("booking.activeStatus")
-                    .contentTransition(reduced ? .identity : .opacity)
-                    .animation(SpectorMotion.reveal(reduceMotion: reduced), value: ride.phase)
-                Spacer(minLength: 0)
-                if ride.phase == .searching {
-                    ProgressView().tint(Color.primary).accessibilityHidden(true)
-                } else if ride.phase == .arrived || ride.phase == .completed {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.title2).foregroundStyle(Color.spectorGreen).accessibilityHidden(true)
-                }
+    private func compactBody(_ ride: Ride) -> some View {
+        VStack(spacing: 7) {
+            header(ride, condensed: true)
+            Spacer(minLength: 0)
+            Button(action: expand) {
+                TripCapsuleLabel(title: "active.openDetails", symbol: "chevron.up")
             }
-            if ride.phase.isTerminal && store.isDemo {
-                DemoNotice()
-            }
-            if !ride.phase.isTerminal {
-                Milestones(step: ride.phase.step)
-                if let eta = store.eta {
-                    RideEstimate(eta: eta, pickup: ride.phase == .assigned)
-                } else if ride.phase == .arrived {
-                    Label(ride.request.draft.pickup.name, systemImage: "mappin.circle.fill")
-                        .font(.subheadline.weight(.medium))
-                        .lineLimit(type.isAccessibilitySize ? nil : 1)
-                }
-            }
+            .buttonStyle(SpectorPressStyle())
+            .accessibilityIdentifier("active.expand")
         }
-        .animation(SpectorMotion.panel(reduceMotion: reduced), value: ride.phase)
+        .padding(.horizontal, SpectorDesign.Space.page)
+        .padding(.top, 12).padding(.bottom, 8)
+    }
+
+    private func header(_ ride: Ride, condensed: Bool) -> some View {
+        TimelineView(.periodic(from: .now, by: 15)) { context in
+            let freshness = store.statusFreshness(at: context.date)
+            VStack(alignment: .leading, spacing: condensed ? 6 : 9) {
+                HStack(alignment: .center, spacing: 12) {
+                    ZStack {
+                        Circle().fill(ride.phase == .cancelled ? Color(uiColor: .systemRed).opacity(0.10) : Color.spectorField)
+                            .frame(width: condensed ? 40 : 50, height: condensed ? 40 : 50)
+                        if ride.phase == .searching && freshness != .stale {
+                            ProgressView().tint(Color.primary)
+                        } else {
+                            Image(systemName: ride.phase.presentationSymbol)
+                                .font(.system(size: condensed ? 18 : 21, weight: .semibold))
+                                .foregroundStyle(ride.phase == .cancelled ? Color(uiColor: .systemRed) :
+                                    (ride.phase == .completed || ride.phase == .arrived ? Color.spectorGreen : Color.primary))
+                        }
+                    }
+                    .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: preferences.localized(ride.phase.titleKey))
+                            .font(condensed ? .headline.weight(.bold) : .title2.weight(.bold))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("booking.activeStatus")
+                            .contentTransition(reduced ? .identity : .opacity)
+                        if !condensed && (freshness != .stale || ride.phase.isTerminal) {
+                            Text(verbatim: preferences.localized(ride.phase.presentationDetailKey))
+                                .font(.footnote).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                if freshness == .stale && !ride.phase.isTerminal {
+                    TripInlineNotice(title: store.statusFailed ? "active.noStatus" : "active.staleStatus",
+                                     symbol: "exclamationmark.circle")
+                } else if !ride.phase.isTerminal {
+                    Milestones(step: ride.phase.step)
+                    if !condensed {
+                        if let eta = store.eta { RideEstimate(eta: eta, pickup: ride.phase == .assigned) }
+                        else if ride.phase == .arrived {
+                            Label(ride.request.draft.pickup.name, systemImage: "mappin.circle.fill")
+                                .font(.subheadline.weight(.medium))
+                                .lineLimit(type.isAccessibilitySize ? nil : 1)
+                        } else if ride.phase == .assigned || ride.phase == .inProgress {
+                            TripInlineNotice(title: "active.etaExpired", symbol: "clock")
+                        }
+                    }
+                }
+                if !condensed && store.isConnected, let confirmed = store.confirmedAt {
+                    HStack(spacing: 4) {
+                        Text(verbatim: preferences.localized("active.lastConfirmed"))
+                        Text(confirmed, style: .time).monospacedDigit()
+                    }
+                    .font(.caption2).foregroundStyle(.secondary)
+                    .accessibilityElement(children: .combine)
+                }
+                DemoNotice(connected: store.isConnected)
+            }
+            .animation(SpectorMotion.panel(reduceMotion: reduced), value: ride.phase)
+        }
     }
 
     private func vehicle(_ ride: Ride) -> some View {
-        let layout = type.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
-        return layout {
-            VehicleArtwork(fare: ride.request.quote.fare)
-                .frame(width: type.isAccessibilitySize ? 155 : 116)
-            VStack(alignment: .leading, spacing: 4) {
-                if let driver = ride.assignment {
-                    Text(verbatim: driver.plate)
-                        .font(.title3.weight(.bold).monospacedDigit())
-                        .environment(\.layoutDirection, .leftToRight)
-                        .textSelection(.enabled)
-                    Text(verbatim: driver.vehicle).font(.subheadline.weight(.medium))
-                    Label(driver.driverName, systemImage: "person.fill")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                } else {
-                    Text(verbatim: ride.request.quote.fare.title).font(.headline)
-                    Text(verbatim: ride.request.quote.total.display).font(.body.monospacedDigit())
-                    Text(LocalizedStringKey(ride.request.payment.titleKey))
-                        .font(.subheadline).foregroundStyle(.secondary)
+        TripCard {
+            VStack(alignment: .leading, spacing: 10) {
+                let layout = type.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                    : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+                layout {
+                    VehicleArtwork(fare: ride.request.quote.fare)
+                        .frame(width: type.isAccessibilitySize ? nil : 120)
+                    VStack(alignment: .leading, spacing: 5) {
+                        if let driver = ride.assignment {
+                            Text(verbatim: driver.plate)
+                                .font(.title3.weight(.bold).monospacedDigit())
+                                .environment(\.layoutDirection, .leftToRight)
+                                .textSelection(.enabled)
+                            Text(verbatim: driver.vehicle).font(.subheadline.weight(.semibold))
+                            Label(driver.driverName, systemImage: "person.fill")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        } else {
+                            Text(verbatim: preferences.localized(ride.request.quote.fare.titleKey))
+                                .font(.headline)
+                            Text(verbatim: preferences.localized(ride.phase == .searching ? "active.assignmentPending" : "active.vehicleDetailsUnavailable"))
+                                .font(.footnote).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                TripInlineNotice(title: "booking.vehicleIllustration", symbol: "car.side")
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .animation(SpectorMotion.reveal(reduceMotion: reduced), value: ride.assignment)
     }
 
     private func actions(_ ride: Ride) -> some View {
-        let layout = type.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
-        return layout {
-            Button(action: onSafety) { actionLabel("safety.title", icon: "shield.checkered") }
-                .accessibilityIdentifier("active.safety")
-            ShareLink(item: ride.shareSummary(demo: store.isDemo, preferences: preferences)) {
-                actionLabel("active.share", icon: "square.and.arrow.up")
-            }.accessibilityIdentifier("active.share")
+        VStack(spacing: 8) {
+            let layout = type.isAccessibilitySize
+                ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                Button(action: onSafety) { TripCapsuleLabel(title: "safety.title", symbol: "shield.checkered") }
+                    .accessibilityIdentifier("active.safety")
+                ShareLink(item: ride.shareSummary(demo: store.isSandbox, preferences: preferences)) {
+                    TripCapsuleLabel(title: "active.share", symbol: "square.and.arrow.up")
+                }.accessibilityIdentifier("active.share")
+            }
+            .buttonStyle(SpectorPressStyle())
+            TimelineView(.periodic(from: .now, by: 15)) { context in
+                if store.statusFreshness(at: context.date) == .stale {
+                    Button {
+                        Task { await store.refreshStatus() }
+                    } label: {
+                        TripCapsuleLabel(title: "active.checkStatus", symbol: "arrow.clockwise")
+                    }
+                    .buttonStyle(SpectorPressStyle())
+                    .disabled(store.actionBusy)
+                    .accessibilityIdentifier("active.refreshStatus")
+                }
+            }
         }
-        .buttonStyle(SpectorPressStyle())
     }
 
-    private func actionLabel(_ title: LocalizedStringKey, icon: String) -> some View {
-        Label(title, systemImage: icon)
-            .font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 8).padding(.vertical, 10)
-            .frame(maxWidth: .infinity, minHeight: 46)
-            .background(Color.spectorField, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-
-    private func retry(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.subheadline).foregroundStyle(.secondary)
-            Button("common.retry", action: action).font(.headline).frame(minHeight: 44)
+    private func retryCard(_ title: String, action: @escaping () -> Void) -> some View {
+        TripCard(radius: SpectorDesign.Radius.compact) {
+            VStack(alignment: .leading, spacing: 8) {
+                TripInlineNotice(title: title, symbol: "exclamationmark.circle")
+                Button(action: action) { TripCapsuleLabel(title: "common.retry", symbol: "arrow.clockwise") }
+                    .buttonStyle(SpectorPressStyle())
+            }
         }
     }
 
     private func route(_ ride: Ride) -> some View {
-        let places = ride.request.draft.places
-        return VStack(alignment: .leading, spacing: 12) {
-            ForEach(Array(places.enumerated()), id: \.offset) { index, place in
-                let start = index == 0
-                let end = index == places.count - 1
-                HStack(alignment: .firstTextBaseline, spacing: 11) {
-                    Group {
-                        if start || end { Image(systemName: start ? "circle.inset.filled" : "flag.fill") }
-                        else { Text(verbatim: "\(index)").font(.caption.bold().monospacedDigit()) }
-                    }
-                    .font(.subheadline.weight(.semibold)).frame(width: 21).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(LocalizedStringKey(start ? "map.pickup" : (end ? "map.destination" : "map.stop")))
-                            .font(.caption).foregroundStyle(.secondary)
-                        Text(verbatim: place.name).font(.body.weight(.medium)).fixedSize(horizontal: false, vertical: true)
-                        if !place.detail.isEmpty {
-                            Text(verbatim: place.detail).font(.footnote).foregroundStyle(.secondary)
-                        }
-                    }
-                }.accessibilityElement(children: .combine)
-            }
+        VStack(alignment: .leading, spacing: SpectorDesign.Space.xs) {
+            TripSectionTitle(title: "booking.routeTitle")
+            TripCard(inset: 12) { TripReadOnlyRoute(draft: ride.request.draft) }
         }
     }
 
     private func receipt(_ ride: Ride) -> some View {
         let request = ride.request
-        return VStack(alignment: .leading, spacing: 8) {
-            ViewThatFits(in: .horizontal) {
-                HStack {
-                    Text("settings.quotedPrice").fixedSize()
-                    Spacer(minLength: 10)
-                    Text(verbatim: request.quote.total.display).monospacedDigit().fixedSize()
+        return VStack(alignment: .leading, spacing: SpectorDesign.Space.xs) {
+            TripSectionTitle(title: "active.orderDetails")
+            TripCard {
+                VStack(alignment: .leading, spacing: 10) {
+                    TripAmountRow(title: "settings.quotedPrice", amount: request.quote.total)
+                    Divider()
+                    Label(preferences.localized(request.payment.titleKey), systemImage: request.payment.symbol)
+                        .font(.subheadline.weight(.medium))
+                    if store.isConnected { TripInlineNotice(title: "backend.cashOnly") }
+                    ForEach(RidePreference.allCases.filter { request.preferences.contains($0) }) { item in
+                        Label(preferences.localized(item.titleKey), systemImage: item.symbol).font(.subheadline)
+                    }
+                    HStack(spacing: 6) {
+                        Text(verbatim: preferences.localized("active.reference")).foregroundStyle(.secondary)
+                        Spacer(minLength: 4)
+                        Text(verbatim: ride.displayID).monospacedDigit().textSelection(.enabled)
+                    }
+                    .font(.caption)
+                    .accessibilityElement(children: .combine)
                 }
-                VStack(alignment: .leading) {
-                    Text("settings.quotedPrice")
-                    Text(verbatim: request.quote.total.display).monospacedDigit()
-                }
-            }.font(.headline)
-            Label(LocalizedStringKey(request.payment.titleKey), systemImage: request.payment.symbol)
-            ForEach(RidePreference.allCases.filter { request.preferences.contains($0) }) { item in
-                Label(LocalizedStringKey(item.titleKey), systemImage: item.symbol)
             }
-            Text(verbatim: "\(request.quote.fare.title)  ·  \(ride.displayID)")
-                .font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
-        }.font(.subheadline)
+        }
+    }
+
+    private func cancellationControl(_ ride: Ride) -> some View {
+        TimelineView(.periodic(from: .now, by: 15)) { context in
+            let intent = RideCancellationIntent(ride)
+            VStack(spacing: 7) {
+                if let issue = store.cancellationIssueKey {
+                    TripInlineNotice(title: issue, symbol: "exclamationmark.circle", warning: true)
+                        .accessibilityIdentifier("active.cancelIssue")
+                }
+                SpectorDestructiveButton(title: "ride.cancel", enabled: store.canCancel(intent, at: context.date)) {
+                    guard store.canCancel(intent) else { return }
+                    cancelIntent = intent
+                }
+                .accessibilityIdentifier("active.cancel")
+            }
+        }
     }
 
     private func rating(_ ride: Ride) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text(LocalizedStringKey(ride.rating == nil ? "active.rate" : "active.rated")).font(.headline)
-            HStack(spacing: 2) {
-                ForEach(1...5, id: \.self) { value in
-                    Button {
-                        guard ride.rating != value, !store.actionBusy else { return }
-                        Task { await store.rate(value) }
-                    } label: {
-                        Image(systemName: value <= (ride.rating ?? 0) ? "star.fill" : "star")
-                            .font(.system(size: 25, weight: .medium))
-                            .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
+        TripCard {
+            VStack(alignment: .leading, spacing: 9) {
+                Text(verbatim: preferences.localized(ride.rating == nil ? "active.rate" : "active.rated")).font(.headline)
+                HStack(spacing: 2) {
+                    ForEach(1...5, id: \.self) { value in
+                        Button {
+                            guard ride.rating != value, !store.actionBusy else { return }
+                            Task { await store.rate(value) }
+                        } label: {
+                            Image(systemName: value <= (ride.rating ?? 0) ? "star.fill" : "star")
+                                .font(.system(size: 25, weight: .medium))
+                                .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
+                        }
+                        .buttonStyle(SpectorPressStyle())
+                        .disabled(store.actionBusy)
+                        .accessibilityLabel(Text(verbatim: "\(value) / 5"))
+                        .accessibilityAddTraits(ride.rating == value ? .isSelected : [])
+                        .accessibilityIdentifier("active.rate.\(value)")
                     }
-                    .buttonStyle(SpectorPressStyle())
-                    .disabled(store.actionBusy)
-                    .accessibilityLabel(Text(verbatim: "\(value) / 5"))
-                    .accessibilityAddTraits(ride.rating == value ? .isSelected : [])
-                    .accessibilityIdentifier("active.rate.\(value)")
                 }
+                .animation(SpectorMotion.selection(reduceMotion: reduced), value: ride.rating)
+                .onChange(of: ride.rating) { _, new in if new != nil { selectionHaptic() } }
             }
-            .animation(SpectorMotion.selection(reduceMotion: reduced), value: ride.rating)
-            .onChange(of: ride.rating) { _, new in if new != nil { selectionHaptic() } }
-        }.padding(.bottom, 3)
+        }
     }
 
     @ViewBuilder private func footer(_ ride: Ride) -> some View {
         if ride.phase.isTerminal {
             SpectorPrimaryButton(title: "ride.new", busy: store.actionBusy) { store.closeTrip() }
                 .accessibilityIdentifier("active.new")
-        } else if store.isDemo, let next = ride.phase.demoNext {
-            VStack(spacing: 6) {
-                DemoNotice()
-                SpectorPrimaryButton(title: LocalizedStringKey("active.next.\(next.rawValue)"), busy: store.actionBusy) {
-                    Task { await store.advanceDemo(from: ride.phase) }
-                }
-                .accessibilityIdentifier("active.advance")
+        } else if store.canSimulateDriver {
+            SpectorPrimaryButton(title: "backend.simulateDriver", busy: store.actionBusy) {
+                Task { await store.simulateDriverStep() }
             }
+        } else if store.isDemo, let next = ride.phase.demoNext {
+            SpectorPrimaryButton(title: "active.next.\(next.rawValue)", busy: store.actionBusy) {
+                Task { await store.advanceDemo(from: ride.phase) }
+            }
+            .accessibilityIdentifier("active.advance")
+        }
+    }
+}
+
+/// Explicit, branded confirmation. The intent belongs to one server order;
+/// a refresh after a lost reply is not a second cancellation request.
+@MainActor
+private struct RideCancellationSheet: View {
+    @ObservedObject var store: TripStore
+    let intent: RideCancellationIntent
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var type
+    @State private var submitting = false
+    @State private var checkingStatus = false
+    private var busy: Bool { submitting || checkingStatus || store.actionBusy }
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 15)) { context in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        Image(systemName: "xmark").font(.title2.weight(.semibold))
+                            .foregroundStyle(Color(uiColor: .systemRed))
+                            .frame(width: 50, height: 50)
+                            .background(Color(uiColor: .systemRed).opacity(0.10), in: Circle())
+                            .accessibilityHidden(true)
+                        Spacer()
+                    }
+                    Text(verbatim: SpectorCopy.text("active.cancelQuestion", locale: locale))
+                        .font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    Text(verbatim: SpectorCopy.text("active.cancelExplanation", locale: locale))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let issue = store.cancellationIssueKey {
+                        TripInlineNotice(title: issue, symbol: "exclamationmark.circle", warning: true)
+                    } else if store.ride?.phase.canCancel != true || store.ride?.id != intent.id {
+                        TripInlineNotice(title: "active.cancelUnavailable", symbol: "info.circle")
+                    } else if store.statusFreshness(at: context.date) == .stale {
+                        TripInlineNotice(title: "active.staleStatus", symbol: "clock")
+                    }
+                    if store.statusFreshness(at: context.date) == .stale && store.ride?.id == intent.id {
+                        SpectorPrimaryButton(title: "active.checkStatus", busy: busy) {
+                            guard !busy else { return }
+                            checkingStatus = true
+                            Task {
+                                defer { checkingStatus = false }
+                                await store.refreshStatus()
+                            }
+                        }
+                        .accessibilityIdentifier("active.confirmRefresh")
+                    } else {
+                        SpectorDestructiveButton(title: "ride.cancel", enabled: store.canCancel(intent, at: context.date),
+                                                 busy: submitting) { confirm() }
+                            .accessibilityIdentifier("active.confirmCancel")
+                    }
+                    Button { dismiss() } label: {
+                        TripCapsuleLabel(title: "active.keepRide", symbol: "arrow.uturn.backward")
+                    }
+                    .buttonStyle(SpectorPressStyle())
+                    .disabled(busy)
+                    .accessibilityIdentifier("active.keepRide")
+                }
+                .padding(SpectorDesign.Space.lg)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .background(Color.spectorSurface)
+        .presentationDetents(type >= .xxLarge ? [.large] : [.height(380), .large])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(SpectorDesign.Radius.sheet)
+        .presentationBackground(Color.spectorSurface)
+        .interactiveDismissDisabled(busy)
+        .onChange(of: store.ride?.phase) { _, phase in
+            if phase?.isTerminal == true { dismiss() }
+        }
+        .onChange(of: store.ride?.id) { _, id in
+            if id != intent.id { dismiss() }
+        }
+    }
+
+    private func confirm() {
+        guard !busy, store.canCancel(intent) else { return }
+        submitting = true
+        Task {
+            defer { submitting = false }
+            if await store.cancel(intent) == .cancelled { dismiss() }
         }
     }
 }
@@ -297,6 +408,7 @@ private struct RideEstimate: View {
     let eta: Date
     let pickup: Bool
     @Environment(\.scenePhase) private var scene
+    @Environment(\.locale) private var locale
     @State private var expired: Date?
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
@@ -304,7 +416,7 @@ private struct RideEstimate: View {
         Group {
             if eta > now && expired != eta {
                 HStack(spacing: 6) {
-                    Text(LocalizedStringKey(pickup ? "activity.pickup" : "activity.arrival"))
+                    Text(verbatim: SpectorCopy.text(pickup ? "activity.pickup" : "activity.arrival", locale: locale))
                     Text(eta, style: .time).fixedSize()
                     if !type.isAccessibilitySize {
                         Spacer(minLength: 4)
@@ -314,7 +426,7 @@ private struct RideEstimate: View {
                     }
                 }.monospacedDigit()
             } else {
-                Text("active.etaExpired").foregroundStyle(.secondary)
+                Text(verbatim: SpectorCopy.text("active.etaExpired", locale: locale)).foregroundStyle(.secondary)
             }
         }
         .font(.subheadline.weight(.medium))
@@ -334,7 +446,7 @@ private extension Ride {
     /// address, coordinates or misleading public tracking URL in the message.
     @MainActor func shareSummary(demo: Bool, preferences: AppPreferences) -> String {
         var lines = [demo ? "SPECTOR · " + preferences.localized("activity.demo") : "SPECTOR",
-                     displayID + " · " + request.quote.fare.title, preferences.localized(phase.titleKey)]
+                     displayID + " · " + preferences.localized(request.quote.fare.titleKey), preferences.localized(phase.titleKey)]
         if let assignment { lines.append(assignment.vehicle + " · " + assignment.plate) }
         return lines.joined(separator: "\n")
     }
@@ -355,20 +467,20 @@ struct SafetyView: View {
                             Label(assignment.vehicle, systemImage: "car.side")
                             Label(assignment.driverName, systemImage: "person")
                         }
-                        ShareLink(item: ride.shareSummary(demo: store.isDemo, preferences: preferences)) {
-                            Label("active.share", systemImage: "square.and.arrow.up")
+                        ShareLink(item: ride.shareSummary(demo: store.isSandbox, preferences: preferences)) {
+                            Label(preferences.localized("active.share"), systemImage: "square.and.arrow.up")
                         }
-                    } footer: { Text("active.shareNote") }
+                    } footer: { Text(verbatim: preferences.localized("active.shareNote")) }
                 }
                 Section {
-                    Label("safety.checkCar", systemImage: "checkmark.shield")
-                    Label("safety.emergency", systemImage: "exclamationmark.shield")
-                } footer: { if store.isDemo { Text("safety.disclaimer") } }
+                    Label(preferences.localized("safety.checkCar"), systemImage: "checkmark.shield")
+                    Label(preferences.localized("safety.emergency"), systemImage: "exclamationmark.shield")
+                } footer: { if store.isSandbox { Text(verbatim: preferences.localized("safety.disclaimer")) } }
             }
-            .navigationTitle("safety.title").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(preferences.localized("safety.title")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("common.done") { dismiss() }.accessibilityIdentifier("active.safetyDone")
+                    Button(preferences.localized("common.done")) { dismiss() }.accessibilityIdentifier("active.safetyDone")
                 }
             }
         }

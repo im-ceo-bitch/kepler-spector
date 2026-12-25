@@ -11,13 +11,17 @@ struct BackendHealthClient: Sendable {
     }
 
     func check(baseURL: URL) async throws -> Result {
-        guard baseURL.scheme?.lowercased() == "https", baseURL.host != nil,
-              baseURL.user == nil, baseURL.password == nil, baseURL.query == nil,
-              baseURL.fragment == nil else { throw RideError.serviceUnavailable }
-        let session = URLSession(configuration: .ephemeral)
+        let origin = try PassengerOrigin(baseURL.absoluteString)
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        config.timeoutIntervalForRequest = 8
+        config.timeoutIntervalForResource = 15
+        let session = URLSession(configuration: config, delegate: PassengerNoRedirect(), delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
         func get(_ path: String) async throws -> Int {
-            let url = baseURL.appendingPathComponent(path)
+            let url = origin.endpoint(path)
             var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
             req.httpMethod = "GET"
             let (_, response) = try await session.data(for: req)

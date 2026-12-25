@@ -5,6 +5,34 @@ import CoreLocation
 @testable import Spector
 
 final class NativeInteractionTests: XCTestCase {
+    func testExplicitLocalizationAndFallback() {
+        XCTAssertEqual(SpectorCopy.text("ride.cancel", locale: Locale(identifier: "ru_RU")), "Отменить заказ")
+        XCTAssertEqual(SpectorCopy.text("ride.cancel", locale: Locale(identifier: "ar_SA")), "إلغاء الطلب")
+        XCTAssertEqual(SpectorCopy.text("ride.cancel", locale: Locale(identifier: "en_US")), "Cancel request")
+        XCTAssertEqual(SpectorCopy.text("ride.cancel", language: "uz_UZ"), "Cancel request")
+        XCTAssertEqual(SpectorCopy.text("missing.test.key", language: "ru"), "Что-то пошло не так")
+        XCTAssertEqual(SpectorCopy.text("address.search", language: "ru"), "Поиск адреса")
+        XCTAssertEqual(SpectorCopy.text("address.clearSearch", language: "ar"), "مسح البحث")
+        XCTAssertEqual(SpectorCopy.text(FareClass.comfort.titleKey, language: "ar"), "كومفورت")
+        for fare in FareClass.allCases {
+            XCTAssertEqual(SpectorCopy.text(fare.titleKey, language: "en"), fare.title)
+        }
+        for language in ["en", "ru", "ar"] {
+            for key in ["home.where", "ride.cancel", "active.cancelQuestion", "order.book", "ride.phase.searching",
+                        "address.search", "address.searching", "address.quickActions", "address.clearSearch"] {
+                XCTAssertNotEqual(SpectorCopy.text(key, language: language), key)
+            }
+        }
+    }
+
+    func testDesignGeometry() {
+        XCTAssertEqual(SpectorDesign.Radius.compact, 28)
+        XCTAssertEqual(SpectorDesign.Radius.card, 36)
+        XCTAssertEqual(SpectorDesign.Radius.hero, 42)
+        XCTAssertGreaterThanOrEqual(SpectorDesign.Size.tap, 44)
+        XCTAssertEqual(SpectorDesign.Size.primary, 56)
+    }
+
     func testThreeUniqueNativeDetents() {
         XCTAssertEqual(RidePanelPosition.detents.count, 3)
         XCTAssertEqual(RidePanelPosition.compact.detent, .height(214))

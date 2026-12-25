@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PickupBeacon: View {
+    @Environment(\.locale) private var copyLocale
     let name: String
     let minutes: Int?
     let edit: () -> Void
@@ -17,17 +18,17 @@ struct PickupBeacon: View {
                         .contentTransition(reduced ? .identity : .opacity)
                     if let minutes {
                         HStack(spacing: 4) {
-                            Text("home.from")
+                            Text(verbatim: SpectorCopy.text("home.from", locale: copyLocale))
                             Text(verbatim: "\(minutes)").monospacedDigit()
-                            Text("common.min")
+                            Text(verbatim: SpectorCopy.text("common.min", locale: copyLocale))
                         }.font(.subheadline.weight(.medium)).foregroundStyle(.blue)
-                    } else { Text("home.editPickup").font(.footnote).foregroundStyle(.secondary) }
+                    } else { Text(verbatim: SpectorCopy.text("home.editPickup", locale: copyLocale)).font(.footnote).foregroundStyle(.secondary) }
                 }
                 .frame(maxWidth: 205)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 12).padding(.vertical, 9)
                 .background {
-                    let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    let shape = SpectorDesign.card(SpectorDesign.Radius.compact)
                     if solid { shape.fill(Color.spectorSurface) }
                     else { shape.fill(.regularMaterial) }
                     shape.strokeBorder(Color.spectorLine, lineWidth: 0.7)
@@ -44,7 +45,7 @@ struct PickupBeacon: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(SpectorPressStyle())
-        .accessibilityHint(Text("home.editPickup"))
+        .accessibilityHint(Text(verbatim: SpectorCopy.text("home.editPickup", locale: copyLocale)))
         .accessibilityIdentifier("home.pickup")
     }
 }

@@ -40,4 +40,33 @@ private struct HomePanelCanvas: View {
         .environment(\.dynamicTypeSize, .accessibility2)
         .environment(\.locale, Locale(identifier: "ru"))
 }
+@MainActor
+private struct AddressPickerCanvas: View {
+    @StateObject private var store = TripStore()
+    @StateObject private var location = LocationProvider()
+
+    var body: some View {
+        AddressSearchView(store: store, location: location, target: .destination)
+            .tint(.primary)
+    }
+}
+
+#Preview("Address • Russian • light") {
+    AddressPickerCanvas()
+        .environment(\.locale, Locale(identifier: "ru"))
+        .preferredColorScheme(.light)
+}
+
+#Preview("Address • Arabic • dark") {
+    AddressPickerCanvas()
+        .environment(\.locale, Locale(identifier: "ar"))
+        .environment(\.layoutDirection, .rightToLeft)
+        .preferredColorScheme(.dark)
+}
+
+#Preview("Address • Large text") {
+    AddressPickerCanvas()
+        .environment(\.locale, Locale(identifier: "en"))
+        .environment(\.dynamicTypeSize, .accessibility2)
+}
 #endif

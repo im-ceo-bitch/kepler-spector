@@ -8,17 +8,20 @@ struct RideActivitySnapshot: Equatable {
     let phase: RidePhase
     let state: RideActivityAttributes.ContentState
     let deadline: Date?
+    var statusUncertain: Bool { state.statusUncertain == true }
 
-    init(ride: Ride, demo: Bool, language: String, eta: Date?, verified: Date) {
+    init(ride: Ride, demo: Bool, language: String, eta: Date?, verified: Date, remote: Bool = false,
+         remoteUncertain: Bool = false) {
         id = ride.id
         self.demo = demo
         phase = ride.phase
-        let estimate = (phase == .assigned || phase == .inProgress) ? eta : nil
+        let uncertain = remote && remoteUncertain && !phase.isTerminal
+        let estimate = !uncertain && (phase == .assigned || phase == .inProgress) ? eta : nil
         state = .init(phase: phase.rawValue, fare: ride.request.quote.fare.title,
-                      eta: estimate, language: language)
-        let expiry = demo ? ride.createdAt.addingTimeInterval(ActiveRideArchive.lifetime)
+                      eta: estimate, language: language, statusUncertain: uncertain ? true : nil)
+        let expiry = demo && !remote ? ride.createdAt.addingTimeInterval(ActiveRideArchive.lifetime)
                           : verified.addingTimeInterval(120)
-        deadline = phase.isTerminal ? nil : min(estimate ?? expiry, expiry)
+        deadline = phase.isTerminal ? nil : (uncertain ? .distantPast : min(estimate ?? expiry, expiry))
     }
 
 }
@@ -46,7 +49,7 @@ struct RideActivityPlan: Equatable {
             action = match == nil ? .none : .finish
         } else if match != nil {
             action = .synchronize
-        } else if foreground && requested != snapshot.id.uuidString {
+        } else if foreground && !snapshot.statusUncertain && requested != snapshot.id.uuidString {
             action = .start
         } else {
             action = .none

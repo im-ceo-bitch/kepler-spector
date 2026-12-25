@@ -32,6 +32,8 @@ done
 appex="$out/DerivedData/Build/Products/Debug-iphonesimulator/Spector.app/PlugIns/SpectorRideWidget.appex"
 test -f "$appex/Info.plist" && test -x "$appex/SpectorRideWidget" || { echo "Widget extension missing" >&2; exit 1; }
 if xcrun xcresulttool help export attachments >/dev/null 2>&1; then
-  xcrun xcresulttool export attachments --path "$out/SpectorVisualQA.xcresult" --output-path "$out/screens"
+  if ! xcrun xcresulttool export attachments --path "$out/SpectorVisualQA.xcresult" --output-path "$out/screens"; then
+    echo "WARNING: optional screenshot export failed; inspect the preserved xcresult in Xcode." >&2
+  fi
 fi
 echo "Inspect $out/SpectorVisualQA.xcresult in Xcode. Verify the Island and Lock Screen separately on device."

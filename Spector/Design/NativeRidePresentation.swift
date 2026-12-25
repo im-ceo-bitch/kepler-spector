@@ -69,7 +69,7 @@ struct NativeRidePresentation<Content: View>: View {
                 set: { selection = $0 }
             ))
             .presentationDragIndicator(.visible)
-            .presentationCornerRadius(30)
+            .presentationCornerRadius(SpectorDesign.Radius.sheet)
             // This surface is intentionally opaque, including on iOS 26+.
             .presentationBackground(Color.spectorSurface)
             .presentationBackgroundInteraction(.enabled(upThrough: RidePanelPosition.expanded.detent))

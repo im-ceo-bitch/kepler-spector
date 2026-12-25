@@ -2,91 +2,160 @@ import SwiftUI
 
 @MainActor
 struct PaymentPicker: View {
+    @Environment(\.locale) private var copyLocale
     @ObservedObject var store: TripStore
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
-            PaymentSettingsList(store: store, onSelect: { dismiss() })
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("common.close") { dismiss() } }
-                }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(store.isConnected ? [PaymentMethod.cash] : PaymentMethod.allCases) { method in
+                        Button {
+                            guard store.canEditTripOptions else { return }
+                            if store.payment != method { store.payment = method; selectionHaptic() }
+                            dismiss()
+                        } label: {
+                            TripCard(radius: SpectorDesign.Radius.compact) {
+                                HStack(spacing: 12) {
+                                    Image(systemName: method.symbol)
+                                        .font(.title3.weight(.medium))
+                                        .frame(width: 42, height: 42)
+                                        .background(Color.spectorSurface, in: Circle()).accessibilityHidden(true)
+                                    Text(verbatim: SpectorCopy.text(method.titleKey, locale: copyLocale))
+                                        .font(.headline).fixedSize(horizontal: false, vertical: true)
+                                    Spacer(minLength: 4)
+                                    if store.payment == method {
+                                        Image(systemName: "checkmark.circle.fill").font(.title3)
+                                    }
+                                }
+                            }
+                        }.buttonStyle(SpectorPressStyle())
+                         .disabled(!store.canEditTripOptions)
+                         .accessibilityAddTraits(store.payment == method ? .isSelected : [])
+                    }
+                    TripInlineNotice(title: store.isConnected ? "backend.cashOnly" : "payment.demoDisclaimer")
+                }.padding(SpectorDesign.Space.page)
+            }
+            .background(Color.spectorSurface)
+            .navigationTitle(SpectorCopy.text("settings.paymentMethods", locale: copyLocale))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(SpectorCopy.text("common.close", locale: copyLocale)) { dismiss() } }
+            }
         }
     }
 }
 
 @MainActor
 struct PaymentSettingsList: View {
+    @Environment(\.locale) private var copyLocale
     @ObservedObject var store: TripStore
     var onSelect: (() -> Void)? = nil
 
     var body: some View {
-        List {
-            Section {
-                ForEach(PaymentMethod.allCases) { method in
+        SettingsCanvas {
+            SettingsGroup {
+                ForEach(store.isConnected ? [PaymentMethod.cash] : PaymentMethod.allCases) { method in
                     Button {
-                        if store.payment != method {
-                            store.payment = method
-                            selectionHaptic()
-                        }
+                        guard store.canEditTripOptions else { return }
+                        if store.payment != method { store.payment = method; selectionHaptic() }
                         onSelect?()
                     } label: {
-                        HStack {
-                            SectionRow(icon: method.symbol, title: LocalizedStringKey(method.titleKey))
+                        HStack(spacing: 12) {
+                            Image(systemName: method.symbol).font(.title3.weight(.medium))
+                                .frame(width: 40, height: 40)
+                                .background(Color.spectorSurface, in: Circle()).accessibilityHidden(true)
+                            Text(verbatim: SpectorCopy.text(method.titleKey, locale: copyLocale))
+                            Spacer(minLength: 4)
                             if store.payment == method {
-                                Image(systemName: "checkmark").fontWeight(.semibold)
+                                Image(systemName: "checkmark.circle.fill").accessibilityHidden(true)
                             }
-                        }
-                        .foregroundStyle(Color.primary)
-                        .frame(minHeight: 44).contentShape(Rectangle())
-                    }
-                    .buttonStyle(SpectorPressStyle())
-                    .disabled(store.actionBusy || store.ride != nil)
+                        }.frame(minHeight: 52).foregroundStyle(Color.primary).contentShape(Rectangle())
+                    }.buttonStyle(SpectorPressStyle())
+                    .disabled(!store.canEditTripOptions)
                     .accessibilityAddTraits(store.payment == method ? .isSelected : [])
+                    if !store.isConnected && method != PaymentMethod.allCases.last { Divider() }
                 }
-            } footer: { if store.isDemo { Text("payment.demoDisclaimer") } }
+            }
+            SettingsStatusNotice(title: store.isConnected ? "backend.cashOnly" : "payment.demoDisclaimer", symbol: "info.circle")
         }
-        .listStyle(.insetGrouped)
-        .navigationTitle("settings.paymentMethods")
+        .navigationTitle(SpectorCopy.text("settings.paymentMethods", locale: copyLocale))
         .navigationBarTitleDisplayMode(.inline)
     }
 }
 
 @MainActor
 struct RidePreferencesView: View {
+    @Environment(\.locale) private var copyLocale
     @ObservedObject var store: TripStore
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            RidePreferencesList(store: store)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) { Button("common.done") { dismiss() } }
-                }
+            ScrollView {
+                VStack(spacing: 12) {
+                    if store.isConnected {
+                        TripCard { TripInlineNotice(title: "backend.optionsUnavailable") }
+                    } else {
+                        TripCard {
+                            VStack(spacing: 12) {
+                                ForEach(RidePreference.allCases) { preference in
+                                    Toggle(isOn: Binding(get: { store.preferences.contains(preference) }, set: { value in
+                                        if value { store.preferences.insert(preference) }
+                                        else { store.preferences.remove(preference) }
+                                        selectionHaptic()
+                                    })) {
+                                        Label(SpectorCopy.text(preference.titleKey, locale: copyLocale), systemImage: preference.symbol)
+                                            .font(.subheadline.weight(.medium))
+                                    }
+                                    .frame(minHeight: 44)
+                                    .tint(.primary)
+                                    .disabled(!store.canEditTripOptions)
+                                    if preference != RidePreference.allCases.last { Divider() }
+                                }
+                            }
+                        }
+                        TripInlineNotice(title: "preferences.disclaimer")
+                    }
+                }.padding(SpectorDesign.Space.page)
+            }
+            .background(Color.spectorSurface)
+            .navigationTitle(SpectorCopy.text("preferences.title", locale: copyLocale))
+            .navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .bottom) {
+                SpectorPrimaryButton(title: "common.done") { dismiss() }
+                    .padding(SpectorDesign.Space.page).background(Color.spectorSurface)
+            }
         }
     }
 }
 
 @MainActor
 struct RidePreferencesList: View {
+    @Environment(\.locale) private var copyLocale
     @ObservedObject var store: TripStore
     var body: some View {
-        List {
-            Section {
-                ForEach(RidePreference.allCases) { preference in
-                    Toggle(isOn: Binding(get: { store.preferences.contains(preference) }, set: { value in
-                        if value { store.preferences.insert(preference) } else { store.preferences.remove(preference) }
-                        selectionHaptic()
-                    })) {
-                        Label(LocalizedStringKey(preference.titleKey), systemImage: preference.symbol)
+        SettingsCanvas {
+            if store.isConnected {
+                SettingsStatusNotice(title: "backend.optionsUnavailable", symbol: "info.circle")
+            } else {
+                SettingsGroup {
+                    ForEach(RidePreference.allCases) { preference in
+                        Toggle(isOn: Binding(get: { store.preferences.contains(preference) }, set: { value in
+                            guard store.canEditTripOptions else { return }
+                            if value { store.preferences.insert(preference) } else { store.preferences.remove(preference) }
+                            selectionHaptic()
+                        })) {
+                            Label(SpectorCopy.text(preference.titleKey, locale: copyLocale), systemImage: preference.symbol)
+                        }
+                        .frame(minHeight: 52).tint(.primary).disabled(!store.canEditTripOptions)
+                        if preference != RidePreference.allCases.last { Divider() }
                     }
-                    .frame(minHeight: 44)
-                    .tint(.green)
-                    .disabled(store.actionBusy || store.ride != nil)
                 }
-            } footer: { if store.isDemo { Text("preferences.disclaimer") } }
+                TripInlineNotice(title: "preferences.disclaimer")
+            }
         }
-        .listStyle(.insetGrouped)
-        .navigationTitle("preferences.title")
+        .navigationTitle(SpectorCopy.text("preferences.title", locale: copyLocale))
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -94,6 +163,7 @@ struct RidePreferencesList: View {
 /// Compare published classes without changing the draft on every preview.
 @MainActor
 struct FareDetailView: View {
+    @Environment(\.locale) private var copyLocale
     @ObservedObject var store: TripStore
     @State private var fare: FareClass
     @Environment(\.dismiss) private var dismiss
@@ -119,37 +189,46 @@ struct FareDetailView: View {
                             classPicker.pickerStyle(.segmented)
                         }
                     }
-                    VehicleArtwork(fare: fare)
-                        .id(fare)
-                        .transition(.opacity)
-                        .animation(SpectorMotion.reveal(reduceMotion: reduceMotion), value: fare)
-                    Text(verbatim: fare.title).font(.title.bold()).accessibilityAddTraits(.isHeader)
-                    if let quote, !quote.isExpired {
-                        PickupETA(minutes: quote.pickupMinutes, showsLabel: true)
-                            .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                    } else if store.quoteLoading {
-                        ProgressView("booking.priceLoading").controlSize(.small)
-                    } else {
-                        Text(LocalizedStringKey(store.quoteErrorKey ?? "booking.priceUnavailable"))
-                            .font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    Divider()
-                    VStack(alignment: .leading, spacing: 14) {
-                        Label(LocalizedStringKey(fare.seatTitleKey), systemImage: "person.2")
-                        ForEach(fare.featureKeys, id: \.self) { key in
-                            Label(LocalizedStringKey(key), systemImage: "checkmark")
+                    TripCard(radius: SpectorDesign.Radius.hero) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            VehicleArtwork(fare: fare)
+                                .id(fare)
+                                .transition(.opacity)
+                                .animation(SpectorMotion.reveal(reduceMotion: reduceMotion), value: fare)
+                            Text(verbatim: SpectorCopy.text(fare.titleKey, locale: copyLocale))
+                                .font(.title.bold()).accessibilityAddTraits(.isHeader)
+                            if let quote, !quote.isExpired, !store.quoteLoading {
+                                TripAmountRow(title: "settings.quotedPrice", amount: quote.total, prominent: true)
+                                if let route = quote.quotedRouteMetrics { RouteMetrics(route: route) }
+                                PickupETA(minutes: quote.pickupMinutes, showsLabel: true)
+                            } else if store.quoteLoading {
+                                ProgressView(SpectorCopy.text("booking.priceLoading", locale: copyLocale)).controlSize(.small)
+                            } else {
+                                TripInlineNotice(title: store.quoteErrorKey ?? "booking.priceUnavailable", symbol: "exclamationmark.circle")
+                            }
+                            TripInlineNotice(title: "booking.vehicleIllustration", symbol: "car.side")
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Text("booking.vehicleIllustration").font(.footnote).foregroundStyle(.secondary)
-                    if store.isDemo { DemoNotice() }
-                    if dynamicType.isAccessibilitySize { choose }
+                    if store.isConnected {
+                        TripCard { TripInlineNotice(title: "active.vehicleDetailsUnavailable") }
+                    } else {
+                        TripCard {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Label(SpectorCopy.text(fare.seatTitleKey, locale: copyLocale), systemImage: "person.2")
+                                ForEach(fare.featureKeys, id: \.self) { key in
+                                    Label(SpectorCopy.text(key, locale: copyLocale), systemImage: "checkmark")
+                                }
+                            }.font(.subheadline)
+                        }
+                    }
+                    DemoNotice(connected: store.isConnected)
+                    if dynamicType >= .xxLarge { choose }
                 }
                 .padding(16)
             }
             .background(Color.spectorSurface)
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !dynamicType.isAccessibilitySize {
+                if dynamicType < .xxLarge {
                     choose.padding(16).background(Color.spectorSurface)
                 }
             }
@@ -164,14 +243,14 @@ struct FareDetailView: View {
                     if quote?.isExpired == true { store.retryQuotes() }
                 } catch { }
             }
-            .navigationTitle("fare.details").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("common.close") { dismiss() } } }
+            .navigationTitle(SpectorCopy.text("fare.details", locale: copyLocale)).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(SpectorCopy.text("common.close", locale: copyLocale)) { dismiss() } } }
         }
     }
 
     private var classPicker: some View {
-        Picker("fare.choose", selection: $fare) {
-            ForEach(choices) { item in Text(verbatim: item.title).tag(item) }
+        Picker(SpectorCopy.text("fare.choose", locale: copyLocale), selection: $fare) {
+            ForEach(choices) { item in Text(verbatim: SpectorCopy.text(item.titleKey, locale: copyLocale)).tag(item) }
         }
         .disabled(store.actionBusy || store.quoteLoading)
     }

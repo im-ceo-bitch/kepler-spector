@@ -37,6 +37,7 @@ enum FareClass: String, CaseIterable, Codable, Identifiable, Sendable {
     case standard, comfort, business, xl, electric
     var id: String { rawValue }
     var title: String { self == .xl ? "XL" : rawValue.capitalized }
+    var titleKey: String { "home.category.\(rawValue)" }
     var image: String {
         switch self {
         case .standard: return "SpectorStandard"
@@ -75,6 +76,13 @@ struct FareQuote: Codable, Hashable, Identifiable, Sendable {
     let total: Money
     let pickupMinutes: Int
     let expiresAt: Date
+    var serverDistanceMeters: Double? = nil
+    var serverDrivingSeconds: Double? = nil
+    var quotedRouteMetrics: RouteSummary? {
+        guard let meters = serverDistanceMeters, let seconds = serverDrivingSeconds,
+              meters.isFinite, seconds.isFinite, meters > 0, seconds > 0 else { return nil }
+        return .init(coordinates: [], distanceMeters: meters, durationSeconds: seconds)
+    }
     var isExpired: Bool { expiresAt <= Date() }
 }
 
@@ -120,6 +128,7 @@ struct Ride: Codable, Hashable, Identifiable, Sendable {
     var assignment: RideAssignment? = nil
     var phaseChangedAt: Date? = nil
     var telemetry: RideTelemetry? = nil
+    var serverRevision: Int? = nil
     var displayID: String { String(id.uuidString.prefix(8)).uppercased() }
 }
 
@@ -127,11 +136,14 @@ struct RouteSummary: Equatable, Sendable {
     let coordinates: [GeoPoint]
     let distanceMeters: Double
     let durationSeconds: Double
-    var minutes: Int { max(1, Int(ceil(durationSeconds / 60))) }
+    var minutes: Int {
+        guard durationSeconds.isFinite, durationSeconds >= 0 else { return 1 }
+        return max(1, Int(ceil(min(604800, durationSeconds) / 60)))
+    }
 }
 
 enum RideError: LocalizedError {
-    case invalidRoute, expiredQuote, incorrectQuote, conflict, noRide, invalidTransition, serviceUnavailable
+    case invalidRoute, expiredQuote, incorrectQuote, conflict, noRide, invalidTransition, serviceUnavailable, unauthorized
     var errorDescription: String? {
         switch self {
         case .invalidRoute: return "error.invalidRoute"
@@ -141,6 +153,7 @@ enum RideError: LocalizedError {
         case .noRide: return "error.noRide"
         case .invalidTransition: return "error.invalidTransition"
         case .serviceUnavailable: return "error.serviceUnavailable"
+        case .unauthorized: return "backend.pairingExpired"
         }
     }
 }

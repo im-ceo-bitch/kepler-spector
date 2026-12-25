@@ -66,7 +66,7 @@ final class BookingVisualTests: XCTestCase {
         capture(app, name: "04-settings-ru")
         openRow("settings.account", in: app)
         XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 8))
-        XCTAssertTrue(app.navigationBars["Spector ID"].exists)
+        XCTAssertTrue(app.navigationBars["Профиль"].exists)
         capture(app, name: "05-account-ru")
     }
 

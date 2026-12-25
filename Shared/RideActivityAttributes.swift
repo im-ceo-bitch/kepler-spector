@@ -11,6 +11,8 @@ struct RideActivityAttributes: Codable, Sendable {
         let fare: String
         let eta: Date?
         let language: String
+        // Optional keeps previously started activities decodable.
+        var statusUncertain: Bool? = nil
     }
 
     var rideURL: URL? {

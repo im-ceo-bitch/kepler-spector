@@ -32,7 +32,7 @@ for p in sorted((ROOT/'SpectorUITests').glob('*.swift')):
 shared=file('RideActivityAttributes.swift','Shared/RideActivityAttributes.swift','sourcecode.swift')
 sharedgroup=group('Shared',[shared])
 appbuild.append(build('app:attributes',shared))
-widgetbuild=[build('widget:attributes',shared)]
+widgetbuild=[build('widget:attributes',shared), build('widget:copy',uid('file:SpectorCopy.swift'))]
 widgetrefs=[]
 for p in sorted((ROOT/'SpectorRideWidget').glob('*.swift')):
  rel=p.relative_to(ROOT).as_posix()
@@ -86,16 +86,19 @@ ui_settings={k:v for k,v in test_settings.items() if k not in ('BUNDLE_LOADER','
 ui_settings.update({'PRODUCT_BUNDLE_IDENTIFIER':'app.spector.passenger.uitests','TEST_TARGET_NAME':'Spector'})
 ui_config=configs('uitests',ui_settings,ui_settings)
 ui_phases=[phase('ui:sources','PBXSourcesBuildPhase',uibuild),phase('ui:frameworks','PBXFrameworksBuildPhase',[]),phase('ui:resources','PBXResourcesBuildPhase',[])]
-app_phases=[phase('app:sources','PBXSourcesBuildPhase',appbuild),phase('app:frameworks','PBXFrameworksBuildPhase',[]),phase('app:resources','PBXResourcesBuildPhase',resbuild),embed_phase]
+map_package=add('package:maplibre','{isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/maplibre/maplibre-gl-native-distribution"; requirement = { kind = exactVersion; version = 6.31.0; }; }')
+map_product=add('product:maplibre','{isa = XCSwiftPackageProductDependency; package = '+map_package+'; productName = MapLibre; }')
+map_build=add('build:maplibre','{isa = PBXBuildFile; productRef = '+map_product+'; }')
+app_phases=[phase('app:sources','PBXSourcesBuildPhase',appbuild),phase('app:frameworks','PBXFrameworksBuildPhase',[map_build]),phase('app:resources','PBXResourcesBuildPhase',resbuild),embed_phase]
 test_phases=[phase('tests:sources','PBXSourcesBuildPhase',testbuild),phase('tests:frameworks','PBXFrameworksBuildPhase',[]),phase('tests:resources','PBXResourcesBuildPhase',[])]
 proxy=add('proxy','{isa = PBXContainerItemProxy; containerPortal = '+project_id+'; proxyType = 1; remoteGlobalIDString = '+app_id+'; remoteInfo = Spector; }')
 dep=add('dependency','{isa = PBXTargetDependency; target = '+app_id+'; targetProxy = '+proxy+'; }')
-add('target:app','{isa = PBXNativeTarget; buildConfigurationList = '+app_config+'; buildPhases = '+lst(app_phases)+'; buildRules = (); dependencies = '+lst([widget_dep])+'; name = Spector; productName = Spector; productReference = '+app_product+'; productType = "com.apple.product-type.application"; }')
+add('target:app','{isa = PBXNativeTarget; buildConfigurationList = '+app_config+'; buildPhases = '+lst(app_phases)+'; buildRules = (); dependencies = '+lst([widget_dep])+'; name = Spector; packageProductDependencies = '+lst([map_product])+'; productName = Spector; productReference = '+app_product+'; productType = "com.apple.product-type.application"; }')
 add('target:tests','{isa = PBXNativeTarget; buildConfigurationList = '+test_config+'; buildPhases = '+lst(test_phases)+'; buildRules = (); dependencies = '+lst([dep])+'; name = SpectorTests; productName = SpectorTests; productReference = '+test_product+'; productType = "com.apple.product-type.bundle.unit-test"; }')
 ui_proxy=add('ui-proxy','{isa = PBXContainerItemProxy; containerPortal = '+project_id+'; proxyType = 1; remoteGlobalIDString = '+app_id+'; remoteInfo = Spector; }')
 ui_dep=add('ui-dependency','{isa = PBXTargetDependency; target = '+app_id+'; targetProxy = '+ui_proxy+'; }')
 add('target:uitests','{isa = PBXNativeTarget; buildConfigurationList = '+ui_config+'; buildPhases = '+lst(ui_phases)+'; buildRules = (); dependencies = '+lst([ui_dep])+'; name = SpectorUITests; productName = SpectorUITests; productReference = '+ui_product+'; productType = "com.apple.product-type.bundle.ui-testing"; }')
-add('project','{isa = PBXProject; attributes = { BuildIndependentTargetsInParallel = YES; LastSwiftUpdateCheck = 1600; LastUpgradeCheck = 1600; TargetAttributes = { '+widget_id+' = { CreatedOnToolsVersion = 16.0; }; '+app_id+' = { CreatedOnToolsVersion = 16.0; }; '+test_id+' = { CreatedOnToolsVersion = 16.0; TestTargetID = '+app_id+'; }; '+ui_id+' = { CreatedOnToolsVersion = 16.0; TestTargetID = '+app_id+'; }; }; }; buildConfigurationList = '+project_config+'; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, ru, ar, Base); mainGroup = '+main+'; productRefGroup = '+products+'; projectDirPath = ""; projectRoot = ""; targets = '+lst([app_id,widget_id,test_id,ui_id])+'; }')
+add('project','{isa = PBXProject; attributes = { BuildIndependentTargetsInParallel = YES; LastSwiftUpdateCheck = 1600; LastUpgradeCheck = 1600; TargetAttributes = { '+widget_id+' = { CreatedOnToolsVersion = 16.0; }; '+app_id+' = { CreatedOnToolsVersion = 16.0; }; '+test_id+' = { CreatedOnToolsVersion = 16.0; TestTargetID = '+app_id+'; }; '+ui_id+' = { CreatedOnToolsVersion = 16.0; TestTargetID = '+app_id+'; }; }; }; buildConfigurationList = '+project_config+'; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, ru, ar, Base); mainGroup = '+main+'; productRefGroup = '+products+'; packageReferences = '+lst([map_package])+'; projectDirPath = ""; projectRoot = ""; targets = '+lst([app_id,widget_id,test_id,ui_id])+'; }')
 project='// !$*UTF8*$!\n{\n archiveVersion = 1;\n classes = {};\n objectVersion = 56;\n objects = {\n'+''.join('  '+i+' = '+s+';\n' for i,s in sorted(objs.items()))+' };\n rootObject = '+project_id+';\n}\n'
 (ROOT/'Spector.xcodeproj/project.pbxproj').write_text(project)
 scheme=f'''<?xml version="1.0" encoding="UTF-8"?>

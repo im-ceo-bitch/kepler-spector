@@ -33,16 +33,16 @@ final class ActiveRideVisualTests: XCTestCase {
         let app = start(theme: "light")
         status("Finding your driver", in: app, name: "17-cancel-before")
         tap("active.cancel", in: app)
+        let keep = app.buttons["active.keepRide"]
         let destructive = app.buttons["active.confirmCancel"]
-        let fallback = app.sheets.firstMatch.buttons["Cancel request"]
-        if destructive.waitForExistence(timeout: 2) {
-            capture("18-confirm", app)
-            destructive.tap()
-        } else {
-            XCTAssertTrue(fallback.waitForExistence(timeout: 5))
-            capture("18-confirm", app)
-            fallback.tap()
-        }
+        XCTAssertTrue(keep.waitForExistence(timeout: 8))
+        XCTAssertTrue(destructive.exists)
+        capture("18-confirm", app)
+        keep.tap()
+        status("Finding your driver", in: app, name: "18-keep-ride")
+        tap("active.cancel", in: app)
+        XCTAssertTrue(destructive.waitForExistence(timeout: 8))
+        destructive.tap()
         status("Trip cancelled", in: app, name: "19-cancelled")
         XCTAssertFalse(app.buttons["active.rate.5"].exists)
         tap("active.new", in: app)
@@ -50,9 +50,45 @@ final class ActiveRideVisualTests: XCTestCase {
     }
 
     @MainActor
-    private func start(theme: String) -> XCUIApplication {
+    func testCancelledOrderHistoryAndRepeatDraft() {
+        let app = start(theme: "light")
+        tap("active.cancel", in: app)
+        tap("active.confirmCancel", in: app)
+        status("Trip cancelled", in: app, name: "stage06-history-cancellation")
+        tap("active.new", in: app)
+        tap("settings.open", in: app)
+        tap("settings.link.history", in: app)
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "history.trip.")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        capture("stage06-history", app)
+        row.tap()
+        tap("history.repeatRoute", in: app)
+        XCTAssertTrue(app.buttons["booking.review"].waitForExistence(timeout: 20))
+        XCTAssertFalse(app.staticTexts["booking.activeStatus"].exists)
+        capture("stage06-repeat-new-draft", app)
+    }
+
+    @MainActor
+    func testRussianCancelLabelFollowsAppLanguage() {
+        // The system stays English to verify the explicit Spector language.
+        let app = start(theme: "light", language: "ru")
+        let cancel = app.buttons["active.cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10))
+        XCTAssertEqual(cancel.label, "Отменить заказ")
+        tap("active.cancel", in: app)
+        let confirm = app.buttons["active.confirmCancel"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 8))
+        XCTAssertEqual(confirm.label, "Отменить заказ")
+        let keep = app.buttons["active.keepRide"]
+        XCTAssertTrue(keep.exists)
+        XCTAssertEqual(keep.label, "Оставить заказ")
+        keep.tap()
+    }
+
+    @MainActor
+    private func start(theme: String, language: String = "en") -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-appearance", theme, "-language", "en", "-AppleLanguages", "(en)",
+        app.launchArguments = ["-appearance", theme, "-language", language, "-AppleLanguages", "(en)",
                                "-AppleLocale", "en_US", "-isolatedUITest"]
         app.launch()
         tap("booking.search", in: app)

@@ -27,6 +27,24 @@ private final class Checks {
         }
     }
 
+    func localRecords(_ example: Ride, file: URL) throws {
+        var closed = example
+        closed.phase = .completed
+        closed.telemetry = nil
+        closed.assignment = nil
+        closed.serverRevision = nil
+        var remote = closed
+        remote.serverRevision = 3
+        let archive = PassengerLocalArchive(file: file)
+        let local = PassengerLocalData(savedPlaces: [.kingdom], history: [closed])
+        try archive.save(local, connected: false)
+        let restored = try archive.load(connected: false)
+        try verify(restored == local, "Local records round trip")
+        try verify(PassengerLocalData.merge([], [closed, remote], connected: true) == [remote], "History scope isolation")
+        try verify(PassengerLocalData.merge([], [example], connected: false).isEmpty, "No active rides in history")
+        try verify(HistoryFilter.all.includes(.completed) && !HistoryFilter.completed.includes(.cancelled), "History filtering")
+    }
+
     func routeEdits() throws {
         let draft = TripDraft()
         let a = try draft.editing(.appendStop, place: .kafd)
@@ -80,6 +98,28 @@ private final class Checks {
         try verify(validate(quote, draft: try draft.editing(.reverse)) == .changed, "Changed route")
         try verify(validate(quote, payment: .demoCard) == .changed, "Changed payment")
         try verify(validate(quote, preferences: []) == .changed, "Changed preferences")
+    }
+
+    func presentationChecks(_ ride: Ride) throws {
+        let now = Date()
+        try verify(ConfirmationAction.resolve(status: .expired, busy: false, recoveryRequired: false,
+            recovering: false, routeUnavailable: false, quoteLoading: false, routeLoading: false,
+            canBook: true, draftValid: true) == .showReplacement, "Expired review needs separate new offer review")
+        try verify(ConfirmationAction.resolve(status: .ready, busy: false, recoveryRequired: true,
+            recovering: false, routeUnavailable: false, quoteLoading: false, routeLoading: false,
+            canBook: true, draftValid: true) == .recover, "Ambiguous submission checks status")
+        try verify(CheckoutAction.resolve(hasDestination: true, pickupConfirmed: true, connected: true,
+            busy: false, quoteLoading: false, routeLoading: true, routeUnavailable: false,
+            recoveryRequired: false, recovering: false, ready: true, canBook: true,
+            validDraft: true) == .waiting, "Route not yet validated")
+        try verify(RideStatusFreshness.resolve(connected: true, confirmedAt: now.addingTimeInterval(-120),
+            failed: false, now: now) == .stale, "Freshness boundary")
+        let intent = RideCancellationIntent(ride)
+        try verify(intent.permits(ride, freshness: .current, busy: false), "Current assigned ride may cancel")
+        try verify(!intent.permits(ride, freshness: .stale, busy: false), "Stale ride cannot cancel")
+        var started = ride
+        started.phase = .inProgress
+        try verify(!intent.permits(started, freshness: .current, busy: false), "Ride has started")
     }
 
     func homeCatalog() throws {
@@ -491,6 +531,8 @@ private final class Checks {
             let assigned = try await checks.lifecycle(archive: archive)
             try checks.archiveChecks(assigned, archive: archive)
             try checks.updates(assigned)
+            try checks.presentationChecks(assigned)
+            try checks.localRecords(assigned, file: directory.appendingPathComponent("records/local.json"))
             try checks.links(assigned.id)
             try checks.activities(assigned)
             print("PASS: \(checks.count) Swift assertions for home, shortcuts, local plans, route, booking, recovery, lifecycle, telemetry, ETA, links and activity policy")

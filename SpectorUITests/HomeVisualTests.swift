@@ -99,9 +99,42 @@ final class HomeVisualTests: XCTestCase {
     }
 
     @MainActor
-    private func launch(theme: String) -> XCUIApplication {
+    func testRussianAddressSearchUsesAppLocaleAndClearRestoresSuggestions() {
+        let app = launch(theme: "light", language: "ru")
+        tap("booking.search", in: app)
+        let field = app.textFields["address.query"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertEqual(field.placeholderValue, "Поиск адреса")
+        field.tap()
+        field.typeText("x")
+        let status = app.staticTexts["address.search.status"]
+        XCTAssertTrue(status.waitForExistence(timeout: 5))
+        XCTAssertEqual(status.label, "Введите хотя бы 2 символа")
+        capture("30-address-search-ru", in: app)
+        tap("address.query.clear", in: app)
+        XCTAssertTrue(app.buttons["address.example.kingdom"].waitForExistence(timeout: 5))
+        tap("address.close", in: app)
+        XCTAssertTrue(app.buttons["booking.search"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["booking.review"].exists)
+    }
+
+    @MainActor
+    func testArabicAddressPickerUsesAppLanguageWithoutSystemLanguageChange() {
+        let app = launch(theme: "dark", language: "ar")
+        tap("booking.search", in: app)
+        let field = app.textFields["address.query"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertEqual(field.placeholderValue, "البحث عن عنوان")
+        XCTAssertTrue(app.buttons["address.example.kingdom"].waitForExistence(timeout: 8))
+        capture("31-address-rtl", in: app)
+        tap("address.close", in: app)
+        XCTAssertFalse(app.buttons["booking.review"].exists)
+    }
+
+    @MainActor
+    private func launch(theme: String, language: String = "en") -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-appearance", theme, "-language", "en",
+        app.launchArguments = ["-appearance", theme, "-language", language,
                                "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-isolatedUITest"]
         app.launch()
         XCTAssertTrue(app.buttons["booking.search"].waitForExistence(timeout: 25))

@@ -88,10 +88,16 @@ private struct RideDisplay {
         let timed = phase == .assigned || phase == .inProgress
         let now = Date()
         let overdue = timed && (state.eta.map { $0 <= now } ?? false)
-        stage = !terminal && (context.isStale || overdue) ? .stale : phase
-        language = ["en", "ru", "ar"].contains(state.language) ? state.language : "en"
+        stage = !terminal && (context.isStale || state.statusUncertain == true || overdue) ? .stale : phase
+        let code = ["en", "ru", "ar"].contains(state.language) ? state.language : "en"
+        language = code
         isDemo = context.attributes.isDemo
-        fare = state.fare
+        let classID = state.fare.lowercased()
+        if ["standard", "comfort", "business", "xl", "electric"].contains(classID) {
+            fare = SpectorCopy.text("home.category." + classID, language: code)
+        } else {
+            fare = state.fare
+        }
         if timed, !context.isStale, let eta = state.eta, eta > now {
             dateRange = now...eta
         } else {
@@ -99,12 +105,14 @@ private struct RideDisplay {
         }
     }
 
-    var title: LocalizedStringKey {
-        stage == .stale ? "activity.stale" : LocalizedStringKey("ride.phase.\(stage.rawValue)")
+    func copy(_ key: String) -> String { SpectorCopy.text(key, language: language) }
+
+    var title: String {
+        copy(stage == .stale ? "activity.stale" : "ride.phase.\(stage.rawValue)")
     }
 
     var spokenStatus: Text {
-        isDemo ? Text("\(Text("activity.demo")). \(Text(title))") : Text(title)
+        Text(verbatim: isDemo ? copy("activity.demo") + ". " + title : title)
     }
 
     var tint: Color {
@@ -142,7 +150,7 @@ private struct RideBrand: View {
         HStack(spacing: 7) {
             RideMark()
             if model.isDemo {
-                Text("activity.demo").font(.subheadline.weight(.semibold))
+                Text(verbatim: model.copy("activity.demo")).font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.8))
                     .lineLimit(1).minimumScaleFactor(0.8)
             }
@@ -177,7 +185,7 @@ private struct LockScreenRide: View {
         }
         .padding(14)
         .accessibilityElement(children: .combine)
-        .accessibilityHint(Text("activity.open"))
+        .accessibilityHint(Text(verbatim: model.copy("activity.open")))
     }
 }
 
@@ -203,7 +211,7 @@ private struct RideStatus: View {
                 PhaseSymbol(model: model)
                     .frame(width: 22)
                     .accessibilityHidden(true)
-                Text(model.title)
+                Text(verbatim: model.title)
                     .font(.headline.weight(.semibold))
                     .foregroundStyle(.white)
                     .lineLimit(2)
@@ -217,7 +225,7 @@ private struct RideStatus: View {
             }
             if let range = model.dateRange {
                 HStack(spacing: 5) {
-                    Text(model.stage == .assigned ? LocalizedStringKey("activity.pickup") : LocalizedStringKey("activity.arrival"))
+                    Text(verbatim: model.copy(model.stage == .assigned ? "activity.pickup" : "activity.arrival"))
                     Text(range.upperBound, style: .time).monospacedDigit()
                 }
                 .font(.subheadline.weight(.medium))
@@ -252,7 +260,7 @@ private struct CompactBrand: View {
                     Image(systemName: "flask.fill")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.white.opacity(0.8))
-                        .accessibilityLabel(Text("activity.demo"))
+                        .accessibilityLabel(Text(verbatim: model.copy("activity.demo")))
                 }
                 .fixedSize()
                 RideMark()

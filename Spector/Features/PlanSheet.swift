@@ -4,6 +4,7 @@ import SwiftUI
 /// current booking draft. Opening an entry explicitly transfers the route.
 @MainActor
 struct PlanSheet: View {
+    @Environment(\.locale) private var copyLocale
     @ObservedObject var store: TripStore
     @ObservedObject var location: LocationProvider
     @Environment(\.dismiss) private var dismiss
@@ -23,11 +24,11 @@ struct PlanSheet: View {
                     ProgressView()
                 } else if loadFailed {
                     ContentUnavailableView {
-                        Label("plan.unavailable", systemImage: "calendar.badge.exclamationmark")
+                        Label(SpectorCopy.text("plan.unavailable", locale: copyLocale), systemImage: "calendar.badge.exclamationmark")
                     } description: {
-                        Text("plan.note")
+                        Text(verbatim: SpectorCopy.text("plan.note", locale: copyLocale))
                     } actions: {
-                        Button("common.retry") { Task { await load() } }
+                        Button(SpectorCopy.text("common.retry", locale: copyLocale)) { Task { await load() } }
                     }
                 } else if plans.isEmpty {
                     form(for: newPlan)
@@ -35,29 +36,29 @@ struct PlanSheet: View {
                     saved
                 }
             }
-            .navigationTitle("plan.title")
+            .navigationTitle(SpectorCopy.text("plan.title", locale: copyLocale))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("common.close") { dismiss() }.disabled(busy)
+                    Button(SpectorCopy.text("common.close", locale: copyLocale)) { dismiss() }.disabled(busy)
                 }
             }
             .navigationDestination(item: $editor) { plan in
                 form(for: plan)
-                    .navigationTitle(LocalizedStringKey(plans.contains { $0.id == plan.id } ? "plan.edit" : "plan.add"))
+                    .navigationTitle(SpectorCopy.text(plans.contains { $0.id == plan.id } ? "plan.edit" : "plan.add", locale: copyLocale))
                     .navigationBarBackButtonHidden(busy)
             }
-            .confirmationDialog("plan.confirmDelete", isPresented: Binding(
+            .confirmationDialog(SpectorCopy.text("plan.confirmDelete", locale: copyLocale), isPresented: Binding(
                 get: { toRemove != nil }, set: { if !$0 { toRemove = nil } }
             ), titleVisibility: .visible, presenting: toRemove) { plan in
-                Button("plan.delete", role: .destructive) { remove(plan) }
-                Button("common.back", role: .cancel) { toRemove = nil }
+                Button(SpectorCopy.text("plan.delete", locale: copyLocale), role: .destructive) { remove(plan) }
+                Button(SpectorCopy.text("common.back", locale: copyLocale), role: .cancel) { toRemove = nil }
             }
-            .alert("common.error", isPresented: Binding(
+            .alert(SpectorCopy.text("common.error", locale: copyLocale), isPresented: Binding(
                 get: { issue != nil }, set: { if !$0 { issue = nil } }
             )) {
-                Button("common.ok", role: .cancel) { issue = nil }
-            } message: { Text(LocalizedStringKey(issue ?? "plan.writeError")) }
+                Button(SpectorCopy.text("common.ok", locale: copyLocale), role: .cancel) { issue = nil }
+            } message: { Text(verbatim: SpectorCopy.text(issue ?? "plan.writeError", locale: copyLocale)) }
         }
         .interactiveDismissDisabled(busy)
         .task { if loading { await load() } }
@@ -79,10 +80,10 @@ struct PlanSheet: View {
         List {
             Section {
                 Button { editor = newPlan } label: {
-                    Label("plan.add", systemImage: "plus.circle.fill")
+                    Label(SpectorCopy.text("plan.add", locale: copyLocale), systemImage: "plus.circle.fill")
                         .font(.headline).frame(minHeight: 44)
                 }.accessibilityIdentifier("plan.add")
-            } footer: { Text("plan.note") }
+            } footer: { Text(verbatim: SpectorCopy.text("plan.note", locale: copyLocale)) }
 
             ForEach(plans) { plan in
                 Section {
@@ -101,14 +102,14 @@ struct PlanSheet: View {
                     .accessibilityIdentifier("plan.open")
                     HStack(spacing: 14) {
                         Button { editor = plan } label: {
-                            Label("plan.edit", systemImage: "pencil")
+                            Label(SpectorCopy.text("plan.edit", locale: copyLocale), systemImage: "pencil")
                                 .font(.subheadline.weight(.medium)).frame(minHeight: 44)
                         }.accessibilityIdentifier("plan.edit")
                         Spacer(minLength: 0)
                         Button(role: .destructive) { toRemove = plan } label: {
                             Image(systemName: "trash").frame(width: 44, height: 44)
                         }
-                        .accessibilityLabel(Text("plan.delete"))
+                        .accessibilityLabel(Text(verbatim: SpectorCopy.text("plan.delete", locale: copyLocale)))
                         .accessibilityIdentifier("plan.delete")
                     }
                     .buttonStyle(.borderless)
@@ -129,9 +130,9 @@ struct PlanSheet: View {
             if let destination = plan.draft.destination {
                 Label(destination.name, systemImage: "flag.fill")
             }
-            Text(verbatim: plan.fare.title).font(.subheadline).foregroundStyle(.secondary)
+            Text(verbatim: SpectorCopy.text(plan.fare.titleKey, locale: copyLocale)).font(.subheadline).foregroundStyle(.secondary)
             HStack {
-                Text("plan.open").font(.subheadline.weight(.semibold))
+                Text(verbatim: SpectorCopy.text("plan.open", locale: copyLocale)).font(.subheadline.weight(.semibold))
                 Spacer(minLength: 4)
                 Image(systemName: "arrow.forward").font(.subheadline.weight(.semibold))
             }.padding(.top, 5)
@@ -166,6 +167,7 @@ struct PlanSheet: View {
 
 @MainActor
 private struct TripPlanEditor: View {
+    @Environment(\.locale) private var copyLocale
     @ObservedObject var store: TripStore
     @ObservedObject var location: LocationProvider
     @Binding var busy: Bool
@@ -175,7 +177,7 @@ private struct TripPlanEditor: View {
         var id: String { rawValue }
         var target: AddressTarget { self == .pickup ? .pickup : .destination }
         var edit: DraftAddressEdit { self == .pickup ? .pickup : .destination }
-        var caption: LocalizedStringKey { self == .pickup ? "address.pickup" : "address.destination" }
+        var caption: String { self == .pickup ? "address.pickup" : "address.destination" }
     }
 
     @State private var lookup: Endpoint?
@@ -200,30 +202,30 @@ private struct TripPlanEditor: View {
             Section {
                 address(.pickup, place: plan.draft.pickup)
                 ForEach(plan.draft.stops) { stop in
-                    LabeledContent("address.stop", value: stop.name)
+                    LabeledContent(SpectorCopy.text("address.stop", locale: copyLocale), value: stop.name)
                 }
                 address(.destination, place: plan.draft.destination)
                 Picker(selection: $plan.fare) {
                     ForEach(FareClass.allCases) { fare in
-                        Text(verbatim: fare.title).tag(fare)
+                        Text(verbatim: SpectorCopy.text(fare.titleKey, locale: copyLocale)).tag(fare)
                     }
                 } label: {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("fare.details")
-                        Text(LocalizedStringKey(plan.fare.descriptionKey))
+                        Text(verbatim: SpectorCopy.text("fare.details", locale: copyLocale))
+                        Text(verbatim: SpectorCopy.text(plan.fare.descriptionKey, locale: copyLocale))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 .pickerStyle(.menu)
                 .onChange(of: plan.fare) { _, _ in selectionHaptic() }
                 .accessibilityIdentifier("plan.fare")
-            } footer: { Text("plan.note") }
+            } footer: { Text(verbatim: SpectorCopy.text("plan.note", locale: copyLocale)) }
             Section {
-                DatePicker("plan.date", selection: $plan.departure,
+                DatePicker(SpectorCopy.text("plan.date", locale: copyLocale), selection: $plan.departure,
                            in: calendar.startOfDay(for: Date())..., displayedComponents: .date)
                     .datePickerStyle(.graphical)
                     .accessibilityIdentifier("plan.date")
-                DatePicker("plan.time", selection: $plan.departure, displayedComponents: .hourAndMinute)
+                DatePicker(SpectorCopy.text("plan.time", locale: copyLocale), selection: $plan.departure, displayedComponents: .hourAndMinute)
                     .datePickerStyle(.compact)
                     .accessibilityIdentifier("plan.time")
             }
@@ -249,11 +251,11 @@ private struct TripPlanEditor: View {
                 catch { return .unavailable }
             })
         }
-        .alert("common.error", isPresented: Binding(
+        .alert(SpectorCopy.text("common.error", locale: copyLocale), isPresented: Binding(
             get: { issue != nil }, set: { if !$0 { issue = nil } }
         )) {
-            Button("common.ok", role: .cancel) { issue = nil }
-        } message: { Text(LocalizedStringKey(issue ?? "plan.writeError")) }
+            Button(SpectorCopy.text("common.ok", locale: copyLocale), role: .cancel) { issue = nil }
+        } message: { Text(verbatim: SpectorCopy.text(issue ?? "plan.writeError", locale: copyLocale)) }
     }
 
     private func address(_ endpoint: Endpoint, place: RidePlace?) -> some View {
@@ -262,11 +264,11 @@ private struct TripPlanEditor: View {
                 Image(systemName: endpoint == .pickup ? "circle.inset.filled" : "mappin.and.ellipse")
                     .frame(width: 22).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(endpoint.caption).font(.caption).foregroundStyle(.secondary)
+                    Text(verbatim: SpectorCopy.text(endpoint.caption, locale: copyLocale)).font(.caption).foregroundStyle(.secondary)
                     if let place {
                         Text(verbatim: place.name)
                     } else {
-                        Text("address.chooseDestination")
+                        Text(verbatim: SpectorCopy.text("address.chooseDestination", locale: copyLocale))
                     }
                 }
                 Spacer(minLength: 0)

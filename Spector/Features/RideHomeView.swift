@@ -5,13 +5,14 @@ import Combine
 
 private enum HomeSheet: Identifiable {
     case address(AddressTarget), payment, preferences, profile, fare(FareClass), review(BookingReview), safety
-    case choose(HomeCategory?), shortcut(HomeShortcut, Bool), plans
+    case choose(HomeCategory?), shortcut(HomeShortcut, Bool), plans, connection
     var id: String {
         switch self {
         case .address(let target): return "address-\(target)"
         case .payment: return "payment"
         case .preferences: return "preferences"
         case .profile: return "profile"
+        case .connection: return "connection"
         case .fare(let fare): return "fare-\(fare.rawValue)"
         case .review(let review): return "review-\(review.quote.id)"
         case .safety: return "safety"
@@ -24,6 +25,7 @@ private enum HomeSheet: Identifiable {
 
 @MainActor
 struct RideHomeView: View {
+    @Environment(\.locale) private var copyLocale
     @ObservedObject var store: TripStore
     @ObservedObject var location: LocationProvider
     let splashFinished: Bool
@@ -49,12 +51,13 @@ struct RideHomeView: View {
 
     private var snapshot: RideActivitySnapshot? {
         guard let ride = store.ride else { return nil }
-        return RideActivitySnapshot(ride: ride, demo: store.isDemo, language: appPreferences.language.rawValue,
-                                    eta: store.eta, verified: store.confirmedAt ?? ride.createdAt)
+        return RideActivitySnapshot(ride: ride, demo: store.isSandbox, language: appPreferences.language.rawValue,
+                                    eta: store.eta, verified: store.confirmedAt ?? ride.createdAt, remote: store.isConnected,
+                                    remoteUncertain: store.isConnected && (store.statusFailed || store.hasExpiredPairing || store.connectionChangePending))
     }
 
     private func syncActivity() {
-        guard store.ready else { return }
+        guard store.ready || store.connectionChangePending || store.hasExpiredPairing else { return }
         live.reconcile(snapshot, enabled: wantsLiveActivity, foreground: scenePhase == .active)
     }
 
@@ -73,8 +76,14 @@ struct RideHomeView: View {
                 ? min(panelHeight > 0 ? panelHeight : geometry.size.height * 0.61, max(0, geometry.size.height - 134))
                 : 0
             ZStack(alignment: .top) {
-                PassengerMap(store: store, viewport: store.viewport, location: location, mapScope: mapScope) {
-                    if store.ready, sheet == nil { sheet = .address(.pickup) }
+                Group {
+                    if let connection = store.connection {
+                        ConnectedPassengerMap(store: store, viewport: store.viewport, location: location, release: connection.release)
+                    } else {
+                        PassengerMap(store: store, viewport: store.viewport, location: location, mapScope: mapScope) {
+                            if store.ready, sheet == nil { sheet = .address(.pickup) }
+                        }
+                    }
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     Color.clear.frame(height: covered)
@@ -129,6 +138,9 @@ struct RideHomeView: View {
         mapCanvas
         .task { await artwork.load() }
         .task { await store.start() }
+        .task(id: store.connection?.expires) { await store.monitorPairingExpiry() }
+        .onChange(of: store.connectionChangePending) { _, _ in syncActivity() }
+        .onChange(of: store.pairingExpired) { _, _ in syncActivity() }
         .task(id: scenePhase == .active ? store.observedRideID : nil) {
             if scenePhase == .active, let id = store.observedRideID { await store.observeStatus(id: id) }
         }
@@ -150,16 +162,17 @@ struct RideHomeView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             syncActivity()
-            if phase == .active && store.ready { store.refreshIfExpired() }
+            if phase == .active {
+                store.checkPairingExpiry()
+                if store.ready { store.refreshIfExpired() }
+            }
         }
         .onReceive(location.$location) { value in
-            guard centeringOnUser, let value else { return }
+            guard centeringOnUser, let value, location.authorized,
+                  LocationProvider.isFresh(value, at: Date()) else { return }
             centeringOnUser = false
             if sheet == nil {
-                if store.isHome {
-                    let fix = RidePlace(name: appPreferences.localized("location.title"), point: GeoPoint(value.coordinate))
-                    if let error = store.applyAddress(fix, target: .pickup) { store.errorKey = error.titleKey }
-                }
+                // The map recenter action does not edit the trip draft.
                 withAnimation(SpectorMotion.panel(reduceMotion: reduceMotion)) { store.focusOnLocation(value) }
             }
         }
@@ -191,15 +204,15 @@ struct RideHomeView: View {
                 ZStack { ridePanel }
                     .animation(SpectorMotion.panel(reduceMotion: reduceMotion), value: store.isHome)
                     .animation(SpectorMotion.reveal(reduceMotion: reduceMotion), value: store.ride?.id)
-                    .alert("location.title", isPresented: $locationAlert) {
-                        Button("common.ok", role: .cancel) { location.clearError() }
-                    } message: { Text(LocalizedStringKey(location.errorKey ?? "location.unavailable")) }
-                    .alert("common.error", isPresented: Binding(get: { store.errorKey != nil }, set: { if !$0 { store.errorKey = nil } })) {
-                        Button("common.ok", role: .cancel) { store.errorKey = nil }
-                    } message: { Text(LocalizedStringKey(store.errorKey ?? "error.serviceUnavailable")) }
-                    .confirmationDialog("address.clearStops", isPresented: $removeRoute, titleVisibility: .visible) {
-                        Button("address.clearDestination", role: .destructive) { store.clearDestination() }
-                        Button("common.back", role: .cancel) {}
+                    .alert(SpectorCopy.text("location.title", locale: copyLocale), isPresented: $locationAlert) {
+                        Button(SpectorCopy.text("common.ok", locale: copyLocale), role: .cancel) { location.clearError() }
+                    } message: { Text(verbatim: SpectorCopy.text(location.errorKey ?? "location.unavailable", locale: copyLocale)) }
+                    .alert(SpectorCopy.text("common.error", locale: copyLocale), isPresented: Binding(get: { store.errorKey != nil }, set: { if !$0 { store.errorKey = nil } })) {
+                        Button(SpectorCopy.text("common.ok", locale: copyLocale), role: .cancel) { store.errorKey = nil }
+                    } message: { Text(verbatim: SpectorCopy.text(store.errorKey ?? "error.serviceUnavailable", locale: copyLocale)) }
+                    .confirmationDialog(SpectorCopy.text("address.clearStops", locale: copyLocale), isPresented: $removeRoute, titleVisibility: .visible) {
+                        Button(SpectorCopy.text("address.clearDestination", locale: copyLocale), role: .destructive) { store.clearDestination() }
+                        Button(SpectorCopy.text("common.back", locale: copyLocale), role: .cancel) {}
                     }
                     .sheet(item: $sheet, onDismiss: applyChoice) { item in
                         destination(for: item)
@@ -251,10 +264,37 @@ struct RideHomeView: View {
     }
 
     @ViewBuilder private var ridePanel: some View {
-        if store.recoveryFailed {
+        if store.connectionChangePending {
             VStack(spacing: 12) {
-                Text("active.restoreError").multilineTextAlignment(.center)
-                Button("common.retry") { Task { await store.start() } }.frame(minHeight: 44)
+                Image(systemName: "checkmark.shield").font(.title2)
+                Text(verbatim: SpectorCopy.text("backend.restart", locale: copyLocale)).multilineTextAlignment(.center)
+            }.padding()
+        } else if store.hasExpiredPairing && store.ride?.phase.isTerminal != true {
+            VStack(alignment: .leading, spacing: 12) {
+                if let ride = store.ride {
+                    TripCard {
+                        VStack(alignment: .leading, spacing: 5) {
+                            TripSectionTitle(title: "active.lastConfirmed")
+                            Text(verbatim: SpectorCopy.text(ride.phase.titleKey, locale: copyLocale)).font(.headline)
+                            Text(verbatim: ride.displayID).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                TripInlineNotice(title: "backend.pairingExpired", symbol: "lock.shield", warning: true)
+                SpectorPrimaryButton(title: "backend.openConnection") { sheet = .connection }
+                    .accessibilityIdentifier("backend.renewSession")
+            }.padding(SpectorDesign.Space.page)
+        } else if store.recoveryFailed {
+            VStack(spacing: 12) {
+                TripInlineNotice(title: store.isConnected ? "backend.recoveryRequired" : "active.restoreError",
+                                 symbol: "exclamationmark.circle", warning: true)
+                SpectorPrimaryButton(title: store.isConnected ? "booking.checkOrder" : "common.retry",
+                                     busy: store.recovering) { Task { await store.start() } }
+                if store.isConnected {
+                    Button { sheet = .connection } label: {
+                        TripCapsuleLabel(title: "backend.openConnection", symbol: "server.rack")
+                    }.buttonStyle(SpectorPressStyle())
+                }
             }.padding()
         } else if !store.ready {
             ProgressView()
@@ -269,7 +309,9 @@ struct RideHomeView: View {
                       shortcut: { slot, use in sheet = .shortcut(slot, use) }, quickRide: quickRide)
                 .transition(reduceMotion ? .identity : .opacity)
         } else {
-            RidePanel(store: store, address: { sheet = .address($0) }, pay: { sheet = .payment }, wishes: { sheet = .preferences }, details: { sheet = .fare($0) }, review: { if let review = store.makeReview() { sheet = .review(review) } }, home: returnHome)
+            RidePanel(store: store, address: { sheet = .address($0) }, pay: { sheet = .payment }, wishes: { sheet = .preferences }, details: { sheet = .fare($0) }, review: { if let review = store.makeReview() { sheet = .review(review) } }, home: returnHome,
+                      compact: panelSelection == RidePanelPosition.compact.detent,
+                      expand: { setPanel(dynamicType.isAccessibilitySize ? .full : .expanded) })
                 .transition(reduceMotion ? .identity : .opacity.combined(with: .offset(y: 12)))
         }
     }
@@ -278,7 +320,7 @@ struct RideHomeView: View {
         switch item {
         case .choose(let category):
             AddressSearchView(store: store, location: location, target: .destination,
-                              customTitle: category.flatMap { $0 == .airport ? nil : LocalizedStringKey($0.titleKey) },
+                              customTitle: category.flatMap { $0 == .airport ? nil : $0.titleKey },
                               airportMode: category == .airport) { place in
                 prepare(HomeChoice(place: place, category: category))
             }
@@ -288,7 +330,7 @@ struct RideHomeView: View {
             .homeZoom(category, in: cardSpace, reduced: reduceMotion)
         case .shortcut(let slot, let rideNow):
             AddressSearchView(store: store, location: location, target: .destination,
-                              customTitle: LocalizedStringKey(slot.titleKey)) { place in
+                              customTitle: slot.titleKey) { place in
                 if rideNow, let error = prepare(HomeChoice(place: place)) { return error }
                 store.updateShortcut(slot, place: place)
                 return nil
@@ -306,6 +348,11 @@ struct RideHomeView: View {
             PaymentPicker(store: store).presentationDetents([.medium, .large]).presentationDragIndicator(.visible).presentationBackground(Color.spectorSurface)
         case .preferences:
             RidePreferencesView(store: store).presentationDetents([.medium, .large]).presentationDragIndicator(.visible).presentationBackground(Color.spectorSurface)
+        case .connection:
+            ProfileView(store: store, location: location, initialDestination: .diagnostics)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Color.spectorSurface)
         case .profile:
             ProfileView(store: store, location: location)
                 .presentationDetents([.large])
@@ -327,8 +374,17 @@ struct RideHomeView: View {
     private var header: some View {
         VStack(spacing: 7) {
             HStack(spacing: 12) {
-                SpectorBrand()
+                VStack(alignment: .leading, spacing: 3) {
+                    SpectorBrand()
+                    if store.isConnected {
+                        Text(verbatim: SpectorCopy.text("backend.sandbox", locale: copyLocale))
+                            .font(.caption2.weight(.semibold))
+                    }
+                }
                 Spacer(minLength: 8)
+                if store.isConnected && store.isHome && !store.hasExpiredPairing {
+                    MapRoundButton(icon: "mappin.and.ellipse", label: "address.pickup") { sheet = .address(.pickup) }
+                }
                 MapRoundButton(icon: "person.crop.circle.fill", label: "profile.settings", initials: appPreferences.initials, avatar: appPreferences.avatar) {
                     sheet = .profile
                 }
@@ -336,16 +392,20 @@ struct RideHomeView: View {
             }
             if !store.isHome {
                 HStack(spacing: 8) {
-                    MapCompass(scope: mapScope)
-                    MapScaleView(scope: mapScope)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .allowsHitTesting(false)
+                    if !store.isConnected {
+                        MapCompass(scope: mapScope)
+                        MapScaleView(scope: mapScope)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .allowsHitTesting(false)
+                    }
                     Spacer(minLength: 0)
                     MapGlassControls {
                         HStack(spacing: 8) {
-                            MapRoundButton(icon: store.satellite ? "map" : "square.3.layers.3d", label: "map.layers") {
-                                store.satellite.toggle()
-                                selectionHaptic()
+                            if !store.isConnected {
+                                MapRoundButton(icon: store.satellite ? "map" : "square.3.layers.3d", label: "map.layers") {
+                                    store.satellite.toggle()
+                                    selectionHaptic()
+                                }
                             }
                             locationButton
                             MapRoundButton(icon: "arrow.up.left.and.arrow.down.right", label: "map.route") {
@@ -371,7 +431,7 @@ private struct HomeReturnButton: View {
 
     var body: some View {
         Group {
-            if viewport.camera.positionedByUser {
+            if viewport.camera.positionedByUser || viewport.nativeMoved {
                 MapRoundButton(icon: "mappin.and.ellipse", label: "home.recenter") {
                     withAnimation(SpectorMotion.panel(reduceMotion: reduced)) { recenter() }
                 }
@@ -379,18 +439,20 @@ private struct HomeReturnButton: View {
                 .transition(.opacity)
             }
         }
-        .animation(SpectorMotion.reveal(reduceMotion: reduced), value: viewport.camera.positionedByUser)
+        .animation(SpectorMotion.reveal(reduceMotion: reduced), value: viewport.camera.positionedByUser || viewport.nativeMoved)
     }
 }
 
 @MainActor
 private struct PassengerMap: View {
+    @Environment(\.locale) private var copyLocale
     @ObservedObject var store: TripStore
     @ObservedObject var viewport: RideViewport
     @ObservedObject var location: LocationProvider
     let mapScope: Namespace.ID
     let editPickup: () -> Void
     @State private var expiredFix: Date?
+    @State private var expiredLocation: Date?
 
     private var demoVehicles: [GeoPoint] {
         let p = store.draft.pickup.point
@@ -403,14 +465,14 @@ private struct PassengerMap: View {
                 MapPolyline(line).stroke(Color.black.opacity(0.85), lineWidth: 5)
             }
             if store.isHome {
-                Annotation("map.pickup", coordinate: store.draft.pickup.point.coordinate, anchor: .bottom) {
+                Annotation(SpectorCopy.text("map.pickup", locale: copyLocale), coordinate: store.draft.pickup.point.coordinate, anchor: .bottom) {
                     PickupBeacon(name: store.draft.pickup.name, minutes: store.homeMinutes, edit: editPickup)
                 }
             } else {
-                Annotation("map.pickup", coordinate: store.draft.pickup.point.coordinate, anchor: .bottom) {
+                Annotation(SpectorCopy.text("map.pickup", locale: copyLocale), coordinate: store.draft.pickup.point.coordinate, anchor: .bottom) {
                     VStack(spacing: 4) {
                         if let quote = store.selectedQuote, store.ride == nil {
-                            HStack(spacing: 4) { Text("map.pickup"); Text(verbatim: "\(quote.pickupMinutes)"); Text("common.min") }
+                            HStack(spacing: 4) { Text(verbatim: SpectorCopy.text("map.pickup", locale: copyLocale)); Text(verbatim: "\(quote.pickupMinutes)"); Text(verbatim: SpectorCopy.text("common.min", locale: copyLocale)) }
                                 .font(.caption.weight(.semibold)).foregroundStyle(.primary)
                                 .padding(.horizontal, 10).padding(.vertical, 7).background(.regularMaterial, in: Capsule())
                         }
@@ -420,22 +482,22 @@ private struct PassengerMap: View {
                 }
             }
             ForEach(Array(store.draft.stops.enumerated()), id: \.offset) { index, place in
-                Annotation("map.stop", coordinate: place.point.coordinate) {
+                Annotation(SpectorCopy.text("map.stop", locale: copyLocale), coordinate: place.point.coordinate) {
                     Text(verbatim: "\(index + 1)").font(.caption.bold()).padding(8).foregroundStyle(.white).background(.black, in: Circle())
                 }
             }
             if let destination = store.draft.destination {
-                Annotation("map.destination", coordinate: destination.point.coordinate, anchor: .bottom) {
+                Annotation(SpectorCopy.text("map.destination", locale: copyLocale), coordinate: destination.point.coordinate, anchor: .bottom) {
                     VStack(spacing: 4) {
-                        if let route = store.route, store.ride == nil { HStack(spacing: 4) { Text(verbatim: "\(route.minutes)"); Text("common.min") }.font(.caption.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 7).background(.regularMaterial, in: Capsule()) }
-                        Image(systemName: "flag.fill").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).padding(10).background(.black, in: RoundedRectangle(cornerRadius: 10))
+                        if let route = store.route, store.ride == nil { HStack(spacing: 4) { Text(verbatim: "\(route.minutes)"); Text(verbatim: SpectorCopy.text("common.min", locale: copyLocale)) }.font(.caption.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 7).background(.regularMaterial, in: Capsule()) }
+                        Image(systemName: "flag.fill").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).padding(10).background(.black, in: SpectorDesign.card(SpectorDesign.Radius.mapGlyph))
                     }
                 }
             }
             if let ride = store.ride, !ride.phase.isTerminal,
                let telemetry = ride.telemetry, telemetry.recordedAt != expiredFix,
                let point = telemetry.freshPoint(at: Date()) {
-                Annotation("active.vehicle", coordinate: point.coordinate) {
+                Annotation(SpectorCopy.text("active.vehicle", locale: copyLocale), coordinate: point.coordinate) {
                     Image(systemName: "car.fill")
                         .font(.headline).foregroundStyle(.white)
                         .frame(width: 40, height: 40).background(.black, in: Circle())
@@ -444,17 +506,27 @@ private struct PassengerMap: View {
             }
             if store.isDemo && store.ride == nil {
                 ForEach(Array(demoVehicles.enumerated()), id: \.offset) { _, point in
-                    Annotation("map.demoVehicle", coordinate: point.coordinate) {
+                    Annotation(SpectorCopy.text("map.demoVehicle", locale: copyLocale), coordinate: point.coordinate) {
                         Image(systemName: "car.fill").font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(.black).padding(6).background(.white, in: RoundedRectangle(cornerRadius: 8)).shadow(color: .black.opacity(0.16), radius: 3)
+                            .foregroundStyle(.black).padding(6).background(.white, in: SpectorDesign.card(SpectorDesign.Radius.mapGlyph)).shadow(color: .black.opacity(0.16), radius: 3)
                     }
                 }
             }
-            if let fix = location.location { Annotation("location.title", coordinate: fix.coordinate) { Image(systemName: "location.circle.fill").font(.system(size: 27)).foregroundStyle(.blue).background(.white, in: Circle()) } }
+            if let fix = location.freshLocation(), expiredLocation != fix.timestamp { Annotation(SpectorCopy.text("location.title", locale: copyLocale), coordinate: fix.coordinate) { Image(systemName: "location.circle.fill").font(.system(size: 27)).foregroundStyle(.blue).background(.white, in: Circle()) } }
         }
         .mapStyle(store.satellite ? .imagery(elevation: .realistic) : .standard(elevation: .realistic, pointsOfInterest: .excludingAll))
         .mapControls { }
         .accessibilityIdentifier("ride.map")
+        .task(id: location.location?.timestamp) {
+            expiredLocation = nil
+            guard let fix = location.location else { return }
+            let remaining = min(LocationProvider.maximumFixAge, max(0, fix.timestamp.addingTimeInterval(LocationProvider.maximumFixAge).timeIntervalSinceNow))
+            do {
+                try await Task.sleep(for: .seconds(remaining))
+                try Task.checkCancellation()
+                expiredLocation = fix.timestamp
+            } catch {}
+        }
         .task(id: store.ride?.telemetry?.recordedAt) {
             guard let data = store.ride?.telemetry else { return }
             let remaining = min(90, max(0, data.validUntil.timeIntervalSinceNow))
