@@ -454,6 +454,7 @@ struct SpectorMapSurface: View {
 
 struct SpectorMapPreview: View {
     let origin: PassengerOrigin
+    var initialZoom: Double = 12
     @Environment(\.locale) private var locale
     @State private var release: SpectorMapRelease?
     @State private var camera: SpectorMapCamera?
@@ -478,7 +479,7 @@ struct SpectorMapPreview: View {
                 let found = try await SpectorMapRelease.discover(origin: origin)
                 try Task.checkCancellation()
                 release = found
-                camera = .init(center: found.center, zoom: found.displayZoom(12), revision: UUID())
+                camera = .init(center: found.center, zoom: found.displayZoom(initialZoom), revision: UUID())
             } catch { if !Task.isCancelled { failed = true } }
         }
     }

@@ -108,9 +108,17 @@ struct RideHomeView: View {
                                 UIEdgeInsets(top: 110 + geometry.safeAreaInsets.top, left: 0,
                                              bottom: covered.rounded() + geometry.safeAreaInsets.bottom, right: 0))
                     } else {
-                        PassengerMap(store: store, viewport: store.viewport, location: location, mapScope: mapScope) {
-                            if store.ready, sheet == nil { sheet = .address(.pickup) }
+                        #if DEBUG
+                        if store.isDemo {
+                            PassengerMap(store: store, viewport: store.viewport, location: location, mapScope: mapScope) {
+                                if store.ready, sheet == nil { sheet = .address(.pickup) }
+                            }
+                        } else {
+                            Color.spectorSurface
                         }
+                        #else
+                        Color.spectorSurface
+                        #endif
                     }
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -473,21 +481,25 @@ struct RideHomeView: View {
             }
             if !store.isHome {
                 HStack(spacing: 8) {
+                    #if DEBUG
                     if !store.isConnected {
                         MapCompass(scope: mapScope)
                         MapScaleView(scope: mapScope)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .allowsHitTesting(false)
                     }
+                    #endif
                     Spacer(minLength: 0)
                     MapGlassControls {
                         HStack(spacing: 8) {
+                            #if DEBUG
                             if !store.isConnected {
                                 MapRoundButton(icon: store.satellite ? "map" : "square.3.layers.3d", label: "map.layers") {
                                     store.satellite.toggle()
                                     selectionHaptic()
                                 }
                             }
+                            #endif
                             if store.visibleVehicle() != nil {
                                 MapRoundButton(icon: "car.fill", label: "map.showVehicle") {
                                     if store.focusOnVehicle() { selectionHaptic() }
@@ -530,6 +542,7 @@ private struct HomeReturnButton: View {
     }
 }
 
+#if DEBUG
 @MainActor
 private struct PassengerMap: View {
     @Environment(\.locale) private var copyLocale
@@ -625,3 +638,4 @@ private struct PassengerMap: View {
         }
     }
 }
+#endif

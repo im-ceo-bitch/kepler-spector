@@ -408,3 +408,6 @@ pin.wrongSide	Opposite side of the road	Противоположная стор�
 pin.approachUnknown	Vehicle access is unclear	Подъезд машины не подтверждён	وصول السيارة غير مؤكد
 pin.reviewNeeded	Choose another stop	Выбери другой вариант	اختر نقطة توقف أخرى
 active.approachRoute	Route to your pickup	Маршрут подачи к месту посадки	مسار السيارة إلى نقطة الركوب
+launch.title	Spector Maps	Карты Spector	خرائط سبيكتور
+launch.detail	Explore the published map. Connect your passenger session to request a ride.	Просматривай собственную карту Spector. Для заказа подключи пассажирскую сессию.	استكشف الخريطة المنشورة. اتصل بجلسة الراكب لطلب رحلة.
+launch.pairingDetail	The server is preselected. Use the passenger code provided by your operator to enable the test ride service.	Адрес сервера уже указан. Для тестовых поездок введи пассажирский код, выданный оператором.	تم تحديد الخادم مسبقًا. استخدم رمز الراكب الذي يقدمه المشغل لتفعيل خدمة الرحلات التجريبية.

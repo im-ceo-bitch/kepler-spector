@@ -6,6 +6,23 @@ final class HomeVisualTests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
     @MainActor
+    func testUnpairedLaunchDoesNotEnterDemo() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-isolatedUnpairedUITest"]
+        app.launch()
+        let connect = app.buttons["launch.connect"]
+        XCTAssertTrue(connect.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["booking.search"].exists)
+        XCTAssertFalse(app.otherElements["ride.map"].exists)
+        connect.tap()
+        let origin = app.textFields["launch.origin"]
+        XCTAssertTrue(origin.waitForExistence(timeout: 5))
+        XCTAssertEqual(origin.value as? String, "https://spector.iumrah.app")
+        XCTAssertTrue(app.secureTextFields["launch.code"].exists)
+        XCTAssertFalse(app.buttons["launch.submit"].isEnabled)
+    }
+
+    @MainActor
     func testXLCardPreservesClassAndQuote() {
         let app = launch(theme: "dark")
         choose("xl", in: app)

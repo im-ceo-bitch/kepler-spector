@@ -29,7 +29,38 @@ assert 'try journal.save(request)' in service and 'booking_id: request.idempoten
 assert 'expected_total_halalas: request.quote.total.minorUnits' in service
 assert 'pickupMinutes: 0' in service and 'Premium is not Electric' in client
 assert 'case "assigned", "accepted": phase = .assigned' in service
-assert 'PassengerKeychain.read()' in app and 'trip = nil' in app
+assert 'PassengerKeychain.read()' in app and 'state = .secureUnavailable' in app
+assert 'state = .unpaired' in app and 'PassengerWelcome(bootstrap: bootstrap)' in app
+assert 'SpectorMapPreview(origin: origin, initialZoom: 14)' in app
+assert 'try PassengerKeychain.save(connection)' in app
+# The App Store / TestFlight root must never construct a demo trip.
+def release_only(source):
+    stack = [True]
+    lines = []
+    for line in source.splitlines():
+        token = line.strip()
+        if token == "#if DEBUG":
+            stack.append(False)
+        elif token == "#else":
+            assert len(stack) == 2, token
+            stack[-1] = not stack[-1]
+        elif token == "#endif":
+            assert len(stack) == 2, token
+            stack.pop()
+        elif all(stack):
+            lines.append(line)
+    assert len(stack) == 1
+    return "\n".join(lines)
+release_app, release_home = release_only(app), release_only(home)
+assert 'DemoRideService(' not in release_app
+assert 'PassengerWelcome(bootstrap: bootstrap)' in release_app
+assert 'private struct PassengerMap:' not in release_home
+assert 'PassengerMap(store:' not in release_home.replace('ConnectedPassengerMap(store:', '')
+assert 'MapCompass(scope:' not in release_home
+assert 'MapStyle' not in release_home
+assert 'state = .unpaired' in release_app
+assert 'guard try PassengerKeychain.read() == nil else' in release_app
+assert 'https://spector.iumrah.app' in release_app
 assert 'self.service = MobileRideService' in store and 'mapService = MobileMapService' in store
 assert 'if let connection = store.connection' in home and 'ConnectedPassengerMap(' in home
 assert 'SpectorPinPicker(' in address and 'guard !store.isConnected else' in address

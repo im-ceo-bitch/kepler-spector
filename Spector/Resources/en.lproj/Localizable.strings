@@ -408,3 +408,6 @@
 "pin.approachUnknown" = "Vehicle access is unclear";
 "pin.reviewNeeded" = "Choose another stop";
 "active.approachRoute" = "Route to your pickup";
+"launch.title" = "Spector Maps";
+"launch.detail" = "Explore the published map. Connect your passenger session to request a ride.";
+"launch.pairingDetail" = "The server is preselected. Use the passenger code provided by your operator to enable the test ride service.";

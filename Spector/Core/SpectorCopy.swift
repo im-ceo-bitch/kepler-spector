@@ -424,6 +424,9 @@ enum SpectorCopy {
             "pin.approachUnknown": "Vehicle access is unclear",
             "pin.reviewNeeded": "Choose another stop",
             "active.approachRoute": "Route to your pickup",
+            "launch.title": "Spector Maps",
+            "launch.detail": "Explore the published map. Connect your passenger session to request a ride.",
+            "launch.pairingDetail": "The server is preselected. Use the passenger code provided by your operator to enable the test ride service.",
         ],
         "ru": [
             "common.ok": "ОК",
@@ -836,6 +839,9 @@ enum SpectorCopy {
             "pin.approachUnknown": "Подъезд машины не подтверждён",
             "pin.reviewNeeded": "Выбери другой вариант",
             "active.approachRoute": "Маршрут подачи к месту посадки",
+            "launch.title": "Карты Spector",
+            "launch.detail": "Просматривай собственную карту Spector. Для заказа подключи пассажирскую сессию.",
+            "launch.pairingDetail": "Адрес сервера уже указан. Для тестовых поездок введи пассажирский код, выданный оператором.",
         ],
         "ar": [
             "common.ok": "حسنًا",
@@ -1248,6 +1254,9 @@ enum SpectorCopy {
             "pin.approachUnknown": "وصول السيارة غير مؤكد",
             "pin.reviewNeeded": "اختر نقطة توقف أخرى",
             "active.approachRoute": "مسار السيارة إلى نقطة الركوب",
+            "launch.title": "خرائط سبيكتور",
+            "launch.detail": "استكشف الخريطة المنشورة. اتصل بجلسة الراكب لطلب رحلة.",
+            "launch.pairingDetail": "تم تحديد الخادم مسبقًا. استخدم رمز الراكب الذي يقدمه المشغل لتفعيل خدمة الرحلات التجريبية.",
         ],
     ]
 }
