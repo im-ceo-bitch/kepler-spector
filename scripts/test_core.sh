@@ -24,12 +24,15 @@ if [[ "$(uname -s)" == "Linux" ]]; then
   if command -v ld.lld >/dev/null; then set -- -use-ld=lld
   elif command -v ld.bfd >/dev/null; then set -- -use-ld=bfd
   fi
+  printf '#include <openssl/sha.h>\n' >"$build/sha.h"
+  set -- "$@" -import-objc-header "$build/sha.h" -lcrypto
 fi
-"$compiler" "$@" -swift-version 5 -whole-module-optimization -parse-as-library -module-name SpectorCoreChecks \
+"$compiler" "$@" -j 1 -swift-version 5 -parse-as-library -module-name SpectorCoreChecks \
   -module-cache-path "$build/modules" \
   Spector/Core/Models.swift Spector/Core/BookingReview.swift Spector/Core/TripPresentation.swift Spector/Core/PassengerLocalArchive.swift \
-  Spector/Core/HomeCatalog.swift Spector/Core/TripPlan.swift \
-  Spector/Core/RideService.swift Spector/Core/ActiveRide.swift \
+  Spector/Core/HomeCatalog.swift Spector/Core/TripPlan.swift Spector/Core/JourneyEstimate.swift \
+  Spector/Core/RideService.swift Spector/Core/ActiveRide.swift Spector/Core/RideSync.swift Spector/Core/VehicleMotion.swift \
   Shared/RideActivityAttributes.swift Spector/Core/RideActivityPolicy.swift \
+  Spector/Core/{PassengerClient,SpectorMapRelease,MobileMapService,MobileRideService,PinSelection}.swift \
   scripts/CoreChecks.swift -o "$build/spector-checks"
 "$build/spector-checks"

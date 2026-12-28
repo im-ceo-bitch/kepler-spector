@@ -176,7 +176,11 @@ struct FareDetailView: View {
     }
 
     private var quote: FareQuote? { store.quotes.first { $0.fare == fare } }
-    private var choices: [FareClass] { store.quotes.map(\.fare) }
+    private var choices: [FareClass] {
+        let live = store.quotes.map(\.fare)
+        // Preserve which class the passenger opened if that particular offer expires.
+        return store.supportedFares.filter { $0 == fare || live.contains($0) }
+    }
 
     var body: some View {
         NavigationStack {
@@ -210,6 +214,10 @@ struct FareDetailView: View {
                         }
                     }
                     if store.isConnected {
+                        if let quote, !quote.isExpired, let service = store.mobileService {
+                            FareContextSection(service: service, draft: store.draft, fare: fare)
+                                .id(quote.id)
+                        }
                         TripCard { TripInlineNotice(title: "active.vehicleDetailsUnavailable") }
                     } else {
                         TripCard {
@@ -232,17 +240,6 @@ struct FareDetailView: View {
                     choose.padding(16).background(Color.spectorSurface)
                 }
             }
-            .onChange(of: choices) { _, available in
-                if !available.contains(fare), let first = available.first { fare = first }
-            }
-            .task(id: quote?.expiresAt) {
-                guard let expiry = quote?.expiresAt else { return }
-                do {
-                    try await Task.sleep(for: .seconds(max(0, expiry.timeIntervalSinceNow)))
-                    try Task.checkCancellation()
-                    if quote?.isExpired == true { store.retryQuotes() }
-                } catch { }
-            }
             .navigationTitle(SpectorCopy.text("fare.details", locale: copyLocale)).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(SpectorCopy.text("common.close", locale: copyLocale)) { dismiss() } } }
         }
@@ -256,19 +253,67 @@ struct FareDetailView: View {
     }
 
     @ViewBuilder private var choose: some View {
-        if !store.quoteLoading && quote?.isExpired != false {
-            SpectorPrimaryButton(title: "common.retry", action: store.retryQuotes)
+        let shown = quote
+        if !store.quoteLoading && shown?.isExpired != false {
+            SpectorPrimaryButton(title: "common.retry", enabled: store.canEditTripOptions, action: store.retryQuotes)
         } else {
             SpectorPrimaryButton(title: "booking.selectClass",
-                                 detail: store.quoteLoading ? nil : quote?.total.display,
+                                 detail: store.quoteLoading ? nil : shown?.total.display,
                                  busy: store.quoteLoading,
                                  enabled: !store.actionBusy && store.ride == nil) {
-                guard let quote, !quote.isExpired, !store.quoteLoading, !store.actionBusy, store.ride == nil else { return }
-                if store.selectedFare != fare {
-                    store.selectedFare = fare
-                    selectionHaptic()
-                }
+                let changed = store.selectedFare != fare
+                guard let shown, shown.fare == fare, store.selectOffer(shown) else { return }
+                if changed { selectionHaptic() }
                 dismiss()
+            }
+        }
+    }
+}
+
+/// Advisory only. Counts are never used to infer a price multiplier or pickup ETA.
+@MainActor
+private struct FareContextSection: View {
+    let service: MobileRideService
+    let draft: TripDraft
+    let fare: FareClass
+    @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var phase
+    @State private var context: PassengerContext?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let context, phase == .active {
+                TimelineView(.periodic(from: .now, by: 1)) { tick in
+                    if context.current(at: tick.date) {
+                        TripCard {
+                            VStack(alignment: .leading, spacing: 8) {
+                                LabeledContent(SpectorCopy.text("mobile.nearby", locale: locale),
+                                    value: String(context.nearby_available) + (context.count_capped ? "+" : ""))
+                                if let demand = context.demand {
+                                    LabeledContent(SpectorCopy.text("mobile.demand", locale: locale),
+                                                   value: String(demand.current_requests))
+                                }
+                                ForEach(context.facilities.indices, id: \.self) { index in
+                                    let facility = context.facilities[index]
+                                    Text(verbatim: facility.label)
+                                    if facility.kind == "airport_queue", let count = facility.waiting {
+                                        LabeledContent(SpectorCopy.text("mobile.queue", locale: locale), value: String(count))
+                                    }
+                                }
+                            }.font(.subheadline)
+                        }
+                    }
+                }
+            }
+        }
+        .task(id: phase) {
+            context = nil
+            guard phase == .active else { return }
+            while !Task.isCancelled {
+                let snapshot = try? await service.context(for: draft, fare: fare)
+                guard !Task.isCancelled else { return }
+                context = snapshot
+                do { try await Task.sleep(for: .seconds(25)) } catch { return }
             }
         }
     }

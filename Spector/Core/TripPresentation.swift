@@ -87,9 +87,13 @@ enum RideStatusFreshness: Equatable, Sendable {
 /// State and freshness must still be validated at the execution boundary.
 struct RideCancellationIntent: Identifiable, Equatable, Sendable {
     let id: UUID
-    init(_ ride: Ride) { id = ride.id }
+    let revision: Int?
+    init(_ ride: Ride) {
+        id = ride.id
+        revision = ride.serverRevision
+    }
     func permits(_ ride: Ride?, freshness: RideStatusFreshness, busy: Bool) -> Bool {
-        guard !busy, freshness.permitsRemoteAction, let ride, ride.id == id else { return false }
+        guard !busy, freshness.permitsRemoteAction, let ride, ride.id == id, ride.serverRevision == revision else { return false }
         return ride.phase.canCancel
     }
 }

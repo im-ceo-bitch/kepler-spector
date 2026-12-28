@@ -770,6 +770,13 @@ private struct SavedPlacesView: View {
     let onUse: () -> Void
     @State private var adding = false
     @State private var error: DraftEditError?
+    private struct StopReview: Identifiable {
+        let id = UUID()
+        let place: RidePlace
+        let target: AddressTarget
+    }
+    @State private var inspecting: StopReview?
+    @State private var confirmed: StopReview?
     @State private var pendingRemove: RidePlace?
     @StateObject private var location = LocationProvider()
 
@@ -792,10 +799,10 @@ private struct SavedPlacesView: View {
                         PlaceLabel(place: place)
                         Spacer(minLength: 4)
                         Menu {
-                            Button { use(place, for: .destination) } label: {
+                            Button { choose(place, for: .destination) } label: {
                                 Label(SpectorCopy.text("settings.addressUse", locale: copyLocale), systemImage: "flag.fill")
                             }.disabled(!store.canEditTripOptions)
-                            Button { use(place, for: .pickup) } label: {
+                            Button { choose(place, for: .pickup) } label: {
                                 Label(SpectorCopy.text("settings.addressFrom", locale: copyLocale), systemImage: "circle.inset.filled")
                             }.disabled(!store.canEditTripOptions)
                             Button(role: .destructive) { pendingRemove = place } label: {
@@ -825,6 +832,22 @@ private struct SavedPlacesView: View {
             AddressSearchView(store: store, location: location, target: .saved)
                 .presentationDragIndicator(.visible)
         }
+        .sheet(item: $inspecting, onDismiss: {
+            guard let choice = confirmed else { return }
+            confirmed = nil
+            use(choice.place, for: choice.target)
+        }) { review in
+            if let connection = store.connection, connection.release.contains(review.place.point) {
+                SpectorPinPicker(connection: connection, service: store.mapService, pickup: review.target == .pickup,
+                                 start: review.place.point, source: review.place, enabled: store.canEditTripOptions) { chosen in
+                    guard inspecting?.id == review.id, confirmed == nil else { return }
+                    confirmed = StopReview(place: chosen, target: review.target)
+                    inspecting = nil
+                }
+            } else {
+                TripInlineNotice(title: "map.outsideCoverage", symbol: "map")
+            }
+        }
         .confirmationDialog(SpectorCopy.text("settings.removeSaved", locale: copyLocale),
                             isPresented: Binding(get: { pendingRemove != nil }, set: { if !$0 { pendingRemove = nil } }),
                             titleVisibility: .visible, presenting: pendingRemove) { place in
@@ -837,6 +860,17 @@ private struct SavedPlacesView: View {
         .alert(SpectorCopy.text("common.error", locale: copyLocale), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button(SpectorCopy.text("common.ok", locale: copyLocale), role: .cancel) {}
         } message: { Text(verbatim: SpectorCopy.text(error?.titleKey ?? "booking.editUnavailable", locale: copyLocale)) }
+    }
+
+    private func choose(_ place: RidePlace, for target: AddressTarget) {
+        guard store.canEditTripOptions, inspecting == nil, confirmed == nil else { return }
+        if let connection = store.connection, target == .pickup || connection.maps06Enabled || place.directedStop != nil {
+            let pin = place.passengerPin
+            guard connection.release.contains(pin.point) else { error = .invalidPoint; return }
+            inspecting = StopReview(place: pin, target: target)
+        } else {
+            use(place, for: target)
+        }
     }
 
     private func use(_ place: RidePlace, for target: AddressTarget) {
@@ -1061,6 +1095,9 @@ private struct BackendStatusView: View {
                     LabeledContent(SpectorCopy.text("backend.expires", locale: copyLocale)) {
                         Text(connection.expires, format: .dateTime.day().month().hour().minute())
                     }
+                    if connection.driverSimulationEnabled, store.mayChangeConnection, let service = store.mobileService {
+                        SandboxDiagnostics(service: service).id(connection.sessionID)
+                    }
                     if store.hasExpiredPairing {
                         TripInlineNotice(title: "backend.pairingExpired", warning: true)
                     }
@@ -1190,5 +1227,81 @@ private struct BackendStatusView: View {
         result = nil
         failed = false
         checking = endpoint
+    }
+}
+
+/// Available only to the paired sandbox owner. Never starts a job on appearance.
+@MainActor
+private struct SandboxDiagnostics: View {
+    let service: MobileRideService
+    @Environment(\.locale) private var locale
+    @State private var allowed = false
+    @State private var busy = false
+    @State private var failed = false
+    @State private var confirm = false
+    @State private var count = 1000
+    @State private var jobs: [PassengerRun] = []
+    @State private var pendingID: UUID?
+    private func label(_ key: String) -> String { SpectorCopy.text("mobile." + key, locale: locale) }
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            if allowed {
+                DisclosureGroup(label("runs")) {
+                    Picker(label("runSize"), selection: $count) {
+                        ForEach([1000,10000,100000,1000000], id: \.self) { n in Text(String(n)).tag(n) }
+                    }.disabled(pendingID != nil)
+                    Button(label("runStart")) { confirm = true }
+                        .confirmationDialog(label("runStart") + " · " + String(count), isPresented: $confirm, titleVisibility: .visible) {
+                            Button(label("runStart")) {
+                                let id = pendingID ?? UUID()
+                                pendingID = id
+                                let size = count
+                                perform {
+                                    _ = try await service.startRun(id: id, requests: size)
+                                    pendingID = nil
+                                }
+                            }
+                        }
+                    Button(label("runRefresh")) { perform {} }
+                    if failed { Text(verbatim: label("runFailed")).font(.caption) }
+                    ForEach(jobs) { job in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(verbatim: job.scenario_name + " · " + String(job.id.uuidString.prefix(8)))
+                            Text(verbatim: label(job.status) + " · " + String(job.processed_requests) + "/" + String(job.total_requests))
+                            if let report = job.report {
+                                LabeledContent(label("runDelta"), value: String(report.delta.completed_by_horizon))
+                            }
+                            Button(label("runRefresh")) {
+                                perform {
+                                    let latest = try await service.readRun(id: job.id)
+                                    if let index = jobs.firstIndex(where: { $0.id == job.id }) { jobs[index] = latest }
+                                }
+                            }
+                            if job.status == "running" && !job.cancellation_requested {
+                                Button(label("runStop"), role: .destructive) {
+                                    perform { _ = try await service.cancelRun(id: job.id) }
+                                }
+                            }
+                        }.font(.footnote)
+                    }
+                }.disabled(busy)
+            }
+        }
+        .task { allowed = await service.runsEnabled }
+    }
+
+    private func perform(_ action: @escaping @MainActor () async throws -> Void) {
+        guard !busy, allowed else { return }
+        busy = true
+        failed = false
+        Task { @MainActor in
+            defer { busy = false }
+            do {
+                try await action()
+                jobs = try await service.runs()
+                if jobs.contains(where: { $0.id == pendingID }) { pendingID = nil }
+            } catch { failed = true }
+        }
     }
 }

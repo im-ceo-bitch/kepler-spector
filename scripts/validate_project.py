@@ -135,8 +135,8 @@ assert 'case .compact:' in native and 'SpectorDesign.Radius.sheet' in native
 assert all(f'{k}: CGFloat = {v}' in design for k,v in [('compact',28),('card',36),('hero',42),('primary',56)])
 
 # Carefully limit matching to localization families to avoid SF Symbols/product IDs.
-pattern=re.compile(r'"((?:home|plan|activity|active|common|map|panel|address|location|fare|route|payment|preferences|preference|order|ride\.phase|safety|profile|settings|appearance|language|history|privacy|support|backend|demo|error|booking)\.[A-Za-z][\w.]*)"')
-ignore={'home.category.','map.layers.3d','location.fill','location.circle.fill','fare.','address.','fare.standard','fare.comfort','fare.business','preference.','ride.phase.','appearance.','ride.map','ride.book','settings.root','settings.open','booking.panel','booking.destination','booking.reverse','booking.addStop','booking.fareDetails','booking.payment','booking.wishes','booking.search','booking.addressError','booking.reviewScreen','booking.submissionError','booking.confirm','booking.refreshOffer','booking.activeStatus','booking.checkoutAction'}
+pattern=re.compile(r'"((?:home|plan|pin|activity|active|common|map|panel|address|location|fare|route|payment|preferences|preference|order|ride\.phase|safety|profile|settings|appearance|language|history|privacy|support|backend|demo|error|booking)\.[A-Za-z][\w.]*)"')
+ignore={'home.category.','map.layers.3d','location.fill','location.slash','location.circle.fill','fare.','address.','fare.standard','fare.comfort','fare.business','preference.','ride.phase.','appearance.','ride.map','ride.book','settings.root','settings.open','booking.panel','booking.destination','booking.reverse','booking.addStop','booking.fareDetails','booking.payment','booking.wishes','booking.search','booking.addressError','booking.reviewScreen','booking.submissionError','booking.confirm','booking.refreshOffer','booking.activeStatus','booking.checkoutAction'}
 missing=set()
 for phase in ['searching','assigned','arrived','inProgress','completed','cancelled']:
     assert 'ride.phase.'+phase in keys
@@ -147,7 +147,7 @@ for path in [*root.glob('Spector/**/*.swift'),*root.glob('SpectorRideWidget/*.sw
         if k not in keys and k not in ignore: missing.add(k)
 review=(root/'Spector/Features/BookingReviewView.swift').read_text()
 store=(root/'Spector/Core/TripStore.swift').read_text()
-assert 'store.confirmBooking(review)' in review and 'store.makeReview()' in home
+assert 'let submitted = review' in review and 'store.confirmBooking(submitted)' in review and 'store.makeReview()' in home
 assert 'guard reviewStatus(review) == .ready' in store
 assert 'store.book()' not in ''.join(p.read_text() for p in root.glob('Spector/**/*.swift'))
 for asset in ['SpectorStandard','SpectorComfortCard','SpectorBusinessCard','SpectorHomeAtlas','SpectorXL','SpectorElectric']:
@@ -187,7 +187,7 @@ for path in native_ui:
     assert not raw,(path,raw)
     direct=re.findall(r'SpectorCopy\.text\("([^"\n]+)"\s*,',source)
     assert all(key in keys for key in direct),(path,direct)
-for fare in ["standard","comfort","business","xl","electric"]:
+for fare in ["standard","comfort","business","xl","electric","premium"]:
     assert "home.category."+fare in keys
 assert 'SpectorCopy.text("home.category." + classID, language: code)' in widget
 # Native UI runtime still requires Xcode; these shape calculations verify model

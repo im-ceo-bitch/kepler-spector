@@ -106,8 +106,9 @@ struct ActiveRidePanel: View {
                     Spacer(minLength: 0)
                 }
                 if freshness == .stale && !ride.phase.isTerminal {
-                    TripInlineNotice(title: store.statusFailed ? "active.noStatus" : "active.staleStatus",
-                                     symbol: "exclamationmark.circle")
+                    TripInlineNotice(title: store.networkAvailable ?
+                                        (store.statusFailed ? "active.noStatus" : "active.staleStatus") : "sync.offlineRide",
+                                     symbol: store.networkAvailable ? "exclamationmark.circle" : "wifi.slash")
                 } else if !ride.phase.isTerminal {
                     Milestones(step: ride.phase.step)
                     if !condensed {
@@ -163,6 +164,26 @@ struct ActiveRidePanel: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                if store.isConnected, ride.phase != .searching {
+                    if let sample = store.visibleVehicle() {
+                        if ride.phase == .assigned, store.activeLeg?.leg == "pickup", !store.visibleRoute.isEmpty {
+                            Label(preferences.localized("active.approachRoute"), systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                                .font(.subheadline.weight(.medium))
+                                .accessibilityIdentifier("active.approachRoute")
+                        }
+                        HStack(spacing: 6) {
+                            Image(systemName: "location.fill").accessibilityHidden(true)
+                            Text(verbatim: preferences.localized("active.positionTime"))
+                            Text(sample.recordedAt, format: .dateTime.hour().minute().second()).monospacedDigit()
+                        }
+                        .font(.caption).foregroundStyle(.secondary)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("active.positionTime")
+                    } else {
+                        TripInlineNotice(title: "active.positionUnavailable", symbol: "location.slash")
+                            .accessibilityIdentifier("active.positionUnavailable")
+                    }
+                }
                 TripInlineNotice(title: "booking.vehicleIllustration", symbol: "car.side")
             }
         }
@@ -182,7 +203,7 @@ struct ActiveRidePanel: View {
             }
             .buttonStyle(SpectorPressStyle())
             TimelineView(.periodic(from: .now, by: 15)) { context in
-                if store.statusFreshness(at: context.date) == .stale {
+                if store.networkAvailable && store.statusFreshness(at: context.date) == .stale {
                     Button {
                         Task { await store.refreshStatus() }
                     } label: {
@@ -334,11 +355,14 @@ private struct RideCancellationSheet: View {
                         TripInlineNotice(title: issue, symbol: "exclamationmark.circle", warning: true)
                     } else if store.ride?.phase.canCancel != true || store.ride?.id != intent.id {
                         TripInlineNotice(title: "active.cancelUnavailable", symbol: "info.circle")
+                    } else if store.ride?.serverRevision != intent.revision {
+                        TripInlineNotice(title: "sync.changed", symbol: "arrow.triangle.2.circlepath")
                     } else if store.statusFreshness(at: context.date) == .stale {
-                        TripInlineNotice(title: "active.staleStatus", symbol: "clock")
+                        TripInlineNotice(title: store.networkAvailable ? "active.staleStatus" : "sync.offlineRide",
+                                         symbol: store.networkAvailable ? "clock" : "wifi.slash")
                     }
                     if store.statusFreshness(at: context.date) == .stale && store.ride?.id == intent.id {
-                        SpectorPrimaryButton(title: "active.checkStatus", busy: busy) {
+                        SpectorPrimaryButton(title: "active.checkStatus", busy: busy, enabled: store.networkAvailable) {
                             guard !busy else { return }
                             checkingStatus = true
                             Task {

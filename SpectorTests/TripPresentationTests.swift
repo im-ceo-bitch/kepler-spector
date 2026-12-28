@@ -13,8 +13,8 @@ final class TripPresentationTests: XCTestCase {
         }
         XCTAssertEqual(action(pickup: false, canBook: true), .choosePickup)
         XCTAssertEqual(action(routeFailed: true), .retryRoute)
-        XCTAssertEqual(action(routeLoading: true, canBook: true), .waiting)
-        XCTAssertEqual(action(quoteLoading: true, canBook: true), .waiting)
+        XCTAssertEqual(action(canBook: true, routeLoading: true), .waiting)
+        XCTAssertEqual(action(canBook: true, quoteLoading: true), .waiting)
         XCTAssertEqual(action(), .retryQuote)
         XCTAssertEqual(action(canBook: true), .review)
         XCTAssertEqual(action(canBook: true, recovery: true), .recover)

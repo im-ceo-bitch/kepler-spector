@@ -93,7 +93,7 @@ private struct RideDisplay {
         language = code
         isDemo = context.attributes.isDemo
         let classID = state.fare.lowercased()
-        if ["standard", "comfort", "business", "xl", "electric"].contains(classID) {
+        if ["standard", "comfort", "business", "xl", "electric", "premium"].contains(classID) {
             fare = SpectorCopy.text("home.category." + classID, language: code)
         } else {
             fare = state.fare

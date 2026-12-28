@@ -4,7 +4,7 @@ import CoreLocation
 
 private enum AddressSearchState {
     case waiting
-    case results(String, [RidePlace])
+    case results(String, PassengerSearchResult)
     case failed(String)
 }
 
@@ -23,6 +23,8 @@ struct AddressSearchView: View {
     @State private var searchState: AddressSearchState = .waiting
     @State private var retry = 0
     @State private var pinPicker = false
+    @State private var pinSource: RidePlace?
+    @State private var pinFix: CLLocation?
     @State private var pendingPin: RidePlace?
     @State private var pendingLocation: RidePlace?
     @State private var pendingLocationStamp: Date?
@@ -112,7 +114,9 @@ struct AddressSearchView: View {
                     .accessibilityIdentifier("address.close")
                 }
             }
-            .task(id: "\(trimmedQuery)-\(retry)") { await search() }
+            .task(id: "\(trimmedQuery)-\(retry)-\(copyLocale.identifier)-\(pinPicker)") {
+                if !pinPicker { await search() }
+            }
             .onChange(of: query) { _, _ in
                 abandonLocationRequest()
                 selectionError = nil
@@ -125,6 +129,11 @@ struct AddressSearchView: View {
                     guard connection.release.contains(point) else {
                         abandonLocationRequest()
                         locationError = "map.outsideCoverage"
+                        return
+                    }
+                    if target == .pickup || (connection.maps06Enabled && target == .destination) {
+                        // A location fix initializes the picker; only the final visible pin can be booked.
+                        openPin(from: RidePlace(name: SpectorCopy.text("location.title", locale: copyLocale), point: point), fix: value)
                         return
                     }
                     let id = locationRequestID
@@ -170,17 +179,29 @@ struct AddressSearchView: View {
                 locationError = "location.unavailable"
             }
             .onChange(of: location.authorizationStatus) { _, _ in
-                if !location.authorized && pendingLocation != nil { abandonLocationRequest() }
+                if !location.authorized {
+                    if pendingLocation != nil { abandonLocationRequest() }
+                    if pinFix != nil {
+                        pendingPin = nil
+                        pinPicker = false
+                        locationError = "location.denied"
+                    }
+                }
             }
             .onDisappear { abandonLocationRequest(); searchFocused = false }
             .sheet(isPresented: $pinPicker, onDismiss: {
+                pinSource = nil
+                pinFix = nil
                 guard let point = pendingPin else { return }
                 pendingPin = nil
                 select(point)
             }) {
                 Group {
                     if let connection = store.connection {
-                        SpectorPinPicker(release: connection.release, service: store.mapService, pickup: target == .pickup, start: startPoint) { point in
+                        SpectorPinPicker(connection: connection, service: store.mapService, pickup: target == .pickup,
+                                         start: pinSource?.point ?? startPoint, source: pinSource, initialFix: pinFix,
+                                         selectingStop: target != .saved,
+                                         enabled: !store.hasExpiredPairing && !store.connectionChangePending && store.ready) { point in
                             pendingPin = point; pinPicker = false
                         }
                     } else {
@@ -263,11 +284,29 @@ struct AddressSearchView: View {
         Divider().padding(.leading, 70).accessibilityHidden(true)
     }
 
+    private func openPin(from place: RidePlace?, fix: CLLocation? = nil) {
+        guard !pinPicker, !committed else { return }
+        abandonLocationRequest()
+        searchFocused = false
+        if let connection = store.connection, let place, !connection.release.contains(place.passengerPin.point) {
+            selectionError = .invalidPoint
+            return
+        }
+        pinSource = place
+        pinFix = fix
+        pendingPin = nil
+        pinPicker = true
+    }
+
     private var chooseOnMap: some View {
         Button {
-            abandonLocationRequest()
-            searchFocused = false
-            pinPicker = true
+            let source: RidePlace?
+            switch target {
+            case .pickup: source = store.draft.pickup
+            case .destination: source = airportMode ? nil : store.draft.destination
+            default: source = nil
+            }
+            openPin(from: source)
         } label: {
             SpectorPlaceRow(icon: "map", title: SpectorCopy.text("address.mapPick", locale: copyLocale))
         }
@@ -343,7 +382,7 @@ struct AddressSearchView: View {
     @ViewBuilder private var suggestions: some View {
         // Omit the actual pickup only for destination edits, not for saved
         // places or the caller-provided plan/shortcut selection.
-        let blocked = target == .destination && onPick == nil ? Set([store.draft.pickup.point]) : Set<GeoPoint>()
+        let blocked = target == .destination && onPick == nil && store.pickupConfirmed ? Set([store.draft.pickup.point]) : Set<GeoPoint>()
         let saved = store.savedPlaces.filter { !blocked.contains($0.point) }
         let savedPoints = Set(saved.map(\.point)).union(blocked)
         let recent = store.recentPlaces.filter { !savedPoints.contains($0.point) }
@@ -380,10 +419,15 @@ struct AddressSearchView: View {
             } else {
                 switch searchState {
                 case .results(let input, let results) where input == trimmedQuery:
-                    if results.isEmpty {
-                        status(nearbyAirports ? "address.airportEmpty" : "address.noResults", icon: "mappin.slash.circle")
+                    ForEach(results.noticeKeys, id: \.self) { key in
+                        status(key, icon: "info.circle")
+                    }
+                    if results.places.isEmpty {
+                        if results.metadata?.status != .officialShortAddressUnavailable {
+                            status(nearbyAirports ? "address.airportEmpty" : "address.noResults", icon: "mappin.slash.circle")
+                        }
                     } else {
-                        placeRows(results, symbol: nearbyAirports ? "airplane" : "mappin.circle")
+                        placeRows(results.places, symbol: nearbyAirports ? "airplane" : "mappin.circle")
                     }
                 case .failed(let input) where input == trimmedQuery:
                     VStack(alignment: .leading, spacing: 2) {
@@ -425,9 +469,9 @@ struct AddressSearchView: View {
         searchState = .waiting
         guard nearbyAirports || input.count >= 2 else { return }
         do {
-            let values: [RidePlace]
+            let values: PassengerSearchResult
             if nearbyAirports && !store.isConnected {
-                values = try await airports(near: startPoint)
+                values = PassengerSearchResult(places: try await airports(near: startPoint), metadata: nil)
             } else {
                 try await Task.sleep(for: .milliseconds(300))
                 let language = copyLocale.language.languageCode?.identifier ?? "en"
@@ -489,7 +533,13 @@ struct AddressSearchView: View {
     }
 
     private func placeRow(_ place: RidePlace, symbol: String) -> some View {
-        Button { select(place) } label: {
+        Button {
+            if store.isConnected && (target == .pickup || target == .destination) {
+                openPin(from: place)
+            } else {
+                select(place)
+            }
+        } label: {
             SpectorPlaceRow(icon: symbol, title: place.name, detail: place.detail)
         }
         .buttonStyle(SpectorPressStyle())

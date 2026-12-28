@@ -20,7 +20,8 @@ struct BookingReviewView: View {
 
     private var busy: Bool { submitting || store.actionBusy || store.recovering }
     private var route: RouteSummary? {
-        review.route ?? (review.draft == store.draft ? store.route : nil)
+        if store.isConnected { return review.route }
+        return review.route ?? (review.draft == store.draft ? store.route : nil)
     }
 
     var body: some View {
@@ -51,6 +52,12 @@ struct BookingReviewView: View {
             }
         }
         .interactiveDismissDisabled(busy)
+        .onChange(of: store.unconfirmedBooking) { _, unresolved in
+            if unresolved { dismiss() }
+        }
+        .onChange(of: store.ready) { previous, ready in
+            if !previous && ready && store.isConnected { dismiss() }
+        }
     }
 
     private var vehicle: some View {
@@ -130,7 +137,8 @@ struct BookingReviewView: View {
         // Only the checkout region reads the clock. Explicit actions are derived
         // from the current store and never silently submit a replacement quote.
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            let status = store.reviewStatus(review, now: context.date)
+            let presented = review
+            let status = store.reviewStatus(presented, now: context.date)
             let action = ConfirmationAction.resolve(status: status, busy: busy,
                 recoveryRequired: store.recoveryFailed, recovering: store.recovering,
                 routeUnavailable: store.isConnected && store.routeUnavailable,
@@ -145,6 +153,8 @@ struct BookingReviewView: View {
                               prominent: true)
                 if action == .closeExpired {
                     TripInlineNotice(title: "backend.pairingExpired", symbol: "lock.shield", warning: true)
+                } else if !store.networkAvailable {
+                    TripInlineNotice(title: "sync.offline", symbol: "wifi.slash", warning: true)
                 } else if action == .recover {
                     TripInlineNotice(title: "booking.uncertainOutcome", symbol: "exclamationmark.shield", warning: true)
                         .accessibilityIdentifier("booking.submissionError")
@@ -160,12 +170,18 @@ struct BookingReviewView: View {
                     .font(.caption.weight(.medium)).foregroundStyle(.secondary)
                     .accessibilityElement(children: .combine)
                 } else if action == .showReplacement {
+                    if presented.draft == store.draft, let replacement = store.selectedQuote,
+                       replacement.fare == presented.quote.fare, replacement.total != presented.quote.total {
+                        TripAmountRow(title: "booking.updatedPrice", amount: replacement.total, prominent: true)
+                            .accessibilityIdentifier("booking.updatedAmount")
+                    }
                     TripInlineNotice(title: "booking.replacementReady", symbol: "arrow.clockwise")
                 } else {
                     TripInlineNotice(title: store.quoteErrorKey ?? status.titleKey)
                 }
                 DemoNotice(connected: store.isConnected)
-                SpectorPrimaryButton(title: action.titleKey, busy: action == .wait, enabled: action != .wait) {
+                SpectorPrimaryButton(title: action.titleKey, busy: action == .wait, enabled: action != .wait && (store.networkAvailable || action == .closeExpired)) {
+                    guard presented == review else { return }
                     perform(action)
                 }
                 .accessibilityIdentifier(action == .submit ? "booking.confirm" : "booking.refreshOffer")
@@ -184,11 +200,7 @@ struct BookingReviewView: View {
         case .submit: submit()
         case .recover:
             submissionError = nil
-            Task {
-                await store.start()
-                // Opening a recovered order must not submit a second booking.
-                if store.ride != nil { dismiss() }
-            }
+            Task { await store.start() }
         case .showReplacement:
             guard let replacement = store.makeReview() else { return }
             review = replacement
@@ -207,13 +219,14 @@ struct BookingReviewView: View {
 
     private func submit() {
         guard !busy, store.reviewStatus(review) == .ready, store.canBook else { return }
+        let submitted = review
         submitting = true
         submissionError = nil
         Task {
             defer { submitting = false }
-            switch await store.confirmBooking(review) {
+            switch await store.confirmBooking(submitted) {
             case .booked: dismiss()
-            case .recheck: submissionError = "booking.recheck"
+            case .recheck: submissionError = store.quoteErrorKey ?? "booking.recheck"
             case .failed(let key): submissionError = key
             }
         }

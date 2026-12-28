@@ -292,7 +292,6 @@ backend.cashOnly	Cash is a sandbox selection only. No payment is processed.	На
 backend.optionsUnavailable	Additional ride preferences are not supported by this sandbox.	Дополнительные пожелания пока не поддерживаются sandbox.	التفضيلات الإضافية للرحلة غير مدعومة في هذه البيئة.
 backend.pinEvidence	Mapped label or road candidate only. Confirm local access and safe stopping yourself.	Это метка карты или кандидат на дороге. Подтверди доступность и безопасную остановку на месте.	هذه تسمية على الخريطة أو نقطة طريق مرشحة فقط. تحقق محليًا من الوصول والتوقف الآمن.
 backend.candidate	Suggested road point	Предлагаемая точка дороги	نقطة طريق مقترحة
-backend.inspectPin	Check selected point	Проверить точку	التحقق من النقطة المحددة
 map.outsideCoverage	Outside map data extent	За пределами данных карты	خارج نطاق بيانات الخريطة
 backend.simulateDriver	Simulate next driver action	Симулировать действие водителя	محاكاة إجراء السائق التالي
 backend.routePreview	Trip estimate uses the selected server quote. The map shows the server route preview.	Оценка поездки взята из выбранной серверной котировки. На карте — предварительный маршрут сервера.	يستخدم تقدير الرحلة عرض السعر المحدد من الخادم. تعرض الخريطة مسار الخادم المبدئي.
@@ -343,3 +342,69 @@ settings.dynamicType	Text and controls adapt to the text size set in iOS.	Тек
 settings.safetyScope	No real vehicle dispatch, emergency routing or driver communication is available in this sandbox.	В этом sandbox нет реальной подачи машины, вызова экстренных служб или связи с водителем.	لا تتوفر خدمة إرسال سيارات حقيقية أو توجيه الطوارئ أو التواصل مع السائق في هذه البيئة التجريبية.
 backend.openConnection	Connection settings	Настройки подключения	إعدادات الاتصال
 location.confirmFix	Confirm this location before using it in the route.	Подтвердите эту точку перед добавлением в маршрут.	أكّد هذا الموقع قبل استخدامه في المسار.
+home.category.premium	Premium	Премиум	بريميوم
+fare.premium.description	Premium service from the operator	Премиальный тариф оператора	خدمة المشغّل المميزة
+booking.premiumFeature	Operator’s premium class	Премиальный класс оператора	الفئة المميزة للمشغّل
+mobile.entrance	Mapped entrance	Вход на карте	مدخل على الخريطة
+mobile.mainEntrance	Main entrance	Главный вход	المدخل الرئيسي
+mobile.stand	Taxi stand	Стоянка такси	موقف سيارات الأجرة
+mobile.offset	%.0f m straight-line distance	%.0f м по прямой	%.0f م بخط مستقيم
+mobile.nearby	Available within 3 km	Доступно в радиусе 3 км	السيارات المتاحة ضمن ٣ كم
+mobile.demand	Requests in the pickup zone	Запросы в зоне посадки	الطلبات في منطقة الركوب
+mobile.queue	Vehicles in the airport queue	Автомобили в очереди аэропорта	السيارات في طابور المطار
+mobile.runs	Synthetic tests	Синтетические тесты	اختبارات المحاكاة
+mobile.runStart	Start simulation	Запустить симуляцию	بدء المحاكاة
+mobile.runSize	Simulated requests	Запросов в симуляции	عدد طلبات المحاكاة
+mobile.runStop	Request stop	Запросить остановку	طلب الإيقاف
+mobile.runRefresh	Refresh	Обновить	تحديث
+mobile.runFailed	Could not confirm the result. Refresh before retrying.	Результат не подтверждён. Обнови список перед повтором.	تعذر تأكيد النتيجة. حدّث القائمة قبل إعادة المحاولة.
+mobile.running	Running	Выполняется	قيد التشغيل
+mobile.completed	Completed	Завершено	مكتمل
+mobile.cancelled	Cancelled	Отменено	ملغى
+mobile.failed	Failed	Ошибка	فشل
+mobile.runDelta	Completed trips compared with baseline	Изменение числа поездок к базовому сценарию	الفرق في الرحلات المكتملة مقارنة بالسيناريو الأساسي
+pin.nearby	Nearby landmark · %.0f m from pin	Ориентир рядом · %.0f м от метки	معلم قريب · على بُعد %.0f م من الدبوس
+pin.checkingPickup	Checking pickup options…	Проверяем места посадки…	جارٍ التحقق من نقاط الالتقاء…
+pin.staging	This area is for drivers waiting for orders. Move the pin to the passenger pickup zone.	Здесь водители ждут заказов. Перенеси метку в зону посадки пассажиров.	هذه ساحة انتظار السائقين. انقل الدبوس إلى منطقة ركوب الركاب.
+pin.zoneUnknown	The pickup zone is unclear here. Move the pin to another point.	Не удалось определить зону посадки. Перенеси метку в другое место.	تعذّر تحديد منطقة الركوب هنا. انقل الدبوس إلى موقع آخر.
+pin.pickupUnavailable	Couldn’t check pickup conditions. Retry or move the pin.	Не удалось проверить условия посадки. Повтори запрос или перемести метку.	تعذّر التحقق من شروط الركوب. أعد المحاولة أو حرّك الدبوس.
+pin.addressUnavailable	Couldn’t find the address. Retry or move the pin.	Не удалось получить адрес. Повтори запрос или перемести метку.	تعذّر العثور على العنوان. أعد المحاولة أو حرّك الدبوس.
+pin.airport	Airport pickup zone	Зона посадки в аэропорту	منطقة الركوب في المطار
+pin.unverifiedAccess	Check the road side, walking access and stopping rules here.	Проверь сторону дороги, проход к машине и возможность остановки на месте.	تحقّق من جانب الطريق ومسار المشي وإمكانية التوقف في الموقع.
+pin.alternatives	Other pickup points	Другие места посадки	نقاط ركوب أخرى
+pin.previewHint	Select to preview on the map. Select again to return to the pin.	Нажми для просмотра на карте. Повторное нажатие вернёт выбор к метке.	اضغط لمعاينة الموقع على الخريطة. اضغط مجددًا للعودة إلى الدبوس.
+pin.partial	Only some nearby points are shown.	Показаны не все точки поблизости.	تُعرض بعض النقاط القريبة فقط.
+pin.confirmAlternative	Confirm selected pickup	Подтвердить место посадки	تأكيد نقطة الركوب المختارة
+pin.nearMain	Near the main entrance	У главного входа	بالقرب من المدخل الرئيسي
+pin.nearEntrance	Near an entrance	У входа	بالقرب من المدخل
+pin.pathSegment	Mapped part of walk · %.0f m	Пеший участок на карте · %.0f м	جزء مسار المشي المرسوم · %.0f م
+pin.accuracy	Estimated location accuracy · %.0f m. Check the pin.	Точность геолокации около %.0f м. Проверь метку.	دقة الموقع التقديرية نحو %.0f م. تحقّق من الدبوس.
+pin.fixExpired	Location is out of date. Move the pin or close the map and locate yourself again.	Геопозиция устарела. Перемести метку или закрой карту и определи местоположение заново.	بيانات الموقع قديمة. حرّك الدبوس أو أغلق الخريطة وحدّد موقعك من جديد.
+booking.updatedPrice	Updated price	Новая цена	السعر المحدّث
+booking.noRoadTravel	Both points lead to the same road position. Move one of the pins.	Обе точки ведут в одно место на дороге. Перемести одну из меток.	تقع النقطتان في الموضع نفسه على الطريق. حرّك أحد الدبوسين.
+sync.offline	You’re offline. We’ll check for an active ride when you reconnect.	Нет сети. Проверим активный заказ, когда связь восстановится.	لا يوجد اتصال بالإنترنت. سنتحقق من وجود رحلة نشطة عند عودة الاتصال.
+sync.offlineRide	You’re offline. Showing the last confirmed status. We’ll check again when you reconnect.	Нет сети. Показан последний подтверждённый статус. Обновим его, когда связь восстановится.	لا يوجد اتصال بالإنترنت. تظهر آخر حالة مؤكدة وسنحدّثها عند عودة الاتصال.
+sync.unknown	No active ride was found. The previous order may have gone through. Check again before reviewing a new order.	Активная поездка не найдена. Предыдущий заказ мог быть принят. Перед оформлением нового заказа проверьте статус ещё раз.	لم نجد رحلة نشطة. ربما تم قبول طلبك السابق. تحقّق من حالته مجددًا قبل مراجعة طلب جديد.
+sync.newReview	Check again and review a new order	Проверить ещё раз и перейти к оформлению	التحقّق مجددًا ومراجعة طلب جديد
+sync.changed	The ride has changed. Close this sheet and review the current status before cancelling.	Данные поездки изменились. Закройте это окно и проверьте статус перед отменой.	تغيّرت بيانات الرحلة. أغلق هذه النافذة وراجع الحالة الحالية قبل الإلغاء.
+map.showVehicle	Show the car on the map	Показать машину на карте	عرض السيارة على الخريطة
+active.positionTime	Car position as of	Позиция машины на	وقت تحديث موقع السيارة
+active.positionUnavailable	Car location unavailable	Координаты машины недоступны	موقع السيارة غير متاح
+address.shortAddressUnavailable	Official short-address lookup is unavailable. Search by place or choose on the map.	Поиск по официальному короткому адресу недоступен. Введите название места или выберите точку на карте.	البحث بالعنوان الوطني المختصر غير متاح. ابحث باسم المكان أو اختر موقعًا على الخريطة.
+address.ambiguousMatches	Several places match. Check the location on the map.	Найдено несколько совпадений. Уточните место на карте.	هناك عدة أماكن مطابقة. تحقق من الموقع على الخريطة.
+address.incompleteMatches	Some matches may be missing. Add more address details.	Некоторые совпадения могут отсутствовать. Уточните адрес.	قد لا تظهر بعض النتائج المطابقة. أضف مزيدًا من تفاصيل العنوان.
+pin.directedPickup	Choose where to get in	Выбери место посадки	اختر نقطة الركوب
+pin.directedDropoff	Choose where to get out	Выбери место высадки	اختر نقطة النزول
+pin.directedConfirm	Confirm this stop	Подтвердить точку остановки	تأكيد نقطة التوقف
+pin.sideLeft	Left in the direction of travel	Слева по ходу движения	على اليسار باتجاه السير
+pin.sideRight	Right in the direction of travel	Справа по ходу движения	على اليمين باتجاه السير
+pin.sideUnknown	Side of the road unclear	Сторона дороги не определена	جانب الطريق غير محدد
+pin.directedBlocked	No confirmed stop here. Move the pin to check another place.	Здесь нет подтверждённого варианта. Передвинь метку, чтобы проверить другое место.	لا توجد نقطة توقف مؤكدة هنا. حرّك الدبوس للتحقق من مكان آخر.
+pin.directedChecking	Checking access and direction…	Проверяем подъезд и направление…	جارٍ التحقق من الوصول واتجاه السير…
+pin.directedUnavailable	Couldn’t verify this stop. Retry or move the pin.	Не удалось проверить остановку. Повтори запрос или передвинь метку.	تعذّر التحقق من نقطة التوقف. أعد المحاولة أو حرّك الدبوس.
+pin.siteMismatch	Doesn’t match the selected place	Не совпадает с выбранным местом	لا يتطابق مع المكان المحدد
+pin.pathUnknown	Walking access is unclear	Пешеходный проход не подтверждён	مسار المشي غير مؤكد
+pin.wrongSide	Opposite side of the road	Противоположная сторона дороги	الجانب المقابل من الطريق
+pin.approachUnknown	Vehicle access is unclear	Подъезд машины не подтверждён	وصول السيارة غير مؤكد
+pin.reviewNeeded	Choose another stop	Выбери другой вариант	اختر نقطة توقف أخرى
+active.approachRoute	Route to your pickup	Маршрут подачи к месту посадки	مسار السيارة إلى نقطة الركوب

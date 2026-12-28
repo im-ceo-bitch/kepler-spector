@@ -206,7 +206,7 @@ private struct TripPlanEditor: View {
                 }
                 address(.destination, place: plan.draft.destination)
                 Picker(selection: $plan.fare) {
-                    ForEach(FareClass.allCases) { fare in
+                    ForEach(FareClass.demoFares) { fare in
                         Text(verbatim: SpectorCopy.text(fare.titleKey, locale: copyLocale)).tag(fare)
                     }
                 } label: {

@@ -75,7 +75,7 @@ struct RidePanel: View {
                     Text(verbatim: SpectorCopy.text("backend.pickupRequired", locale: copyLocale))
                         .font(.caption).foregroundStyle(.secondary)
                 } else if store.draft.destination != nil {
-                    Text(verbatim: SpectorCopy.text("route.unavailable", locale: copyLocale))
+                    Text(verbatim: SpectorCopy.text(store.quoteErrorKey ?? "route.unavailable", locale: copyLocale))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -189,7 +189,7 @@ struct RidePanel: View {
             let action = store.checkoutAction
             VStack(spacing: 6) {
                 if !compact && action == .retryRoute {
-                    TripInlineNotice(title: "route.unavailable", symbol: "exclamationmark.circle")
+                    TripInlineNotice(title: store.quoteErrorKey ?? "route.unavailable", symbol: "exclamationmark.circle")
                 }
                 if !compact && action == .retryQuote {
                     TripInlineNotice(title: store.quoteErrorKey ?? "booking.priceUnavailable", symbol: "exclamationmark.circle")
@@ -209,15 +209,6 @@ struct RidePanel: View {
                     }
                 }
                 .accessibilityIdentifier(action == .chooseDestination ? "booking.search" : (action == .review ? "booking.review" : "booking.checkoutAction"))
-            }
-            .task(id: store.selectedQuote?.expiresAt) {
-                // Keep checkout expiration isolated from the rest of the sheet.
-                guard let expiry = store.selectedQuote?.expiresAt else { return }
-                do {
-                    try await Task.sleep(for: .seconds(max(0, expiry.timeIntervalSinceNow)))
-                    try Task.checkCancellation()
-                    store.refreshIfExpired()
-                } catch { }
             }
         }
     }
@@ -340,9 +331,9 @@ private struct FarePicker: View {
         let ready = quote?.isExpired == false && !store.quoteLoading
         let selected = store.selectedFare == fare
         return Button {
-            guard ready else { return }
+            guard let quote, ready, store.selectOffer(quote) else { return }
             if selected { details(fare) }
-            else { store.selectedFare = fare; selectionHaptic() }
+            else { selectionHaptic() }
         } label: {
             FareCard(fare: fare, quote: ready ? quote : nil, selected: selected, loading: store.quoteLoading)
         }

@@ -6,11 +6,26 @@ struct GeoPoint: Codable, Hashable, Sendable {
     var isValid: Bool { latitude.isFinite && longitude.isFinite && (-90.0...90.0).contains(latitude) && (-180.0...180.0).contains(longitude) }
 }
 
+extension GeoPoint {
+    /// Tolerance for map projection and JSON round trips. Request identity uses exact values.
+    /// One billionth of a degree is under 0.12 millimetres.
+    func represents(_ original: GeoPoint) -> Bool {
+        isValid && original.isValid && abs(latitude - original.latitude) <= 1e-9
+            && abs(longitude - original.longitude) <= 1e-9
+    }
+}
+
 struct RidePlace: Codable, Hashable, Identifiable, Sendable {
     let id: UUID
     let name: String
     let detail: String
     let point: GeoPoint
+    var sourceID: String?
+    var sourceGazetteer: String?
+    var pickupInfo: PickupInfo?
+    var directedStop: DirectedStop?
+    var addressVerified: Bool?
+    var nearbyDistance: Double?
     init(id: UUID = UUID(), name: String, detail: String = "", point: GeoPoint) {
         self.id = id; self.name = name; self.detail = detail; self.point = point
     }
@@ -26,15 +41,27 @@ struct TripDraft: Codable, Hashable, Sendable {
     var destination: RidePlace? = .kingdom
     var stops: [RidePlace] = []
     var places: [RidePlace] { [pickup] + stops + (destination.map { [$0] } ?? []) }
-    var isValid: Bool {
-        guard let destination, pickup.point != destination.point, stops.count <= 3 else { return false }
+    var hasDistinctPoints: Bool {
         let points = places.map(\.point)
-        return points.allSatisfy(\.isValid) && Set(points).count == points.count
+        return points.enumerated().allSatisfy { index, point in
+            !points.prefix(index).contains(where: { $0.represents(point) })
+        }
+    }
+    var isValid: Bool {
+        destination != nil && stops.count <= 3 && places.allSatisfy { $0.point.isValid } && hasDistinctPoints
     }
 }
 
 enum FareClass: String, CaseIterable, Codable, Identifiable, Sendable {
-    case standard, comfort, business, xl, electric
+    case standard, comfort, business, xl, electric, premium
+    static let demoFares: [FareClass] = [.standard, .comfort, .business, .xl, .electric]
+    var serverCode: String? {
+        switch self {
+        case .standard: return "economy"
+        case .electric: return nil
+        default: return rawValue
+        }
+    }
     var id: String { rawValue }
     var title: String { self == .xl ? "XL" : rawValue.capitalized }
     var titleKey: String { "home.category.\(rawValue)" }
@@ -45,11 +72,12 @@ enum FareClass: String, CaseIterable, Codable, Identifiable, Sendable {
         case .business: return "SpectorBusinessCard"
         case .xl: return "SpectorXL"
         case .electric: return "SpectorElectric"
+        case .premium: return "SpectorBusiness"
         }
     }
     var detailImage: String {
         switch self {
-        case .standard, .xl, .electric: return image
+        case .standard, .xl, .electric, .premium: return image
         case .comfort: return "SpectorWhite"
         case .business: return "SpectorBusiness"
         }
@@ -78,6 +106,7 @@ struct FareQuote: Codable, Hashable, Identifiable, Sendable {
     let expiresAt: Date
     var serverDistanceMeters: Double? = nil
     var serverDrivingSeconds: Double? = nil
+    var planID: String? = nil
     var quotedRouteMetrics: RouteSummary? {
         guard let meters = serverDistanceMeters, let seconds = serverDrivingSeconds,
               meters.isFinite, seconds.isFinite, meters > 0, seconds > 0 else { return nil }
@@ -136,6 +165,8 @@ struct RouteSummary: Equatable, Sendable {
     let coordinates: [GeoPoint]
     let distanceMeters: Double
     let durationSeconds: Double
+    var estimateBasis: String? = nil
+    var planID: String? = nil
     var minutes: Int {
         guard durationSeconds.isFinite, durationSeconds >= 0 else { return 1 }
         return max(1, Int(ceil(min(604800, durationSeconds) / 60)))
@@ -143,10 +174,11 @@ struct RouteSummary: Equatable, Sendable {
 }
 
 enum RideError: LocalizedError {
-    case invalidRoute, expiredQuote, incorrectQuote, conflict, noRide, invalidTransition, serviceUnavailable, unauthorized
+    case invalidRoute, noRoadTravel, expiredQuote, incorrectQuote, conflict, noRide, invalidTransition, serviceUnavailable, unauthorized
     var errorDescription: String? {
         switch self {
         case .invalidRoute: return "error.invalidRoute"
+        case .noRoadTravel: return "booking.noRoadTravel"
         case .expiredQuote: return "error.expiredQuote"
         case .incorrectQuote: return "error.incorrectQuote"
         case .conflict: return "error.conflict"
@@ -155,5 +187,89 @@ enum RideError: LocalizedError {
         case .serviceUnavailable: return "error.serviceUnavailable"
         case .unauthorized: return "backend.pairingExpired"
         }
+    }
+}
+
+// Passenger projection only. A mapped path is not permission to stop or cross.
+struct PickupInfo: Codable, Hashable, Sendable {
+    struct Walking: Codable, Hashable, Sendable {
+        let status: String
+        let distance_m, passenger_gap_m, road_gap_m: Double?
+    }
+    let evidence, confidence: String
+    let entry_kind: String?
+    let linked_site_ids: [String]
+    let passenger_offset_m: Double
+    let walking: Walking
+    let requires_local_confirmation: Bool
+    let fallback_required: Bool
+    // Keep the policy on the original pin distinct from the policy at the selected road point.
+    let site_status, policy_status: String
+    var selectedPolicy: String?
+    let stopping_permission_verified, pedestrian_access_verified, curb_side_verified: Bool
+}
+
+struct PassengerContext: Decodable, Sendable {
+    struct Demand: Decodable, Sendable {
+        let current_requests: Int
+        // A new market can have live orders and no attested forecast.
+        // Keep null distinct from a measured forecast of zero.
+        let expected_requests_milli: Int?
+        let comparable_slots: Int
+
+        var isValid: Bool {
+            (0...20_000).contains(current_requests) && (0...4).contains(comparable_slots)
+                && (expected_requests_milli.map { (0...20_000_000).contains($0) } ?? true)
+        }
+    }
+    struct Facility: Decodable, Sendable {
+        let kind, label: String
+        let waiting: Int?
+    }
+    let evaluated_at_ms: Int64
+    let nearby_available, radius_m: Int
+    let count_capped: Bool
+    let demand: Demand?
+    let facilities: [Facility]
+
+    func current(at now: Date) -> Bool {
+        let age = now.timeIntervalSince1970 - Double(evaluated_at_ms) / 1000
+        return (0..<30).contains(age) && (0...12).contains(nearby_available)
+            && radius_m == 3000 && (!count_capped || nearby_available == 12)
+            && (demand?.isValid ?? true)
+            && facilities.allSatisfy { ($0.waiting ?? 0) >= 0 && $0.label.count <= 512 }
+    }
+}
+
+struct PassengerETA: Decodable, Sendable {
+    let trip_id: UUID
+    let trip_revision: Int
+    let state, live_status: String
+    let queue_elapsed_ms: Int64
+    let estimated_pickup_at_ms, pickup_band_earliest_ms, pickup_band_latest_ms, passenger_road_ms: Int64?
+    let live_leg, live_basis: String?
+    let live_arrival_at_ms, live_evaluated_at_ms: Int64?
+
+    func matches(_ ride: Ride) -> Bool {
+        guard ride.id == trip_id, ride.serverRevision == trip_revision, queue_elapsed_ms >= 0 else { return false }
+        switch (ride.phase, state) {
+        case (.searching, "requested"), (.assigned, "assigned"), (.assigned, "accepted"),
+             (.arrived, "arrived"), (.inProgress, "in_progress"): return true
+        default: return false
+        }
+    }
+
+    func liveArrival(for ride: Ride, at now: Date) -> Date? {
+        guard matches(ride), live_status == "estimated",
+              (ride.phase == .assigned && live_leg == "pickup") ||
+              (ride.phase == .inProgress && live_leg == "passenger"),
+              let fix = ride.telemetry, fix.freshPoint(at: now) != nil,
+              fix.recordedAt >= (ride.phaseChangedAt ?? ride.createdAt),
+              let evaluated = live_evaluated_at_ms, let arrival = live_arrival_at_ms else { return nil }
+        let stamp = Date(timeIntervalSince1970: Double(evaluated) / 1000)
+        let estimate = Date(timeIntervalSince1970: Double(arrival) / 1000)
+        guard stamp >= fix.recordedAt, stamp <= now, estimate > now,
+              estimate.timeIntervalSince(stamp) <= 86400 else { return nil }
+        return estimate
     }
 }

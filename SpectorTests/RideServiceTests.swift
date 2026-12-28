@@ -18,7 +18,7 @@ final class RideServiceTests: XCTestCase {
         let service = DemoRideService()
         let draft = TripDraft(destination: .airport)
         let offers = try await service.quotes(for: draft)
-        for fare in FareClass.allCases {
+        for fare in FareClass.demoFares {
             let quote = try XCTUnwrap(offers.first { $0.fare == fare })
             let review = BookingReview(draft: draft, quote: quote, payment: .cash, preferences: [.luggage], route: nil)
             let ride = try await service.book(review.request(idempotencyKey: UUID()))

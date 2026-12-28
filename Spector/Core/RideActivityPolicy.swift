@@ -11,7 +11,7 @@ struct RideActivitySnapshot: Equatable {
     var statusUncertain: Bool { state.statusUncertain == true }
 
     init(ride: Ride, demo: Bool, language: String, eta: Date?, verified: Date, remote: Bool = false,
-         remoteUncertain: Bool = false) {
+         remoteUncertain: Bool = false, predictionDeadline: Date? = nil) {
         id = ride.id
         self.demo = demo
         phase = ride.phase
@@ -21,7 +21,8 @@ struct RideActivitySnapshot: Equatable {
                       eta: estimate, language: language, statusUncertain: uncertain ? true : nil)
         let expiry = demo && !remote ? ride.createdAt.addingTimeInterval(ActiveRideArchive.lifetime)
                           : verified.addingTimeInterval(120)
-        deadline = phase.isTerminal ? nil : (uncertain ? .distantPast : min(estimate ?? expiry, expiry))
+        let freshness = remote && estimate != nil ? min(predictionDeadline ?? ride.telemetry?.validUntil ?? expiry, expiry) : expiry
+        deadline = phase.isTerminal ? nil : (uncertain ? .distantPast : min(estimate ?? expiry, freshness))
     }
 
 }

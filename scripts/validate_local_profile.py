@@ -22,7 +22,18 @@ assert "previous.accepts(record)" in archive
 assert "origin.url.absoluteString" in client and "sessionID.uuidString" in client and "SHA256.hash" in client
 assert "connection.localScope" in bootstrap and "connection.localScope" in service
 assert 'appending(path: "demo"' in bootstrap
-assert 'if let prior = try journal.record(), let id = prior.rideID' in service
+recovery = service.split("func recoverActiveRide()", 1)[1].split("func quotes(for", 1)[0]
+assert "if let prior = try journal.record()" in recovery
+unknown = recovery.split("guard let id = prior.rideID else {", 1)[1].split("}", 1)[0]
+assert "return nil" in unknown and "journal.clear" not in unknown
+assert "http.post(" not in recovery and "journal.clear" not in recovery
+assert "prior.checkpoint?.permits(checkpoint)" in service and "checkRead(token)" in recovery
+assert "checkRead(token)" in service.split("func status(id:", 1)[1].split("func cancel(id:", 1)[0]
+assert "try await restorer.hasPendingSubmission()" in store and "allowUnconfirmed && unconfirmedBooking" in store
+assert "expectedRevision: intent.revision" in store and "current.serverRevision == expectedRevision" in service
+assert "recoveryToken == token" in store and "statusToken == token" in store and "token == etaEpoch" in store
+assert "service.book(" not in store.split("func maintainRecovery()", 1)[1].split("func loadShortcuts()", 1)[0]
+assert '"/v1/mobile/bookings/" + id.uuidString.lowercased()' in recovery
 assert "observed.booking_id == prior.request.idempotencyKey" in service
 assert "recordTerminal(restored)" in store and "recordTerminal(value)" in store
 assert "guard canEditLocalData" in store and "localDataReadFailed" in store

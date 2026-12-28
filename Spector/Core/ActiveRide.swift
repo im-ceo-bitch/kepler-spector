@@ -6,13 +6,19 @@ struct RideAssignment: Codable, Hashable, Sendable {
     let plate: String
 }
 
-/// Only the operator may supply a location. Never infer where a driver is by
-/// interpolating along a route or by advancing the passenger's countdown.
+/// Only the operator supplies a location. Display frames between two measured
+/// positions are transient and can never become a fix, a quote or an ETA.
 struct RideTelemetry: Codable, Hashable, Sendable {
     let recordedAt: Date
     let point: GeoPoint?
     let estimatedArrival: Date?
-    var validUntil: Date { recordedAt.addingTimeInterval(90) }
+    static let maximumAge: TimeInterval = 30
+    /// A server fix can receive a revised ETA but its position at a given
+    /// timestamp is immutable within the same assignment revision.
+    func follows(_ previous: Self) -> Bool {
+        recordedAt > previous.recordedAt || (recordedAt == previous.recordedAt && point == previous.point)
+    }
+    var validUntil: Date { recordedAt.addingTimeInterval(Self.maximumAge) }
     func freshPoint(at now: Date) -> GeoPoint? {
         guard recordedAt <= now, now < validUntil, let point, point.isValid else { return nil }
         return point
@@ -52,17 +58,28 @@ extension Ride {
         return start.addingTimeInterval(seconds)
     }
 
+    /// A fresh position and a matching leg are required. An explicit negative
+    /// decision overrides a previous forecast on the telemetry snapshot.
+    func remoteArrival(decision: PassengerETA?, at now: Date) -> Date? {
+        guard serverRevision != nil, let telemetry, telemetry.freshPoint(at: now) != nil,
+              let value = estimatedArrival(demo: false, duration: nil), value > now else { return nil }
+        // The separate ETA response has no fix identifier. It can withdraw
+        // an estimate but cannot replace one or fill in a missing timestamp.
+        if let decision, decision.liveArrival(for: self, at: now) == nil { return nil }
+        return value
+    }
+
     func accepts(_ other: Ride) -> Bool {
         guard other.id == id, request == other.request else { return false }
         guard (serverRevision == nil) == (other.serverRevision == nil) else { return false }
-        if let old = serverRevision, let next = other.serverRevision {
-            // The server may release a vehicle back to Requested, and may abort.
-            // Equal revisions may update telemetry, but never lifecycle state.
-            guard next >= old, !phase.isTerminal || phase == other.phase,
-                  next > old || phase == other.phase else { return false }
+        if let old = RideCheckpoint(self), let next = RideCheckpoint(other) {
+            guard old.permits(next) else { return false }
+            // A different vehicle can have an earlier last fix. Compare
+            // positions only within a single confirmed lifecycle revision.
+            if next.revision != old.revision { return true }
         } else if !phase.permits(other.phase) { return false }
         if other.phase == phase, let last = telemetry, let next = other.telemetry {
-            return next.recordedAt >= last.recordedAt
+            return serverRevision == nil ? next.recordedAt >= last.recordedAt : next.follows(last)
         }
         return true
     }
@@ -81,6 +98,11 @@ enum RideLink {
 
 protocol RestoringRideService: RideService {
     func recoverActiveRide() async throws -> Ride?
+    func hasPendingSubmission() async throws -> Bool
+}
+
+extension RestoringRideService {
+    func hasPendingSubmission() async throws -> Bool { false }
 }
 
 /// Used exclusively inside DemoRideService's actor. No account information,

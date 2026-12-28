@@ -99,8 +99,8 @@ final class BookingReviewTests: XCTestCase {
     }
 
     func testHomeClassesHaveLocalizedCapacityAndFeatures() throws {
-        XCTAssertEqual(FareClass.allCases.map(\.title), ["Standard", "Comfort", "Business", "XL", "Electric"])
-        XCTAssertEqual(FareClass.allCases.map(\.seatCount), [4, 4, 4, 6, 4])
+        XCTAssertEqual(FareClass.allCases.map(\.title), ["Standard", "Comfort", "Business", "XL", "Electric", "Premium"])
+        XCTAssertEqual(FareClass.allCases.map(\.seatCount), [4, 4, 4, 6, 4, 4])
         XCTAssertEqual(FareClass.xl.seatTitleKey, "fare.sixSeats")
         for code in ["en", "ru", "ar"] {
             let path = try XCTUnwrap(Bundle.main.path(forResource: code, ofType: "lproj"))

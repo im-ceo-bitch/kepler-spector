@@ -12,6 +12,17 @@ struct BookingReview: Equatable, Sendable {
     let payment: PaymentMethod
     let preferences: Set<RidePreference>
     let route: RouteSummary?
+    let estimateID: UUID?
+
+    init(draft: TripDraft, quote: FareQuote, payment: PaymentMethod, preferences: Set<RidePreference>,
+         route: RouteSummary?, estimateID: UUID? = nil) {
+        self.draft = draft
+        self.quote = quote
+        self.payment = payment
+        self.preferences = preferences
+        self.route = route
+        self.estimateID = estimateID
+    }
 
     func request(idempotencyKey: UUID) -> BookingRequest {
         BookingRequest(idempotencyKey: idempotencyKey, draft: draft, quote: quote,
@@ -37,7 +48,7 @@ enum BookingReviewStatus: Equatable {
     static func validate(
         review: BookingReview, draft: TripDraft, quote: FareQuote?, quoteDraft: TripDraft?,
         payment: PaymentMethod, preferences: Set<RidePreference>, rideExists: Bool,
-        busy: Bool, refreshing: Bool, now: Date = Date()
+        busy: Bool, refreshing: Bool, now: Date = Date(), estimateID: UUID? = nil
     ) -> Self {
         if rideExists { return .alreadyBooked }
         if busy { return .submitting }
@@ -45,7 +56,7 @@ enum BookingReviewStatus: Equatable {
               draft.isValid else { return .changed }
         if review.quote.expiresAt <= now { return .expired }
         guard !refreshing, quoteDraft == draft, let quote else { return .missingQuote }
-        guard quote == review.quote else { return .changed }
+        guard estimateID == review.estimateID, quote == review.quote else { return .changed }
         return quote.expiresAt > now ? .ready : .expired
     }
 }
@@ -72,7 +83,7 @@ enum DraftEditError: Error, Equatable {
 }
 
 extension TripDraft {
-    func editing(_ edit: DraftAddressEdit, place: RidePlace? = nil) throws -> TripDraft {
+    func editing(_ edit: DraftAddressEdit, place: RidePlace? = nil, pickupConfirmed: Bool = true) throws -> TripDraft {
         var candidate = self
         switch edit {
         case .pickup:
@@ -102,7 +113,10 @@ extension TripDraft {
         }
         let points = candidate.places.map(\.point)
         guard points.allSatisfy(\.isValid) else { throw DraftEditError.invalidPoint }
-        guard Set(points).count == points.count else { throw DraftEditError.duplicatePoint }
+        // The release center is only a camera seed while A is unconfirmed.
+        // It must never prevent choosing B first. Validate both when A is set.
+        if edit == .destination && !pickupConfirmed && candidate.stops.isEmpty { return candidate }
+        guard candidate.hasDistinctPoints else { throw DraftEditError.duplicatePoint }
         return candidate
     }
 }

@@ -22,7 +22,8 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
         super.init()
         authorizationStatus = manager.authorizationStatus
         manager.delegate = self
-        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+        // One-shot request only. The operating system may still return an approximate fix.
+        manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
     }
     static let maximumFixAge: TimeInterval = 60
     var authorized: Bool {
@@ -96,7 +97,7 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
 
 @MainActor
 final class AppleMapService: PassengerMapService {
-    func search(_ query: String, nearby point: GeoPoint, language: String = "en", airport: Bool = false) async throws -> [RidePlace] {
+    func search(_ query: String, nearby point: GeoPoint, language: String = "en", airport: Bool = false) async throws -> PassengerSearchResult {
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = airport && query.isEmpty ? "airport" : query
         request.region = MKCoordinateRegion(center: point.coordinate, latitudinalMeters: 80_000, longitudinalMeters: 80_000)
@@ -107,17 +108,20 @@ final class AppleMapService: PassengerMapService {
             Task { @MainActor in search.cancel() }
         }
         try Task.checkCancellation()
-        return response.mapItems.compactMap { item in
+        let places: [RidePlace] = response.mapItems.compactMap { item in
             let point = GeoPoint(item.placemark.coordinate)
             guard point.isValid else { return nil }
             let detail = [item.placemark.subLocality, item.placemark.locality, item.placemark.country].compactMap { $0 }.joined(separator: ", ")
             return RidePlace(name: item.name ?? item.placemark.title ?? SpectorCopy.text("location.title", language: language), detail: detail, point: point)
         }
+        return PassengerSearchResult(places: places, metadata: nil)
     }
     func reverse(_ point: GeoPoint, language: String) async throws -> RidePlace {
         RidePlace(name: String(format: "%.5f, %.5f", point.latitude, point.longitude), point: point)
     }
-    func pickupCandidates(_ point: GeoPoint) async throws -> [RidePlace] { [] }
+    func pickupOptions(_ point: GeoPoint, siteID: String?) async throws -> PickupOptions {
+        throw RideError.serviceUnavailable // Road evidence is available only in the paired service.
+    }
     func route(for draft: TripDraft) async throws -> RouteSummary {
         guard draft.isValid else { throw RideError.invalidRoute }
         let points = draft.places

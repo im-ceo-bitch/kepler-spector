@@ -2,13 +2,17 @@ import SwiftUI
 import MapKit
 import CoreLocation
 import Combine
+import Network
+import UIKit
 
 private enum HomeSheet: Identifiable {
     case address(AddressTarget), payment, preferences, profile, fare(FareClass), review(BookingReview), safety
     case choose(HomeCategory?), shortcut(HomeShortcut, Bool), plans, connection
+    case confirmDestination(RidePlace)
     var id: String {
         switch self {
         case .address(let target): return "address-\(target)"
+        case .confirmDestination(let pin): return "confirm-destination-\(pin.id)"
         case .payment: return "payment"
         case .preferences: return "preferences"
         case .profile: return "profile"
@@ -52,8 +56,29 @@ struct RideHomeView: View {
     private var snapshot: RideActivitySnapshot? {
         guard let ride = store.ride else { return nil }
         return RideActivitySnapshot(ride: ride, demo: store.isSandbox, language: appPreferences.language.rawValue,
-                                    eta: store.eta, verified: store.confirmedAt ?? ride.createdAt, remote: store.isConnected,
-                                    remoteUncertain: store.isConnected && (store.statusFailed || store.hasExpiredPairing || store.connectionChangePending))
+                                    eta: store.eta, verified: store.activityVerifiedAt ?? ride.createdAt, remote: store.isConnected,
+                                    remoteUncertain: store.isConnected && (store.statusFailed || store.hasExpiredPairing || store.connectionChangePending),
+                                    predictionDeadline: store.predictionDeadline)
+    }
+
+    /// A path is a hint to resume reads, never proof that the server has
+    /// accepted a request. Only a validated ride response restores freshness.
+    private func observeNetwork() async {
+        guard store.isConnected else { return }
+        let monitor = NWPathMonitor()
+        let events = AsyncStream<Bool>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        monitor.pathUpdateHandler = { path in
+            events.continuation.yield(path.status != .unsatisfied)
+        }
+        monitor.start(queue: DispatchQueue(label: "spector.passenger.ride-path"))
+        defer {
+            monitor.cancel()
+            events.continuation.finish()
+        }
+        for await available in events.stream {
+            guard !Task.isCancelled else { return }
+            store.setNetworkAvailable(available)
+        }
     }
 
     private func syncActivity() {
@@ -78,7 +103,10 @@ struct RideHomeView: View {
             ZStack(alignment: .top) {
                 Group {
                     if let connection = store.connection {
-                        ConnectedPassengerMap(store: store, viewport: store.viewport, location: location, release: connection.release)
+                        ConnectedPassengerMap(store: store, viewport: store.viewport, location: location,
+                            release: connection.release, viewportInsets: store.ride == nil ? .zero :
+                                UIEdgeInsets(top: 110 + geometry.safeAreaInsets.top, left: 0,
+                                             bottom: covered.rounded() + geometry.safeAreaInsets.bottom, right: 0))
                     } else {
                         PassengerMap(store: store, viewport: store.viewport, location: location, mapScope: mapScope) {
                             if store.ready, sheet == nil { sheet = .address(.pickup) }
@@ -137,12 +165,31 @@ struct RideHomeView: View {
     var body: some View {
         mapCanvas
         .task { await artwork.load() }
-        .task { await store.start() }
+        .task { await observeNetwork() }
+        .task { if !store.isConnected || store.hasExpiredPairing { await store.start() } }
+        .task(id: scenePhase == .active ? store.recoveryWatch : nil) {
+            if scenePhase == .active { await store.maintainRecovery() }
+        }
+        .task(id: scenePhase == .active ? store.telemetryDeadline : nil) {
+            guard scenePhase == .active, let deadline = store.telemetryDeadline else { return }
+            await store.monitorTelemetry(until: deadline)
+        }
+        .task(id: scenePhase == .active ? store.nextOfferDeadline : nil) {
+            guard scenePhase == .active, let deadline = store.nextOfferDeadline else { return }
+            await store.monitorOffers(until: deadline)
+        }
         .task(id: store.connection?.expires) { await store.monitorPairingExpiry() }
         .onChange(of: store.connectionChangePending) { _, _ in syncActivity() }
         .onChange(of: store.pairingExpired) { _, _ in syncActivity() }
-        .task(id: scenePhase == .active ? store.observedRideID : nil) {
-            if scenePhase == .active, let id = store.observedRideID { await store.observeStatus(id: id) }
+        .task(id: scenePhase == .active ? store.statusWatch : nil) {
+            if scenePhase == .active, store.statusWatch != nil, let id = store.observedRideID {
+                await store.observeStatus(id: id)
+            }
+        }
+        .task(id: scenePhase == .active ? store.statusWatch : nil) {
+            if scenePhase == .active, store.statusWatch != nil, let id = store.observedRideID {
+                await store.observeETA(id: id)
+            }
         }
         .onOpenURL { url in
             pendingRideLink = RideLink.id(from: url)
@@ -160,7 +207,8 @@ struct RideHomeView: View {
         .onChange(of: store.ride?.phase) { old, new in
             if old != nil, let new, scenePhase == .active { RideFeedback.phase(new) }
         }
-        .onChange(of: scenePhase) { _, phase in
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            store.setForeground(phase == .active)
             syncActivity()
             if phase == .active {
                 store.checkPairingExpiry()
@@ -242,6 +290,15 @@ struct RideHomeView: View {
 
     private func quickRide(_ place: RidePlace) {
         guard sheet == nil, deferredChoice == nil else { return }
+        if let connection = store.connection, connection.maps06Enabled || place.directedStop != nil {
+            // A shortcut or recent pickup is only a starting pin for a new dropoff.
+            guard store.isHome, store.canEditTripOptions else { return }
+            let pin = place.passengerPin
+            guard connection.release.contains(pin.point) else { store.errorKey = "map.outsideCoverage"; return }
+            selectionHaptic()
+            sheet = .confirmDestination(pin)
+            return
+        }
         let choice = HomeChoice(place: place)
         if let error = store.validate(choice) { store.errorKey = error.titleKey; return }
         selectionHaptic()
@@ -286,10 +343,23 @@ struct RideHomeView: View {
             }.padding(SpectorDesign.Space.page)
         } else if store.recoveryFailed {
             VStack(spacing: 12) {
-                TripInlineNotice(title: store.isConnected ? "backend.recoveryRequired" : "active.restoreError",
-                                 symbol: "exclamationmark.circle", warning: true)
-                SpectorPrimaryButton(title: store.isConnected ? "booking.checkOrder" : "common.retry",
-                                     busy: store.recovering) { Task { await store.start() } }
+                if !store.networkAvailable {
+                    TripInlineNotice(title: "sync.offline", symbol: "wifi.slash", warning: true)
+                } else {
+                    TripInlineNotice(title: store.unconfirmedBooking ? "sync.unknown" :
+                                        (store.isConnected ? "backend.recoveryRequired" : "active.restoreError"),
+                                     symbol: "exclamationmark.circle", warning: true)
+                    SpectorPrimaryButton(title: store.isConnected ? "booking.checkOrder" : "common.retry",
+                                         busy: store.recovering) { Task { await store.start() } }
+                    if store.unconfirmedBooking {
+                        Button { Task { await store.start(allowUnconfirmed: true) } } label: {
+                            TripCapsuleLabel(title: "sync.newReview", symbol: "arrow.clockwise")
+                        }
+                        .buttonStyle(SpectorPressStyle())
+                        .disabled(store.recovering)
+                        .accessibilityIdentifier("booking.checkBeforeNewReview")
+                    }
+                }
                 if store.isConnected {
                     Button { sheet = .connection } label: {
                         TripCapsuleLabel(title: "backend.openConnection", symbol: "server.rack")
@@ -303,6 +373,8 @@ struct RideHomeView: View {
                             expand: { setPanel(dynamicType.isAccessibilitySize ? .full : .expanded) },
                             liveFailed: live.startFailed, onRetryLive: syncActivity,
                             onSafety: { sheet = .safety })
+        } else if store.needsHistoryRetry {
+            LocalDataNotice(store: store).padding(SpectorDesign.Space.page)
         } else if store.isHome {
             HomePanel(store: store, artwork: artwork, namespace: cardSpace, destination: showDestinations,
                       plan: { sheet = .plans },
@@ -318,6 +390,15 @@ struct RideHomeView: View {
 
     @ViewBuilder private func destination(for item: HomeSheet) -> some View {
         switch item {
+        case .confirmDestination(let pin):
+            if let connection = store.connection {
+                SpectorPinPicker(connection: connection, service: store.mapService, pickup: false,
+                                 start: pin.point, source: pin, enabled: store.canEditTripOptions && store.isHome) { chosen in
+                    guard sheet?.id == item.id, deferredChoice == nil else { return }
+                    if let issue = prepare(HomeChoice(place: chosen)) { store.errorKey = issue.titleKey }
+                    sheet = nil
+                }
+            }
         case .choose(let category):
             AddressSearchView(store: store, location: location, target: .destination,
                               customTitle: category.flatMap { $0 == .airport ? nil : $0.titleKey },
@@ -406,6 +487,12 @@ struct RideHomeView: View {
                                     store.satellite.toggle()
                                     selectionHaptic()
                                 }
+                            }
+                            if store.visibleVehicle() != nil {
+                                MapRoundButton(icon: "car.fill", label: "map.showVehicle") {
+                                    if store.focusOnVehicle() { selectionHaptic() }
+                                }
+                                .accessibilityIdentifier("active.focusVehicle")
                             }
                             locationButton
                             MapRoundButton(icon: "arrow.up.left.and.arrow.down.right", label: "map.route") {
@@ -529,7 +616,7 @@ private struct PassengerMap: View {
         }
         .task(id: store.ride?.telemetry?.recordedAt) {
             guard let data = store.ride?.telemetry else { return }
-            let remaining = min(90, max(0, data.validUntil.timeIntervalSinceNow))
+            let remaining = min(RideTelemetry.maximumAge, max(0, data.validUntil.timeIntervalSinceNow))
             do {
                 try await Task.sleep(for: .seconds(remaining))
                 try Task.checkCancellation()

@@ -74,7 +74,7 @@ final class ActiveRideTests: XCTestCase {
         let telemetry = RideTelemetry(recordedAt: now, point: RidePlace.olaya.point, estimatedArrival: nil)
         XCTAssertEqual(telemetry.freshPoint(at: now), RidePlace.olaya.point)
         XCTAssertNil(telemetry.freshPoint(at: now.addingTimeInterval(-1)))
-        XCTAssertNil(telemetry.freshPoint(at: now.addingTimeInterval(90)))
+        XCTAssertNil(telemetry.freshPoint(at: now.addingTimeInterval(30)))
     }
 
     func testNoCancellationDuringRideAndNoPhaseRollback() {

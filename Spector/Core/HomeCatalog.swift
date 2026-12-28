@@ -31,12 +31,12 @@ struct HomeChoice: Equatable, Sendable {
         self.place = place
         self.category = category
     }
-    func resolve(in draft: TripDraft, selected: FareClass) throws -> (draft: TripDraft, fare: FareClass) {
+    func resolve(in draft: TripDraft, selected: FareClass, pickupConfirmed: Bool = true) throws -> (draft: TripDraft, fare: FareClass) {
         guard draft.destination == nil, draft.stops.isEmpty else { throw DraftEditError.unavailable }
         guard !place.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw DraftEditError.invalidPoint
         }
-        let route = try draft.editing(.destination, place: place)
+        let route = try draft.editing(.destination, place: place, pickupConfirmed: pickupConfirmed)
         return (route, category?.fare ?? selected)
     }
 }

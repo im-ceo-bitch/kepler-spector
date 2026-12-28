@@ -15,10 +15,10 @@ home = read("Spector/Features/RideHomeView.swift")
 address = read("Spector/Features/AddressSearchView.swift")
 app = read("Spector/App/SpectorApp.swift")
 source = client + service + maps
-endpoints = ["session", "route", "quotes", "bookings", "bookings/active", "search", "reverse", "pickup"]
+endpoints = ["session", "route", "quotes", "bookings", "bookings/active", "search", "reverse", "pickup", "context", "sandbox/runs"]
 for path in endpoints:
     assert '"/v1/mobile/' + path + '"' in source, path
-for path in ('/cancel', '/advance'):
+for path in ('/cancel', '/advance', '/eta'):
     assert path in service, path
 assert 'code, forHTTPHeaderField: "Authorization"' in client
 assert 'kSecAttrAccessibleWhenUnlockedThisDeviceOnly' in client and 'kSecItemNotFound' not in client
@@ -41,11 +41,52 @@ if backend:
     rust_api = (backend / "crates/spector-api/src/mobile.rs").read_text()
     rust_geo = (backend / "crates/spector-api/src/mobile/intelligence.rs").read_text()
     rust_model = (backend / "crates/spector-mobile/src/lib.rs").read_text()
-    rust_maps = (backend / "crates/spector-maps-delivery/src/service.rs").read_text()
+    rust_maps = (backend / "maps/spector-maps-delivery/src/service.rs").read_text()
     routes = rust_api + rust_geo
+    # Audit the complete V1 passenger HTTP surface, including each method on a
+    # shared path. A newly published route must be reviewed before reporting
+    # complete coverage. Core/Maps/Lab library methods are outside HTTP.
+    wire = set()
+    for path, handlers in re.findall(r'\.route\(\s*"(/v1/mobile/[^"]+)"\s*,\s*((?:get|post)\(\w+\)(?:\.(?:get|post)\(\w+\))*)\s*\)', routes):
+        wire.update((verb.upper(), path) for verb in re.findall(r'(get|post)\(', handlers))
+    mobile_calls = set()
+    for verb, expression in re.findall(
+            r'\b(?:http|client)\.(get|post)\(("[^"\n]+"(?:\s*\+\s*(?:[\w.]+(?:\(\))?|"[^"\n]+"))*)', source):
+        if expression.startswith('"/v1/mobile/'):
+            path = re.sub(r'(?:ride\.)?id\.uuidString\.lowercased\(\)', "{id}", expression)
+            path = re.sub(r'["\s+]', "", path)
+            mobile_calls.add((verb.upper(), path))
+    extensions = {("POST", "/v1/mobile/endpoints"), ("POST", "/v1/mobile/bookings/{id}/frame")}
+    assert extensions <= mobile_calls
+    missing = extensions - wire
+    assert not missing or missing == extensions, "Incomplete directed passenger API"
+    assert wire == mobile_calls - missing, f"Passenger route drift. Server only: {sorted(wire-mobile_calls)}; iOS only: {sorted(mobile_calls-wire)}"
+    assert len(wire) >= 17, "Expected complete V1 surface"
+    if not missing:
+        modules = backend / "crates/spector-api/src/mobile"
+        directed = (modules / "directed.rs").read_text()
+        frame = (modules / "frame.rs").read_text()
+        matrix = (modules / "matrix.rs").read_text()
+        assert '"directed-passenger-v1"' in rust_api and '"directed-passenger-v1"' in client
+        assert all(k in rust_api and k in client for k in ("pickup_stop", "dropoff_stop"))
+        assert all(k in directed for k in ("resolve_endpoint_with_policy", "validate_stops", "directed_route"))
+        assert all(k in matrix for k in ("prepare_window", "checked_rows", "spector_dispatch::rank", "dispatch_commit"))
+        for key in ("trip_revision", "plan_id", "position_id", "known_position_id", "previous_position_id", "graph_sha256", "geometry"):
+            assert key in frame and key in service, key
+        assert "passenger_frame(" in frame and "update_eta(" in frame and "plan_id" in rust_model
+        assert "mapService = MobileMapService(connection: refreshed)" in store
+        assert "directed: connection.maps06Enabled" in service and "connection.maps06Enabled" in maps
+        print("PASS: directed API source fields, assignment and tracking call sites.")
+    for field in ("status", "ambiguous", "shortlist_truncated"):
+        assert f'"{field}"' in rust_geo and field in maps, field
+    for status in ("Ok", "OfficialShortAddressUnavailable"):
+        assert status in (backend / "maps/spector-geocoding/src/model.rs").read_text()
+    assert "official_short_address_unavailable" in maps and "results.noticeKeys" in address
+    print(f"PASS: {len(wire)} distinct mobile HTTP method/path pairs checked.")
+    print("Server supports legacy only, directed calls must stay gated." if missing else "Directed pair and frame routes present in source.")
     for path in endpoints:
         assert '"/v1/mobile/' + path + '"' in routes, path
-    for suffix in ('cancel', 'advance'):
+    for suffix in ('cancel', 'advance', 'eta'):
         assert '"/v1/mobile/bookings/{id}/' + suffix + '"' in routes
     for field in ('id', 'booking_id', 'pickup', 'dropoff', 'state', 'revision', 'created_at_ms', 'updated_at_ms', 'quote', 'telemetry', 'total_halalas', 'expires_at_ms', 'service_class', 'currency', 'driving_seconds', 'distance_m'):
         assert re.search(r'pub\s+'+field+r':', rust_model), field
@@ -58,6 +99,39 @@ if backend:
         assert '"'+key+'"' in rust_geo and key in maps
     for key in ('current.json', 'style-en.json', 'style-ar.json', 'tilejson.json', 'labels_available'):
         assert key in rust_maps and key in manifest
+    pricing = (backend / "core/spector-pricing/src/lib.rs").read_text()
+    eta_engine = (backend / "maps/spector-eta/src/lib.rs").read_text()
+    estimate = read("Spector/Core/JourneyEstimate.swift")
+    assert "m.ceil() as u64" in pricing and "distanceMeters.rounded(.up)" in estimate
+    assert "driving_seconds: eta.leg.driving_seconds" in pricing and "route.durationSeconds == reference.serverDrivingSeconds" in estimate
+    assert "snap_radius_m: 50." in eta_engine and "ServiceClass::Premium" in rust_api
+    assert "MAX_METERS: u64 = 2_000_000" in pricing and "MAX_SECONDS: u64 = 172_800" in pricing
+    assert 'body["code"] == "fare_expired"' in client and '"fare_expired"' in (backend / "crates/spector-api/src/pricing.rs").read_text()
+    assert "JourneyEstimate.fetch(" in store and "estimateID: currentEstimate?.id" in store
+    assert "store.monitorOffers(until:" in home and "store.monitorTelemetry(until:" in home
+    eta = (backend / "crates/spector-api/src/eta_decisions.rs").read_text()
+    models = read("Spector/Core/Models.swift")
+    for field in ("live_leg", "live_status", "trip_revision", "live_arrival_at_ms", "pickup_band_latest_ms", "live_basis", "live_evaluated_at_ms"):
+        assert field in eta and field in models, field
+    for field in ("evaluated_at_ms", "nearby_available", "count_capped", "facilities", "current_requests", "comparable_slots"):
+        assert field in rust_geo and field in models, field
+    for field in ("walking", "confidence", "linked_site_ids", "entry_kind", "policy_status", "curb_side_verified",
+                  "site_status", "candidate_search_truncated", "fallback_required", "pedestrian_access_verified",
+                  "stopping_permission_verified", "passenger_offset_m"):
+        assert field in rust_geo and field in maps, field
+    assert 'sandbox_enabled' in rust_api and 'session.sandbox_enabled == true' in service
+    assert 'context_enabled' in rust_api and 'session.context_enabled == true' in service
+    assert 'sandbox/runs/{id}/cancel' in routes and 'sandbox/runs/{id}' in routes
+    assert 'func startRun(' in service and 'func cancelRun(' in service and 'func readRun(' in service
+    assert 'pinned_styles' in manifest and 'pinned_styles' in rust_maps
+    assert 'FRESH_MS: i64 = 30_000' in (backend / "maps/spector-telemetry/src/lib.rs").read_text()
+    assert 'maximumAge: TimeInterval = 30' in read("Spector/Core/ActiveRide.swift")
+    demand = (backend / "core/spector-demand/src/lib.rs").read_text()
+    assert "pub expected_requests_milli: Option<u32>" in demand and "let expected_requests_milli: Int?" in models
+    assert "MAX_REQUESTS_PER_SLOT: usize = 20_000" in demand and "comparable_requests: [Option<u32>; 4]" in demand
+    assert "sandbox_staging_not_passenger_pickup" in rust_geo and "sandbox_staging_not_passenger_pickup" in read("Spector/Core/PinSelection.swift")
+    submission = service.split("func book(_ request:", 1)[1].split("func status(id:", 1)[0]
+    assert submission.index("try await checkPickup(") < submission.index("try journal.save(") < submission.index("try await http.post(")
     print("PASS: passenger request/response fields and route paths match supplied Rust sources.")
 else:
     print("Backend source comparison skipped: pass backend repository root as argument.")

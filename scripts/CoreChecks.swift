@@ -143,6 +143,21 @@ private final class Checks {
         }
         let search = try HomeChoice(place: .kingdom).resolve(in: draft, selected: .electric)
         try verify(search.fare == .electric, "Search preserves selected class")
+        let unconfirmed = try HomeChoice(place: .olaya).resolve(in: draft, selected: .standard, pickupConfirmed: false)
+        try verify(!unconfirmed.draft.isValid && unconfirmed.draft.destination == .olaya,
+                   "Allow B at the initial map center before A is chosen, without making it bookable")
+        let projected = RidePlace(name: "Same pin", point: .init(latitude: draft.pickup.point.latitude.nextUp,
+                                                                 longitude: draft.pickup.point.longitude.nextDown))
+        try verify(!TripDraft(pickup: projected, destination: .olaya).isValid, "Round trips cannot manufacture two stops")
+        do {
+            _ = try unconfirmed.draft.editing(.pickup, place: projected)
+            throw CheckFailure("A equals B after a map projection")
+        } catch let error as DraftEditError {
+            try verify(error == .duplicatePoint, "Validate both endpoints when A is confirmed")
+        }
+        try verify(!TripDraft(stops: [projected]).isValid, "Draft edits and restored stops share projection tolerance")
+        let distinct = try unconfirmed.draft.editing(.pickup, place: .kingdom)
+        try verify(distinct.isValid && distinct.destination == .olaya, "Complete destination-first draft")
         let failures: [(TripDraft, RidePlace, DraftEditError)] = [
             (draft, .olaya, .duplicatePoint),
             (draft, RidePlace(name: "  \n", point: RidePlace.kafd.point), .invalidPoint),
@@ -257,7 +272,7 @@ private final class Checks {
         let service = DemoRideService()
         let draft = TripDraft(destination: .airport)
         let offers = try await service.quotes(for: draft)
-        try verify(offers.map(\.fare) == FareClass.allCases, "Each fare can be quoted for the airport")
+        try verify(offers.map(\.fare) == FareClass.demoFares, "Each fare can be quoted for the airport")
         try verify(offers.map(\.fare.title) == ["Standard", "Comfort", "Business", "XL", "Electric"], "Class titles")
         try verify(offers.map(\.fare.seatCount) == [4, 4, 4, 6, 4], "Passenger capacities")
         try verify(offers.map(\.total.minorUnits) == [1800, 2400, 3900, 3200, 2700], "Sandbox totals")
@@ -431,8 +446,8 @@ private final class Checks {
         let sample = RideTelemetry(recordedAt: start, point: point, estimatedArrival: estimate)
         try verify(sample.freshPoint(at: start.addingTimeInterval(-1)) == nil, "Future telemetry")
         try verify(sample.freshPoint(at: start) == point, "Fresh telemetry")
-        try verify(sample.freshPoint(at: start.addingTimeInterval(89)) == point, "Location before expiry")
-        try verify(sample.freshPoint(at: start.addingTimeInterval(90)) == nil, "Stale location suppressed")
+        try verify(sample.freshPoint(at: start.addingTimeInterval(29)) == point, "Location before expiry")
+        try verify(sample.freshPoint(at: start.addingTimeInterval(30)) == nil, "Stale location suppressed")
         let invalid = RideTelemetry(recordedAt: start, point: GeoPoint(latitude: 100, longitude: 0),
                                     estimatedArrival: nil)
         try verify(invalid.freshPoint(at: start) == nil, "Invalid telemetry point")
@@ -500,6 +515,151 @@ private final class Checks {
         }
     }
 
+    @MainActor
+    func journeyBatch() async throws {
+        let draft = TripDraft(
+            pickup: RidePlace(name: "A", point: .init(latitude: 24.70, longitude: 46.6702)),
+            destination: RidePlace(name: "B", point: .init(latitude: 24.70, longitude: 46.6708)))
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let id = UUID()
+        func offer(_ fare: FareClass, _ seconds: Double, _ ttl: Double) -> FareQuote {
+            FareQuote(id: UUID(), fare: fare, total: .init(minorUnits: 1200, currency: "SAR"),
+                      pickupMinutes: 0, expiresAt: now.addingTimeInterval(ttl),
+                      serverDistanceMeters: 61, serverDrivingSeconds: seconds)
+        }
+        let fastExpiry = offer(.standard, 21, 10), long = offer(.comfort, 21, 120)
+        var routes = 0, batches = 0
+        let result = try await JourneyEstimate.fetch(id: id, draft: draft, supported: [.standard, .comfort],
+            isCurrent: { true }, route: { input in
+                routes += 1
+                return RouteSummary(coordinates: input.places.map(\.point), distanceMeters: 60.716,
+                                    durationSeconds: routes == 1 ? 4 : 21)
+            }, quotes: { _ in
+                batches += 1
+                return [fastExpiry, long]
+            }, now: { now })
+        try verify(routes == 2 && batches == 1, "Traffic refresh reads geometry once, never creates extra offers")
+        try verify(result.route?.durationSeconds == 21, "Matched fare and preview duration")
+        try verify(result.deadline == fastExpiry.expiresAt, "Earliest fare expiry")
+        let pruned = result.removingExpired(at: fastExpiry.expiresAt)
+        try verify(pruned?.offers == [long] && pruned?.id == id, "Independent offer lifetimes")
+        try verify(pruned?.removingExpired(at: long.expiresAt) == nil, "Last expiry clears batch")
+        let review = BookingReview(draft: draft, quote: long, payment: .cash, preferences: [],
+                                   route: long.quotedRouteMetrics, estimateID: id)
+        let replacement = BookingReviewStatus.validate(review: review, draft: draft, quote: long,
+            quoteDraft: draft, payment: .cash, preferences: [], rideExists: false,
+            busy: false, refreshing: false, now: now, estimateID: UUID())
+        try verify(replacement == .changed, "A replacement calculation needs its own review")
+        for offers in [[fastExpiry, fastExpiry], [fastExpiry, offer(.comfort, 4, 120)], [long], []] {
+            do {
+                try JourneyEstimate.validate(offers, supported: [.standard, .comfort])
+                throw CheckFailure("Malformed offer batch accepted")
+            } catch let error as RideError {
+                try verify(error == .incorrectQuote, "Contradictory offer batch rejected")
+            }
+        }
+    }
+
+    func mobileEvidence(_ assigned: Ride) throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var live = assigned
+        live.serverRevision = 12
+        live.phaseChangedAt = now
+        live.telemetry = RideTelemetry(recordedAt: now, point: live.request.draft.pickup.point, estimatedArrival: nil)
+        let fields: [String: Any] = ["trip_id": live.id.uuidString, "trip_revision": 12,
+            "state": "assigned", "queue_elapsed_ms": 0, "live_status": "estimated",
+            "live_leg": "pickup", "live_basis": "mixed",
+            "live_evaluated_at_ms": 1800000000000, "live_arrival_at_ms": 1800000060000]
+        func decode(_ overrides: [String: Any]) throws -> PassengerETA {
+            try JSONDecoder().decode(PassengerETA.self,
+                from: JSONSerialization.data(withJSONObject: fields.merging(overrides) { _, new in new }))
+        }
+        let eta = try decode([:])
+        try verify(eta.liveArrival(for: live, at: now) == now.addingTimeInterval(60), "Matching ETA")
+        try verify(live.remoteArrival(decision: eta, at: now) == nil, "No unbound forecast when the fix has none")
+        try vehicleDisplay(live, now: now)
+        let intent = RideCancellationIntent(live)
+        var replaced = live
+        replaced.serverRevision = 14
+        try verify(!intent.permits(replaced, freshness: .current, busy: false), "New vehicle revision needs a new cancellation review")
+        try verify(live.accepts(replaced) && !replaced.accepts(live), "Remote revision never decreases")
+        guard let newer = RideCheckpoint(replaced), let originalCheckpoint = RideCheckpoint(live) else { throw RideError.conflict }
+        let checkpoint = try JSONDecoder().decode(RideCheckpoint.self, from: JSONEncoder().encode(newer))
+        try verify(!checkpoint.permits(originalCheckpoint), "Restart cannot lower the known revision")
+        try verify(RideSyncPolicy.delay(phase: .assigned, failures: 0) == 3, "Pickup observation interval")
+        try verify(RideSyncPolicy.delay(phase: nil, failures: Int.max) == 30, "Recovery delay is bounded")
+        try verify(eta.liveArrival(for: live, at: now.addingTimeInterval(30)) == nil, "ETA expires with GPS")
+        for mismatch: [String: Any] in [["trip_revision": 11], ["trip_id": UUID().uuidString],
+            ["state": "arrived"], ["live_status": "no_route"], ["live_leg": "passenger"],
+            ["live_evaluated_at_ms": 1800000000001], ["live_arrival_at_ms": 1799999999999]] {
+            let invalid = try decode(mismatch)
+            try verify(invalid.liveArrival(for: live, at: now) == nil, "Reject inconsistent ETA")
+        }
+        live.telemetry = .init(recordedAt: now, point: live.request.draft.pickup.point,
+                               estimatedArrival: now.addingTimeInterval(20))
+        try verify(live.remoteArrival(decision: nil, at: now) == now.addingTimeInterval(20), "Fresh telemetry ETA")
+        try verify(live.remoteArrival(decision: eta, at: now) == now.addingTimeInterval(20), "The forecast bound to the position wins")
+        try verify(live.remoteArrival(decision: nil, at: now.addingTimeInterval(20)) == nil, "Past telemetry ETA hidden")
+        let refused = try decode(["live_status": "no_route"])
+        try verify(live.remoteArrival(decision: refused, at: now) == nil, "Negative decision suppresses older estimate")
+        let elapsed = try decode(["live_arrival_at_ms": 1800000001000])
+        try verify(live.remoteArrival(decision: elapsed, at: now.addingTimeInterval(1)) == nil, "Elapsed forecast hidden")
+        let activity = RideActivitySnapshot(ride: live, demo: true, language: "ar",
+            eta: now.addingTimeInterval(60), verified: now, remote: true)
+        try verify(activity.deadline == now.addingTimeInterval(30), "Remote activity must expire with GPS")
+        let context = try JSONDecoder().decode(PassengerContext.self, from: Data("""
+        {"evaluated_at_ms":1800000000000,"nearby_available":12,"radius_m":3000,
+        "count_capped":true,"demand":null,"facilities":[{"kind":"airport_queue","label":"T1","waiting":null}]}
+        """.utf8))
+        try verify(context.current(at: now) && context.demand == nil, "No invented demand")
+        try verify(!context.current(at: now.addingTimeInterval(30)), "Expired supply")
+        try verify(!context.current(at: now.addingTimeInterval(-1)), "Future supply")
+        try verify(FareClass.premium.serverCode == "premium" && !FareClass.demoFares.contains(.premium), "Premium is server-only")
+        try verify(FareClass.electric.serverCode == nil && FareClass.standard.serverCode == "economy", "Explicit tariff mapping")
+        let original = try JSONSerialization.jsonObject(with: JSONEncoder().encode(RidePlace.olaya)) as? [String: Any]
+        let legacy = original?.filter { ["id","name","detail","point"].contains($0.key) } ?? [:]
+        let place = try JSONDecoder().decode(RidePlace.self, from: JSONSerialization.data(withJSONObject: legacy))
+        try verify(place == RidePlace.olaya && place.pickupInfo == nil, "Legacy places remain readable")
+    }
+
+    func vehicleDisplay(_ assigned: Ride, now: Date) throws {
+        var ride = assigned
+        let epoch = UUID()
+        let a = GeoPoint(latitude: 24.7, longitude: 46.65)
+        let bend = GeoPoint(latitude: 24.7, longitude: 46.6502)
+        let b = GeoPoint(latitude: 24.7002, longitude: 46.6502)
+        let path = [a, bend, b]
+        let next = now.addingTimeInterval(4)
+        func position(_ point: GeoPoint, _ time: Date) throws -> VehicleObservation {
+            ride.telemetry = .init(recordedAt: time, point: point, estimatedArrival: nil)
+            guard let sample = VehicleObservation(ride: ride, epoch: epoch, now: time) else { throw RideError.noRide }
+            return sample
+        }
+        var motion = VehicleMotion()
+        let first = try position(a, now)
+        _ = motion.update(first, route: path, now: now, uptime: 0, reduceMotion: false)
+        let second = try position(b, next)
+        let pickup = motion.update(second, route: path, now: next, uptime: 4, reduceMotion: false)
+        try verify(pickup == b && !motion.animating, "No A–B movement before pickup")
+        ride.phase = .inProgress
+        motion = VehicleMotion()
+        let start = try position(a, now)
+        let end = try position(b, next)
+        _ = motion.update(start, route: path, now: now, uptime: 0, reduceMotion: false)
+        let from = motion.update(end, route: path, now: next, uptime: 4, reduceMotion: false)
+        try verify(motion.animating && from == a, "Playback begins on the previous fix")
+        let turning = motion.frame(now: next.addingTimeInterval(0.7), uptime: 4.7)
+        try verify(turning?.latitude == a.latitude && turning != a, "Display follows the first leg")
+        let onward = motion.frame(now: next.addingTimeInterval(2.1), uptime: 6.1)
+        try verify(onward?.longitude == b.longitude && onward != b, "Display follows the second leg")
+        let destination = motion.frame(now: next.addingTimeInterval(3), uptime: 7)
+        try verify(destination == b && !motion.animating, "Final frame is exact")
+        let expired = motion.frame(now: next.addingTimeInterval(30), uptime: 34)
+        try verify(expired == nil, "Drop the marker at GPS expiry")
+        let focus = PickupFraming(pickup: a, vehicle: b)
+        try verify(focus?.zoom.isFinite == true, "Meeting point and car share a valid viewport")
+    }
+
     func links(_ id: UUID) throws {
         let token = id.uuidString
         for good in ["spector://ride/\(token)", "SPECTOR://RIDE/\(token.lowercased())"] {
@@ -530,6 +690,8 @@ private final class Checks {
             try await checks.fareCatalog()
             let assigned = try await checks.lifecycle(archive: archive)
             try checks.archiveChecks(assigned, archive: archive)
+            try await checks.journeyBatch()
+            try checks.mobileEvidence(assigned)
             try checks.updates(assigned)
             try checks.presentationChecks(assigned)
             try checks.localRecords(assigned, file: directory.appendingPathComponent("records/local.json"))
