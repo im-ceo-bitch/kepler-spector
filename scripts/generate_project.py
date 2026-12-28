@@ -46,6 +46,11 @@ appplist=file('Spector-Info.plist','Spector/Resources/Spector-Info.plist','text.
 asset=file('Assets.xcassets','Spector/Resources/Assets.xcassets','folder.assetcatalog')
 privacy=file('PrivacyInfo.xcprivacy','Spector/Resources/PrivacyInfo.xcprivacy','text.xml')
 resources=[asset,privacy,appplist];resbuild=[build('assets',asset),build('privacy',privacy)]
+# A folder reference preserves MBTiles, local glyph and sprite paths. App target only.
+atlas=file('SpectorAtlas','Spector/Resources/SpectorAtlas','folder')
+resources.append(atlas);resbuild.append(build('atlas',atlas))
+navigation=file('SpectorNavigation','Spector/Resources/SpectorNavigation','folder')
+resources.append(navigation);resbuild.append(build('navigation',navigation))
 for name in ['Localizable.strings','InfoPlist.strings']:
  children=[file(f'{lang}:{name}',f'Spector/Resources/{lang}.lproj/{name}','text.plist.strings') for lang in ['en','ru','ar']]
  # Variant group child name must be the language identifier.
@@ -64,7 +69,7 @@ main=group('Main',[appgroup,sharedgroup,widgetgroup,testgroup,uigroup,products])
 project_id=uid('project');app_id=uid('target:app');test_id=uid('target:tests');ui_id=uid('target:uitests')
 base={'ALWAYS_SEARCH_USER_PATHS':'NO','CLANG_ENABLE_MODULES':'YES','SDKROOT':'iphoneos','IPHONEOS_DEPLOYMENT_TARGET':'17.0','SWIFT_VERSION':'5.0','GCC_C_LANGUAGE_STANDARD':'gnu17','ENABLE_USER_SCRIPT_SANDBOXING':'YES','COMPILER_INDEX_STORE_ENABLE':'YES'}
 project_config=configs('project',base|{'DEBUG_INFORMATION_FORMAT':'dwarf','ENABLE_TESTABILITY':'YES','SWIFT_OPTIMIZATION_LEVEL':'-Onone','SWIFT_ACTIVE_COMPILATION_CONDITIONS':'DEBUG'},base|{'DEBUG_INFORMATION_FORMAT':'dwarf-with-dsym','SWIFT_COMPILATION_MODE':'wholemodule','SWIFT_OPTIMIZATION_LEVEL':'-O','VALIDATE_PRODUCT':'YES'})
-app_settings={'ASSETCATALOG_COMPILER_APPICON_NAME':'AppIcon','CODE_SIGN_STYLE':'Automatic','CURRENT_PROJECT_VERSION':'6','MARKETING_VERSION':'0.6.0','INFOPLIST_FILE':'Spector/Resources/Spector-Info.plist','GENERATE_INFOPLIST_FILE':'YES','INFOPLIST_KEY_CFBundleDisplayName':'Spector','INFOPLIST_KEY_LSApplicationCategoryType':'public.app-category.travel','INFOPLIST_KEY_NSLocationWhenInUseUsageDescription':'Spector uses your location only when requested for a pickup point or to center the map.','INFOPLIST_KEY_UIApplicationSceneManifest_Generation':'YES','INFOPLIST_KEY_UILaunchScreen_Generation':'YES','INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone':'UIInterfaceOrientationPortrait','PRODUCT_BUNDLE_IDENTIFIER':'app.spector.passenger','PRODUCT_NAME':'$(TARGET_NAME)','TARGETED_DEVICE_FAMILY':'1','SUPPORTED_PLATFORMS':'iphoneos iphonesimulator','SUPPORTS_MACCATALYST':'NO','LD_RUNPATH_SEARCH_PATHS':'$(inherited) @executable_path/Frameworks','SWIFT_EMIT_LOC_STRINGS':'NO'}
+app_settings={'ASSETCATALOG_COMPILER_APPICON_NAME':'AppIcon','CODE_SIGN_STYLE':'Automatic','CURRENT_PROJECT_VERSION':'6','MARKETING_VERSION':'0.6.0','INFOPLIST_FILE':'Spector/Resources/Spector-Info.plist','GENERATE_INFOPLIST_FILE':'YES','INFOPLIST_KEY_CFBundleDisplayName':'Spector','INFOPLIST_KEY_LSApplicationCategoryType':'public.app-category.travel','INFOPLIST_KEY_NSLocationWhenInUseUsageDescription':'Spector uses your location for pickup or map centering on request, and for local test trips only after you start recording.','INFOPLIST_KEY_UIApplicationSceneManifest_Generation':'YES','INFOPLIST_KEY_UILaunchScreen_Generation':'YES','INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone':'UIInterfaceOrientationPortrait','PRODUCT_BUNDLE_IDENTIFIER':'app.spector.passenger','PRODUCT_NAME':'$(TARGET_NAME)','TARGETED_DEVICE_FAMILY':'1','SUPPORTED_PLATFORMS':'iphoneos iphonesimulator','SUPPORTS_MACCATALYST':'NO','LD_RUNPATH_SEARCH_PATHS':'$(inherited) @executable_path/Frameworks','SWIFT_EMIT_LOC_STRINGS':'NO'}
 app_config=configs('app',app_settings,app_settings)
 widget_settings={k:app_settings[k] for k in ('CURRENT_PROJECT_VERSION','MARKETING_VERSION','CODE_SIGN_STYLE','TARGETED_DEVICE_FAMILY','SUPPORTED_PLATFORMS','SUPPORTS_MACCATALYST','PRODUCT_NAME','SWIFT_EMIT_LOC_STRINGS')}
 widget_settings.update({

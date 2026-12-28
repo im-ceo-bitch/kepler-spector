@@ -409,5 +409,164 @@ pin.approachUnknown	Vehicle access is unclear	Подъезд машины не �
 pin.reviewNeeded	Choose another stop	Выбери другой вариант	اختر نقطة توقف أخرى
 active.approachRoute	Route to your pickup	Маршрут подачи к месту посадки	مسار السيارة إلى نقطة الركوب
 launch.title	Spector Maps	Карты Spector	خرائط سبيكتور
-launch.detail	Explore the published map. Connect your passenger session to request a ride.	Просматривай собственную карту Spector. Для заказа подключи пассажирскую сессию.	استكشف الخريطة المنشورة. اتصل بجلسة الراكب لطلب رحلة.
+launch.detail	Explore the offline map. Connect to the passenger service to request a ride.	Открой карту без интернета. Для заказа поездки подключись к пассажирскому сервису.	استكشف الخريطة دون إنترنت. اتصل بخدمة الركاب لطلب رحلة.
 launch.pairingDetail	The server is preselected. Use the passenger code provided by your operator to enable the test ride service.	Адрес сервера уже указан. Для тестовых поездок введи пассажирский код, выданный оператором.	تم تحديد الخادم مسبقًا. استخدم رمز الراكب الذي يقدمه المشغل لتفعيل خدمة الرحلات التجريبية.
+atlas.title	Spector Maps	Карты Spector	خرائط سبيكتور
+atlas.open	Explore map	Открыть карту	استكشاف الخريطة
+atlas.search	Address, street or place	Адрес, улица или место	عنوان أو شارع أو مكان
+atlas.town	Town	Город	مدينة
+atlas.clear	Clear search	Очистить поиск	مسح البحث
+atlas.hint	Enter at least two characters.	Введи хотя бы два символа.	أدخل حرفين على الأقل.
+atlas.none	No results in this region.	В этой зоне совпадений нет.	لا توجد نتائج في هذه المنطقة.
+atlas.unavailable	Regional map unavailable.	Карта региона недоступна.	خريطة المنطقة غير متاحة.
+atlas.uz-tashkent	Tashkent	Ташкент	طشقند
+atlas.sa-riyadh-ruh	Riyadh	Эр-Рияд	الرياض
+atlas.sa-national	Saudi Arabia · overview	Саудовская Аравия · обзор	السعودية · نظرة عامة
+atlas.day	Light map	Светлая карта	خريطة فاتحة
+atlas.night	Dark map	Тёмная карта	خريطة داكنة
+atlas.sources	Map sources	Источники карты	مصادر الخريطة
+atlas.layers	Map settings	Настройки карты	إعدادات الخريطة
+atlas.lang.en	English	English	English
+atlas.lang.ru	Русский	Русский	Русский
+atlas.lang.ar	العربية	العربية	العربية
+atlas.lang.uz-Latn	O‘zbekcha	O‘zbekcha	O‘zbekcha
+atlas.lang.uz-Cyrl	Ўзбекча	Ўзбекча	Ўзбекча
+atlas.road	Road	Дорога	طريق
+atlas.pin	Map point	Точка на карте	نقطة على الخريطة
+atlas.address	Address	Адрес	العنوان
+atlas.place	Place	Место	مكان
+atlas.hotel	Hotel	Гостиница	فندق
+atlas.hospital	Hospital	Больница	مستشفى
+atlas.airport	Airport	Аэропорт	مطار
+atlas.restaurant	Restaurant	Ресторан	مطعم
+atlas.cafe	Café	Кафе	مقهى
+atlas.shopping	Shop	Магазин	متجر
+atlas.taxi_stand	Mapped taxi stand	Стоянка такси на карте	موقف سيارات الأجرة على الخريطة
+atlas.city	City	Город	مدينة
+atlas.village	Village	Посёлок	قرية
+atlas.hamlet	Hamlet	Поселение	تجمع سكني
+atlas.building	Building	Здание	مبنى
+atlas.estimate	Estimated footprint	Расчётный контур	حدود مبنى تقديرية
+atlas.noAddress	No address linked to this building.	У здания нет связанного адреса.	لا يوجد عنوان مرتبط بهذا المبنى.
+atlas.textOnly	Directory address, unverified.	Адрес из справочника, без проверки.	عنوان الدليل غير مؤكد.
+atlas.entrance	Entrance	Вход	مدخل
+atlas.mainEntrance	Main entrance	Главный вход	المدخل الرئيسي
+atlas.linked	Possible road approach near this entrance.	У входа найден возможный подъезд.	يوجد طريق وصول محتمل قرب المدخل.
+atlas.unlinked	No approach found in the sample.	В выборке нет подъезда к этому входу.	لم يُعثر على طريق وصول ضمن العينة.
+atlas.uncertain	Walking access and stopping permission are unverified.	Проход и возможность остановки не проверены.	لم يتم التحقق من إمكانية المشي أو السماح بالتوقف.
+atlas.nearby	Nearby · straight-line distance	Рядом · по прямой	بالقرب · مسافة مباشرة
+atlas.metres	m	м	م
+atlas.observation.open	Report a map issue	Отметить ошибку карты	تسجيل ملاحظة على الخريطة
+atlas.observation.title	Map observation	Замечание к карте	ملاحظة على الخريطة
+atlas.observation.point	Selected map point	Выбранная точка карты	النقطة المحددة على الخريطة
+atlas.observation.category	Issue	Что проверить	نوع الملاحظة
+atlas.observation.address	Address	Адрес	العنوان
+atlas.observation.geometry	Building or road shape	Контур здания или дороги	شكل المبنى أو الطريق
+atlas.observation.entrance	Entrance	Вход	المدخل
+atlas.observation.label	Map label	Подпись на карте	التسمية على الخريطة
+atlas.observation.other	Other	Другое	أخرى
+atlas.observation.note	Note (optional)	Комментарий по желанию	ملاحظة اختيارية
+atlas.observation.invalid	Check the text and keep the note within 500 characters.	Проверьте текст и сократите комментарий до 500 знаков.	تحقق من النص واجعل الملاحظة في حدود 500 حرف.
+atlas.observation.privacy	The JSON file includes this point’s coordinates, map details and your note. No GPS or trip history is collected. Choose where to save the file. Leave out private information.	В JSON попадут координаты выбранной точки, сведения о карте и комментарий. GPS и история поездок не используются. Вы сами выбираете папку. Не указывайте личные данные.	يتضمن ملف JSON إحداثيات النقطة المحددة وتفاصيل الخريطة وملاحظتك. لا نجمع بيانات GPS أو سجل الرحلات. اختر مكان الحفظ وتجنب إضافة معلومات شخصية.
+atlas.observation.save	Save JSON to Files	Сохранить JSON в «Файлы»	حفظ ملف JSON في تطبيق الملفات
+atlas.observation.failed	Couldn’t save this observation. Check the selected point and try again.	Не удалось сохранить замечание. Проверьте выбранную точку и повторите попытку.	تعذر حفظ الملاحظة. تحقق من النقطة المحددة وحاول مجددًا.
+nav.title	Route simulation	Симуляция поездки	محاكاة رحلة
+nav.tools	Trip tools	Инструменты поездки	أدوات الرحلة
+nav.scenario.airport	Airport	Аэропорт	المطار
+nav.scenario.city	City	Город	المدينة
+nav.scenario.detour	Detour	Объезд	مسار بديل
+nav.warning	Simulated, accelerated playback. Do not use for driving.	Ускоренный показ тестовых данных. Не используй за рулём.	عرض مسرّع لبيانات تجريبية. لا تستخدمه أثناء القيادة.
+nav.failure	This route preview is unavailable for the current map.	Для этой версии карты предпросмотр недоступен.	معاينة المسار غير متاحة لإصدار الخريطة الحالي.
+nav.raw	GPS	Геопозиция	GPS
+nav.matched	Matched	На дороге	على الطريق
+nav.score	Score	Оценка	التقييم
+nav.follow	Follow position	Следить за точкой	متابعة الموقع
+nav.unfollow	Free camera	Свободная камера	تحريك الخريطة بحرية
+nav.alternative	Alternative	Другой путь	مسار آخر
+nav.back	Return to simulation	Вернуться к симуляции	العودة إلى المحاكاة
+nav.static	Without traffic	Без пробок	دون حركة المرور
+nav.m	m	м	م
+nav.state.acquiring	Locating	Поиск позиции	تحديد الموقع
+nav.state.uncertain	Position uncertain	Позиция неточная	الموقع غير مؤكد
+nav.state.tracking	On route	На маршруте	على المسار
+nav.state.deviating	Checking deviation	Проверка отклонения	التحقق من الانحراف
+nav.state.off_route	Off route	Вне маршрута	خارج المسار
+nav.state.rerouted	Route updated	Путь перестроен	تم تعديل المسار
+nav.state.arrived	End of route	Конец маршрута	نهاية المسار
+nav.move.depart	Depart	Начало движения	انطلاق
+nav.move.straight	Continue straight	Прямо	تابع للأمام
+nav.move.slight_left	Bear left	Левее	انحراف بسيط لليسار
+nav.move.left	Turn left	Налево	انعطاف لليسار
+nav.move.sharp_left	Sharp left	Резко налево	انعطاف حاد لليسار
+nav.move.slight_right	Bear right	Правее	انحراف بسيط لليمين
+nav.move.right	Turn right	Направо	انعطاف لليمين
+nav.move.sharp_right	Sharp right	Резко направо	انعطاف حاد لليمين
+nav.move.roundabout	Enter roundabout	Въезд на круг	دخول الدوار
+nav.move.exit_roundabout	Exit roundabout	Съезд с круга	الخروج من الدوار
+nav.move.arrive	Route ends	Конец пути	نهاية الطريق
+nav.withheld	No maneuver preview	Манёвр пока не показан	لا تتوفر معاينة للمناورة
+nav.end	Simulation complete	Симуляция завершена	اكتملت المحاكاة
+nav.voice	Preview the spoken instruction	Прослушать тестовую подсказку	معاينة التنبيه الصوتي
+nav.timeline	Timeline	Шкала времени	الخط الزمني
+nav.stop	Reset simulation	В начало симуляции	إعادة المحاكاة من البداية
+nav.previous	Previous sample	Предыдущая точка	النقطة السابقة
+nav.pause	Pause	Пауза	إيقاف مؤقت
+nav.play	Play	Воспроизвести	تشغيل
+nav.next	Next sample	Следующая точка	النقطة التالية
+field.title	Field test	Полевая проверка	اختبار ميداني
+field.safety	Set up while parked. Keep this screen open. Recording pauses when the app is inactive and ends on close.	Настрой всё на стоянке. Оставь экран открытым. При сворачивании запись приостановится, при закрытии экрана закончится.	اضبط الاختبار أثناء الوقوف وأبقِ الشاشة مفتوحة. يتوقف التسجيل مؤقتًا عند مغادرة التطبيق وينتهي عند إغلاق الشاشة.
+field.policy	Spector saves precise locations inside this region with time, accuracy, speed, heading and device motion source for map testing. This recording stays encrypted on this device. No upload or export. One trip, up to one hour.	Для проверки карты Spector сохранит точные координаты в регионе, время, точность, скорость, направление и источник геопозиции. Запись шифруется и остаётся на этом устройстве. Передача и экспорт отключены. Одна поездка до часа.	يخزّن Spector المواقع الدقيقة ضمن هذه المنطقة مع الوقت والدقة والسرعة والاتجاه ومصدر الموقع لاختبار الخريطة. يبقى السجل مشفرًا على هذا الجهاز دون رفع أو تصدير. رحلة واحدة لمدة ساعة كحد أقصى.
+field.retention	One encrypted trip per device. After 24 hours it is deleted on the next app activation or archive check. Anyone with access to this unlocked app can review it.	На устройстве хранится одна зашифрованная поездка. Через 24 часа она удалится при следующей активации приложения или проверке архива. Просмотр доступен каждому, кто может открыть приложение на разблокированном устройстве.	يُحفَظ سجل رحلة مشفر واحد على الجهاز. بعد ٢٤ ساعة يُحذَف عند تنشيط التطبيق أو مراجعة الأرشيف مجددًا. يمكن لمن يفتح التطبيق على الجهاز غير المقفل مراجعته.
+field.permission	Allow location while using Spector	Разрешить геолокацию при использовании	السماح بالموقع أثناء استخدام التطبيق
+field.consent	I agree to record this local test trip	Я согласен на локальную запись этой тестовой поездки	أوافق على تسجيل رحلة الاختبار هذه محليًا
+field.start	Start recording	Начать запись	بدء التسجيل
+field.recording	Recording	Идёт запись	جارٍ التسجيل
+field.paused	Recording paused	Запись приостановлена	التسجيل متوقف مؤقتًا
+field.resume	Resume recording	Продолжить запись	استئناف التسجيل
+field.stop	Stop and keep locally	Завершить и сохранить на устройстве	إنهاء وحفظ محلي
+field.samples	Location samples	Точки геопозиции	عينات الموقع
+field.confirm	Stop recording and permanently delete the local test trip?	Остановить запись и навсегда удалить тестовую поездку?	هل تريد إيقاف التسجيل وحذف رحلة الاختبار نهائيًا؟
+field.erase	Withdraw consent and delete	Отозвать согласие и удалить	سحب الموافقة والحذف
+field.archive	Local archive	Локальный архив	الأرشيف المحلي
+field.review	Review raw samples	Просмотреть исходные точки	عرض عينات الموقع الأصلية
+field.incomplete	Interrupted recording. Only saved events are available.	Запись прервана. Доступны только сохранённые события.	انقطع التسجيل. تتوفر الأحداث المحفوظة فقط.
+field.region	Open the original city and map release to inspect the points.	Для просмотра открой исходный город и версию карты.	افتح المدينة وإصدار الخريطة الأصليين لمراجعة النقاط.
+field.uncertain	Delayed or imprecise location	Устаревшая или неточная позиция	موقع متأخر أو غير دقيق
+field.simulated	Simulated system location	Система имитирует геопозицию	موقع يحاكيه النظام
+field.failure	Local archive unavailable. Capture is off.	Архив недоступен. Запись выключена.	الأرشيف المحلي غير متاح. التسجيل متوقف.
+field.limit	Time or sample limit reached. Recording stopped.	Достигнут лимит времени или точек. Запись завершена.	تم بلوغ حد الوقت أو العينات. انتهى التسجيل.
+field.denied	Location access is off.	Нет разрешения на геолокацию.	الوصول إلى الموقع غير مسموح.
+field.unavailable	Location unavailable. Recording paused.	Геопозиция недоступна. Запись приостановлена.	الموقع غير متاح. توقف التسجيل مؤقتًا.
+field.outside	Outside the selected region. Coordinates are omitted.	За пределами региона. Координаты не сохраняются.	خارج المنطقة المحددة. لا تُحفظ الإحداثيات.
+field.event.start	Recording started	Начало записи	بدء التسجيل
+field.event.sample	Location sample	Геопозиция	عينة موقع
+field.event.unavailable	Missing location	Нет геопозиции	الموقع غير متاح
+field.event.outside	Outside region	Вне региона	خارج المنطقة
+field.event.pause	Paused	Пауза	إيقاف مؤقت
+field.event.resume	Resumed	Возобновление	استئناف
+field.event.inactive	App inactive	Приложение неактивно	التطبيق غير نشط
+field.event.revoked	Permission withdrawn	Доступ отозван	سُحب الإذن
+field.event.limit	Recording limit	Лимит записи	حد التسجيل
+field.event.stop	Recording ended	Конец записи	نهاية التسجيل
+nav.endpoints	Pickup and drop-off	Посадка и высадка	الصعود والنزول
+nav.pickup	Pickup	Посадка	الصعود
+nav.dropoff	Drop-off	Высадка	النزول
+nav.request	Requested point	Выбранная точка	النقطة المطلوبة
+nav.projection	Road projection	Точка на дороге	إسقاط على الطريق
+nav.offset	Direct offset	По прямой	المسافة المباشرة
+nav.side	Side of travel	Сторона по ходу движения	الجانب وفق اتجاه السير
+nav.side.unknown	Unknown	Неизвестна	غير معروف
+nav.side.left	Left	Слева	يسار
+nav.side.right	Right	Справа	يمين
+nav.review.restricted_road	Road requires special review	Нужна проверка участка дороги	يتطلب الطريق مراجعة خاصة
+nav.review.far	Large offset from road	Далеко от дороги	بعيد عن الطريق
+nav.review.check_side	Check the side of the road	Проверь сторону дороги	تحقق من جانب الطريق
+nav.review.unverified	Access needs review	Доступ требует проверки	يجب التحقق من الوصول
+nav.stopWarning	Stopping permission and pedestrian access are unverified. The distance is a straight line.	Разрешение на остановку и пешеходный доступ не подтверждены. Расстояние показано по прямой.	لم يتم تأكيد السماح بالتوقف أو إمكانية وصول المشاة. المسافة بخط مستقيم.
+nav.cue.prepare	Approaching	Приближение	اقتراب
+nav.cue.now	Maneuver	Манёвр	مناورة
+nav.jump	Go to an event	К событию	الانتقال إلى حدث
+nav.jump.deviation	First deviation	Начало отклонения	أول انحراف
+nav.jump.reroute	Route update	Перестроение	تعديل المسار
+nav.jump.cue	Next voice cue	Следующая подсказка	التنبيه الصوتي التالي
+nav.jump.end	Last sample	Последняя точка	آخر عينة

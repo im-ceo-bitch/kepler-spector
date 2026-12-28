@@ -1,4 +1,6 @@
 import SwiftUI
+import UIKit
+import Combine
 
 @MainActor
 final class PassengerBootstrap: ObservableObject {
@@ -79,6 +81,9 @@ struct SpectorApp: App {
                     }.padding(24)
                 }
             }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                FieldVault.expireIfNeeded()
+            }
             .environmentObject(preferences)
             .environment(\.locale, preferences.locale)
             .environment(\.layoutDirection, preferences.direction)
@@ -88,7 +93,7 @@ struct SpectorApp: App {
     }
 }
 
-/// Public Spector cartography is usable before authorization. Ordering becomes
+/// Bundled Spector cartography is usable before authorization. Ordering becomes
 /// available only after the server validates the passenger session and map.
 @MainActor
 private struct PassengerWelcome: View {
@@ -107,7 +112,6 @@ private struct PassengerWelcome: View {
             .background(Color.spectorSurface)
             if let origin = try? PassengerOrigin(PassengerBootstrap.defaultOrigin) {
                 SpectorMapPreview(origin: origin, initialZoom: 14)
-                    .accessibilityIdentifier("launch.spectorMap")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Text(verbatim: SpectorCopy.text("map.spectorUnavailable", locale: locale))

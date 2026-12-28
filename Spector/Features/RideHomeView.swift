@@ -8,7 +8,7 @@ import UIKit
 private enum HomeSheet: Identifiable {
     case address(AddressTarget), payment, preferences, profile, fare(FareClass), review(BookingReview), safety
     case choose(HomeCategory?), shortcut(HomeShortcut, Bool), plans, connection
-    case confirmDestination(RidePlace)
+    case confirmDestination(RidePlace), atlas
     var id: String {
         switch self {
         case .address(let target): return "address-\(target)"
@@ -17,6 +17,7 @@ private enum HomeSheet: Identifiable {
         case .preferences: return "preferences"
         case .profile: return "profile"
         case .connection: return "connection"
+        case .atlas: return "atlas"
         case .fare(let fare): return "fare-\(fare.rawValue)"
         case .review(let review): return "review-\(review.quote.id)"
         case .safety: return "safety"
@@ -142,6 +143,10 @@ struct RideHomeView: View {
                 if store.isHome && ridePanelVisible && panelSelection != .large {
                     MapGlassControls {
                         HStack(spacing: 8) {
+                            if store.connection != nil {
+                                MapRoundButton(icon: "map", label: "atlas.title") { sheet = .atlas }
+                                    .accessibilityIdentifier("home.atlas")
+                            }
                             HomeReturnButton(viewport: store.viewport, recenter: store.centerOnDraft)
                             locationButton
                         }
@@ -437,6 +442,10 @@ struct RideHomeView: View {
             PaymentPicker(store: store).presentationDetents([.medium, .large]).presentationDragIndicator(.visible).presentationBackground(Color.spectorSurface)
         case .preferences:
             RidePreferencesView(store: store).presentationDetents([.medium, .large]).presentationDragIndicator(.visible).presentationBackground(Color.spectorSurface)
+        case .atlas:
+            SpectorAtlasBrowser(preferred: store.connection?.release.manifest.source.region)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
         case .connection:
             ProfileView(store: store, location: location, initialDestination: .diagnostics)
                 .presentationDetents([.large])

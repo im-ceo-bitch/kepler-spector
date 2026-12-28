@@ -5,7 +5,7 @@ import MapLibre
 import QuartzCore
 
 struct SpectorMapMarker: Hashable {
-    enum Kind: String, Hashable { case pickup, destination, vehicle, location }
+    enum Kind: String, Hashable { case pickup, destination, vehicle, location, rawFix, matchedFix }
     let point: GeoPoint
     let title: String
     var kind: Kind = .pickup
@@ -93,6 +93,8 @@ struct SpectorNativeMap: UIViewRepresentable {
     var onViewport: (GeoPoint, Double) -> Void = { _, _ in }
     var vehicleTitle = ""
     var reduceMotion = false
+    var atlasRegion: AtlasCatalog.Region? = nil
+    var onAtlasTap: ((AtlasHit) -> Void)? = nil
     var onStatus: (Bool) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
@@ -103,8 +105,24 @@ struct SpectorNativeMap: UIViewRepresentable {
         view.delegate = context.coordinator
         view.setCenter(camera.center.coordinate, zoomLevel: camera.zoom, animated: false)
         context.coordinator.lastCamera = camera
-        view.isPitchEnabled = false
-        view.accessibilityIdentifier = "ride.map"
+        view.isPitchEnabled = atlasRegion?.overview == false
+        view.accessibilityIdentifier = atlasRegion == nil ? "ride.map" : "atlas.canvas"
+        if let atlasRegion {
+            view.minimumZoomLevel = Double(atlasRegion.minzoom)
+            view.maximumZoomLevel = atlasRegion.overview ? 10 : 20
+            let b = atlasRegion.bounds
+            view.maximumScreenBounds = MLNCoordinateBounds(
+                sw: CLLocationCoordinate2D(latitude: b[1], longitude: b[0]),
+                ne: CLLocationCoordinate2D(latitude: b[3], longitude: b[2]))
+            if onAtlasTap != nil {
+                let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.atlasTap(_:)))
+                tap.cancelsTouchesInView = false
+                for case let other as UITapGestureRecognizer in view.gestureRecognizers ?? [] where other.numberOfTapsRequired > 1 {
+                    tap.require(toFail: other)
+                }
+                view.addGestureRecognizer(tap)
+            }
+        }
         return view
     }
     func updateUIView(_ view: MLNMapView, context: Context) {
@@ -157,6 +175,28 @@ struct SpectorNativeMap: UIViewRepresentable {
         private var previousZoom: Double?
 
         init(parent: SpectorNativeMap) { self.parent = parent }
+        @objc fileprivate func atlasTap(_ gesture: UITapGestureRecognizer) {
+            guard active, rendered, styleLoaded, !failed, !moving, gesture.state == .ended,
+                  let view = gesture.view as? MLNMapView, let region = parent.atlasRegion else { return }
+            let pixel = gesture.location(in: view)
+            let point = GeoPoint(view.convert(pixel, toCoordinateFrom: view))
+            guard region.contains(point) else { return }
+            let groups: [(String, Set<String>)] = region.overview
+                ? [("place", ["settlement-labels"]), ("road", ["highway-labels"])]
+                : [("place", ["overture-labels", "landmark-labels", "landmark-icons", "place-dots"]),
+                   ("address", ["house-numbers"]), ("building", ["buildings", "building-measured-height"]),
+                   ("estimate", ["estimated-footprints"]), ("place", ["settlement-labels"]), ("road", ["road-labels"])]
+            for (kind, layers) in groups {
+                guard let feature = view.visibleFeatures(at: pixel, styleLayerIdentifiers: layers).first else { continue }
+                let data = feature.attributes
+                let key = (data["osm_id"] as? String) ?? (data["source_id"] as? String)
+                let title = (data["name"] as? String) ?? (data["name_en"] as? String) ?? (data["name_ar"] as? String)
+                parent.onAtlasTap?(AtlasHit(id: key, kind: kind, title: title, point: point))
+                return
+            }
+            parent.onAtlasTap?(AtlasHit(id: nil, kind: "pin", title: nil, point: point))
+        }
+
         fileprivate func updateInsets(_ view: MLNMapView) {
             guard active, !failed, var insets = parent.viewportInsets, view.bounds.height > 0 else { return }
             // Do not fit an almost fully covered map into a zero-height strip.
@@ -330,9 +370,31 @@ struct SpectorNativeMap: UIViewRepresentable {
             guard let marker = annotation as? SpectorPointAnnotation else { return nil }
             let reuse = "spector-" + marker.kind.rawValue
             if let saved = mapView.dequeueReusableAnnotationImage(withIdentifier: reuse) { return saved }
+            if marker.kind == .rawFix || marker.kind == .matchedFix {
+                // Concentric symbols keep both fixes legible at exactly the same point.
+                let raw = marker.kind == .rawFix
+                let size: CGFloat = raw ? 28 : 14
+                let bounds = CGRect(x: 0, y: 0, width: size, height: size)
+                let image = UIGraphicsImageRenderer(size: bounds.size).image { _ in
+                    let path = UIBezierPath(ovalIn: bounds.insetBy(dx: 3, dy: 3))
+                    UIColor.white.setStroke()
+                    path.lineWidth = 6
+                    path.stroke()
+                    if raw {
+                        UIColor.systemOrange.setStroke()
+                        path.lineWidth = 3
+                        path.stroke()
+                    } else {
+                        UIColor.systemBlue.setFill()
+                        path.fill()
+                    }
+                }
+                return MLNAnnotationImage(image: image, reuseIdentifier: reuse)
+            }
             let symbol: String
             let fill: UIColor
             switch marker.kind {
+            case .rawFix, .matchedFix: return nil
             case .pickup: symbol = "circle.inset.filled"; fill = .black
             case .destination: symbol = "flag.fill"; fill = .black
             case .vehicle: symbol = "car.fill"; fill = .black
@@ -453,6 +515,20 @@ struct SpectorMapSurface: View {
 }
 
 struct SpectorMapPreview: View {
+    let origin: PassengerOrigin
+    var initialZoom: Double = 12
+    var useAtlas = true
+    var body: some View {
+        if useAtlas {
+            SpectorAtlasBrowser(compact: true)
+        } else {
+            SpectorServerPreview(origin: origin, initialZoom: initialZoom)
+        }
+    }
+}
+
+@MainActor
+private struct SpectorServerPreview: View {
     let origin: PassengerOrigin
     var initialZoom: Double = 12
     @Environment(\.locale) private var locale

@@ -1,1 +1,1 @@
-"NSLocationWhenInUseUsageDescription" = "Spector uses your location only when you request a pickup point or center the map.";
+"NSLocationWhenInUseUsageDescription" = "Spector uses your location for pickup or map centering on request, and for local test trips only after you start recording.";

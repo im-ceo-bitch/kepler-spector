@@ -1124,7 +1124,7 @@ private struct BackendStatusView: View {
                 SpectorPrimaryButton(title: "backend.check", busy: checking != nil, enabled: endpoint != nil) { check() }
                 if let origin = try? PassengerOrigin(url) {
                     NavigationLink {
-                        SpectorMapPreview(origin: origin)
+                        SpectorMapPreview(origin: origin, useAtlas: false)
                     } label: {
                         SettingsActionLabel(title: "map.spectorPreview", symbol: "map")
                     }.buttonStyle(SpectorPressStyle())

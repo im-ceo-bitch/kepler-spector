@@ -41,6 +41,61 @@ for swift in root.glob('SpectorRideWidget/*.swift'):
     ref='build:widget:'+swift.relative_to(root).as_posix()
     edge('phase:widget:sources',ref)
     edge('phase:app:sources',ref,False)
+edge('phase:app:resources','build:atlas')
+edge('build:atlas','file:SpectorAtlas')
+edge('phase:widget:resources','build:atlas',False)
+# Local DB files are Xcode resources, not localization keys. Check every byte
+# before packaging and reject extra hidden payloads or a different map release.
+atlas=root/'Spector/Resources/SpectorAtlas'
+sums=atlas/'SHA256SUMS'
+assert sums.is_file() and not sums.is_symlink()
+members={}
+for line in sums.read_text().splitlines():
+    sha,name=line.split('  ',1)
+    assert re.fullmatch(r'[0-9a-f]{64}',sha) and name not in members
+    path=atlas/name
+    assert path.resolve().is_relative_to(atlas.resolve()) and path.is_file() and not path.is_symlink(), name
+    with path.open('rb') as stream:
+        digest=hashlib.sha256()
+        for chunk in iter(lambda:stream.read(1024*1024),b''):
+            digest.update(chunk)
+    assert digest.hexdigest()==sha, name
+    members[name]=sha
+assert set(members)=={f.relative_to(atlas).as_posix() for f in atlas.rglob('*') if f.is_file() and f!=sums and f.name!='.DS_Store'}
+catalog=json.loads((atlas/'atlas.json').read_text())
+assert catalog['schema']==1 and len(catalog['regions'])==3
+assert {region['id'] for region in catalog['regions']}=={'uz-tashkent','sa-riyadh-ruh','sa-national'}
+for region in catalog['regions']:
+    assert region['mbtiles_sha256']==members[region['id']+'/map.mbtiles']
+    for code in region['locales']:
+        for suffix in ('','-dark'):
+            assert f"{region['id']}/style-{code}{suffix}.json" in members
+print(f'PASS: verified {len(members)} immutable Spector atlas resources in the app target.')
+# MAPS-07/08. The field archive can never be part of the navigation bundle.
+edge('phase:app:resources','build:navigation')
+edge('build:navigation','file:SpectorNavigation')
+edge('phase:widget:resources','build:navigation',False)
+nav=root/'Spector/Resources/SpectorNavigation'
+assert {f.name for f in nav.iterdir() if f.name!='.DS_Store'}=={'SHA256SUMS','scenarios.json'}
+assert all(f.is_file() and not f.is_symlink() for f in nav.iterdir())
+payload=(nav/'scenarios.json').read_bytes()
+assert 0 < len(payload) <= 16_777_216
+assert (nav/'SHA256SUMS').read_text()==hashlib.sha256(payload).hexdigest()+'  scenarios.json\n'
+package=json.loads(payload)
+assert package['schema']==1 and len(package['scenarios'])==6
+pilots={r['id']:r['graph_sha256'] for r in catalog['regions'] if r['id']!='sa-national'}
+assert {(s['region'],s['id']) for s in package['scenarios']}=={(region,kind) for region in pilots for kind in ('city','airport','detour')}
+for trip in package['scenarios']:
+    assert trip['graph_sha256']==pilots[trip['region']]
+    assert trip['frames'][-1]['state']=='arrived' and trip['frames'][0]['route']==0
+    assert bool([f for f in trip['frames'] if f['state']=='rerouted'])==(trip['id']=='detour')
+    for plan in trip['routes']:
+        assert plan['time_model']=='static'
+        assert not plan['pickup']['stopping_verified'] and not plan['dropoff']['stopping_verified']
+    for frame in trip['frames']:
+        assert 0<=frame['route']<len(trip['routes'])
+        assert not frame['cue'] or frame['state']=='tracking' and frame['matched'] is not None
+print('PASS: six bundled Rust simulations, graph pins, restricted guidance and application-only resources.')
 edge('phase:widget:resources','build:widget:strings')
 edge('phase:widget:resources','build:widget:assets')
 edge('build:widget:strings','variant:Localizable.strings')
@@ -136,7 +191,7 @@ assert all(f'{k}: CGFloat = {v}' in design for k,v in [('compact',28),('card',36
 
 # Carefully limit matching to localization families to avoid SF Symbols/product IDs.
 pattern=re.compile(r'"((?:home|plan|pin|activity|active|common|map|panel|address|location|fare|route|payment|preferences|preference|order|ride\.phase|safety|profile|settings|appearance|language|history|privacy|support|backend|demo|error|booking)\.[A-Za-z][\w.]*)"')
-ignore={'home.category.','map.layers.3d','location.fill','location.slash','location.circle.fill','fare.','address.','fare.standard','fare.comfort','fare.business','preference.','ride.phase.','appearance.','ride.map','ride.book','settings.root','settings.open','booking.panel','booking.destination','booking.reverse','booking.addStop','booking.fareDetails','booking.payment','booking.wishes','booking.search','booking.addressError','booking.reviewScreen','booking.submissionError','booking.confirm','booking.refreshOffer','booking.activeStatus','booking.checkoutAction'}
+ignore={'map.mbtiles','home.category.','map.layers.3d','location.fill','location.slash','location.circle.fill','fare.','address.','fare.standard','fare.comfort','fare.business','preference.','ride.phase.','appearance.','ride.map','ride.book','settings.root','settings.open','booking.panel','booking.destination','booking.reverse','booking.addStop','booking.fareDetails','booking.payment','booking.wishes','booking.search','booking.addressError','booking.reviewScreen','booking.submissionError','booking.confirm','booking.refreshOffer','booking.activeStatus','booking.checkoutAction'}
 missing=set()
 for phase in ['searching','assigned','arrived','inProgress','completed','cancelled']:
     assert 'ride.phase.'+phase in keys
@@ -165,6 +220,19 @@ atlas=resources/'Assets.xcassets/SpectorHomeAtlas.imageset/art.png'
 assert struct.unpack('>II',atlas.read_bytes()[16:24])==(1122,1402)
 for model in ['HomeCatalog','TripPlan']:
     assert 'Spector/Core/'+model+'.swift' in project
+for path in root.glob('Spector/**/*.swift'):
+    for key in re.findall(r'"((?:nav|field)\.[a-zA-Z][\w.]*)"',path.read_text()):
+        if not key.endswith('.') and key not in keys and key not in {'nav.scenario','nav.close','nav.state','field.launch','nav.launch'}:
+            missing.add(key)
+for trip in package['scenarios']:
+    for frame in trip['frames']:
+        assert 'nav.state.'+frame['state'] in keys
+    for plan in trip['routes']:
+        for event in plan['maneuvers']:
+            assert 'nav.move.'+event['kind'] in keys
+for lang in ('en','ru','ar'):
+    assert 'NSLocationWhenInUseUsageDescription' in (resources/(lang+'.lproj')/'InfoPlist.strings').read_text()
+assert 'UIBackgroundModes' not in info and 'NSLocationAlways' not in project
 assert not missing,f'Missing or ambiguous localization keys: {missing}'
 # Stage 02: one explicit copy catalog in both app and Live Activity.
 edge('phase:widget:sources','build:widget:copy')

@@ -1,1 +1,1 @@
-"NSLocationWhenInUseUsageDescription" = "يستخدم Spector موقعك فقط عندما تطلب نقطة الانطلاق أو توسيط الخريطة.";
+"NSLocationWhenInUseUsageDescription" = "يستخدم Spector موقعك لاختيار نقطة الانطلاق أو توسيط الخريطة عند الطلب، ولتسجيل رحلات الاختبار محليًا فقط بعد موافقتك وبدء التسجيل.";
