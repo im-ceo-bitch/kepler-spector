@@ -49,6 +49,14 @@ for name in ('SpectorAtlas','SpectorRouting'):
     assert '$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/'+name in stager
     assert not any('isa = PBXBuildFile;' in line and obj('file:'+name)[0] in line for line in project.splitlines())
 assert 'stage_maps11.py' in stager and 'road_pack11.py' in stager
+for direction, assets in (
+    ('Inputs', ('SpectorAtlas/uz-tashkent/map.mbtiles', 'SpectorRouting/sa-riyadh-ruh.sgr')),
+    ('Outputs', ('SpectorAtlas/uz-tashkent/map.sdz', 'SpectorRouting/sa-riyadh-ruh.sgrz')),
+):
+    filename=f'Spector.xcodeproj/MapStaging{direction}.xcfilelist'
+    assert '$(SRCROOT)/'+filename in stager
+    staged_paths=(root/filename).read_text().splitlines()
+    assert all(any(line.endswith('/'+asset) for line in staged_paths) for asset in assets)
 assert project.count('$(inherited) SPECTOR_COMPACT_ASSETS') == 2
 assert 'SpectorRoadUnpack.h' in (root/'Spector/Features/DriveBridge.h').read_text()
 for name in ('stage_maps11.py','road_pack11.py'): assert (root/'scripts'/name).is_file()

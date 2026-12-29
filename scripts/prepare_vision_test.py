@@ -11,6 +11,7 @@ import itertools
 import json
 from pathlib import Path
 import re
+import runpy
 import shutil
 import sqlite3
 import tempfile
@@ -111,7 +112,7 @@ def copy_project(out, base, pin, game):
         require(not (ROOT / name).is_symlink(), f"Unexpected symbolic link {name}")
         shutil.copytree(ROOT / name, out / name, ignore=ignore)
     (out / "scripts").mkdir()
-    for name in ("stage_maps11.py", "road_pack11.py"):
+    for name in ("stage_maps11.py", "road_pack11.py", "generate_project.py"):
         script = ROOT / "scripts" / name
         require(script.is_file() and not script.is_symlink(), f"Missing build tool {name}")
         shutil.copy2(script, out / "scripts" / name)
@@ -154,6 +155,7 @@ def copy_project(out, base, pin, game):
         (drive / "origin.txt").write_text(game)
     else:
         check_drive(drive_inputs(), drive, pins=True)
+    runpy.run_path(str(out / "scripts/generate_project.py"), run_name="__main__")
     size = sum(p.stat().st_size for p in resources.rglob("*") if p.is_file())
     print("Debug resource files:", size, "bytes before compilation, signing and App Store processing")
 

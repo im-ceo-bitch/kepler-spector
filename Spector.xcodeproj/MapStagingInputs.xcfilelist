@@ -1,0 +1,87 @@
+$(SRCROOT)/Spector/Resources/SpectorAtlas/NOTO-CJK-LICENSE.txt
+$(SRCROOT)/Spector/Resources/SpectorAtlas/NOTO-CORE-LICENSE.txt
+$(SRCROOT)/Spector/Resources/SpectorAtlas/SHA256SUMS
+$(SRCROOT)/Spector/Resources/SpectorAtlas/atlas.json
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-national
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-national/glyphs
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-national/glyphs/Spector Sans Regular
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-national/glyphs/Spector Sans Regular/0-255.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-national/glyphs/Spector Sans Regular/1536-1791.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-national/glyphs/Spector Sans Regular/256-511.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-national/glyphs/Spector Sans Regular/512-767.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-national/glyphs/Spector Sans Regular/64256-64511.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-national/glyphs/Spector Sans Regular/64512-64767.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-national/glyphs/Spector Sans Regular/64768-65023.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-national/glyphs/Spector Sans Regular/65024-65279.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-national/glyphs/Spector Sans Regular/768-1023.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-national/glyphs/Spector Sans Regular/8192-8447.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-national/map.mbtiles
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-national/style-ar-dark.json
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-national/style-ar.json
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-national/style-en-dark.json
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-national/style-en.json
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-riyadh-ruh
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-riyadh-ruh/glyphs
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-riyadh-ruh/glyphs/Spector Sans Regular
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-riyadh-ruh/glyphs/Spector Sans Regular/0-255.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-riyadh-ruh/glyphs/Spector Sans Regular/1024-1279.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-riyadh-ruh/glyphs/Spector Sans Regular/1536-1791.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-riyadh-ruh/glyphs/Spector Sans Regular/2304-2559.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-riyadh-ruh/glyphs/Spector Sans Regular/256-511.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-riyadh-ruh/glyphs/Spector Sans Regular/64256-64511.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-riyadh-ruh/glyphs/Spector Sans Regular/64512-64767.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-riyadh-ruh/glyphs/Spector Sans Regular/64768-65023.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-riyadh-ruh/glyphs/Spector Sans Regular/65024-65279.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-riyadh-ruh/glyphs/Spector Sans Regular/7680-7935.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-riyadh-ruh/glyphs/Spector Sans Regular/8192-8447.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-riyadh-ruh/map.mbtiles
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-riyadh-ruh/sprite.json
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-riyadh-ruh/sprite.png
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-riyadh-ruh/sprite@2x.json
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-riyadh-ruh/sprite@2x.png
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-riyadh-ruh/style-ar-dark.json
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-riyadh-ruh/style-ar.json
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-riyadh-ruh/style-en-dark.json
+$(SRCROOT)/Spector/Resources/SpectorAtlas/sa-riyadh-ruh/style-en.json
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/glyphs
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/0-255.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/1024-1279.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/1536-1791.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/19968-20223.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/20224-20479.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/20992-21247.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/22016-22271.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/256-511.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/25856-26111.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/26368-26623.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/27648-27903.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/28160-28415.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/32256-32511.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/32768-33023.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/36608-36863.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/512-767.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/64256-64511.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/64512-64767.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/64768-65023.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/65024-65279.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/768-1023.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/8192-8447.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/8448-8703.pbf
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/map.mbtiles
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/sprite.json
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/sprite.png
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/sprite@2x.json
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/sprite@2x.png
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/style-en-dark.json
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/style-en.json
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/style-ru-dark.json
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/style-ru.json
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/style-uz-Cyrl-dark.json
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/style-uz-Cyrl.json
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/style-uz-Latn-dark.json
+$(SRCROOT)/Spector/Resources/SpectorAtlas/uz-tashkent/style-uz-Latn.json
+$(SRCROOT)/Spector/Resources/SpectorRouting/SHA256SUMS
+$(SRCROOT)/Spector/Resources/SpectorRouting/sa-riyadh-ruh.sgr
+$(SRCROOT)/Spector/Resources/SpectorRouting/uz-tashkent.sgr

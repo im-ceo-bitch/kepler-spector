@@ -1,0 +1,87 @@
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/NOTO-CJK-LICENSE.txt
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/NOTO-CORE-LICENSE.txt
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/SHA256SUMS
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/atlas.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-national
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-national/glyphs
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-national/glyphs/Spector Sans Regular
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-national/glyphs/Spector Sans Regular/0-255.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-national/glyphs/Spector Sans Regular/1536-1791.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-national/glyphs/Spector Sans Regular/256-511.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-national/glyphs/Spector Sans Regular/512-767.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-national/glyphs/Spector Sans Regular/64256-64511.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-national/glyphs/Spector Sans Regular/64512-64767.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-national/glyphs/Spector Sans Regular/64768-65023.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-national/glyphs/Spector Sans Regular/65024-65279.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-national/glyphs/Spector Sans Regular/768-1023.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-national/glyphs/Spector Sans Regular/8192-8447.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-national/map.mbtiles
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-national/style-ar-dark.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-national/style-ar.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-national/style-en-dark.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-national/style-en.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-riyadh-ruh
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-riyadh-ruh/glyphs
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-riyadh-ruh/glyphs/Spector Sans Regular
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-riyadh-ruh/glyphs/Spector Sans Regular/0-255.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-riyadh-ruh/glyphs/Spector Sans Regular/1024-1279.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-riyadh-ruh/glyphs/Spector Sans Regular/1536-1791.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-riyadh-ruh/glyphs/Spector Sans Regular/2304-2559.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-riyadh-ruh/glyphs/Spector Sans Regular/256-511.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-riyadh-ruh/glyphs/Spector Sans Regular/64256-64511.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-riyadh-ruh/glyphs/Spector Sans Regular/64512-64767.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-riyadh-ruh/glyphs/Spector Sans Regular/64768-65023.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-riyadh-ruh/glyphs/Spector Sans Regular/65024-65279.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-riyadh-ruh/glyphs/Spector Sans Regular/7680-7935.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-riyadh-ruh/glyphs/Spector Sans Regular/8192-8447.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-riyadh-ruh/map.mbtiles
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-riyadh-ruh/sprite.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-riyadh-ruh/sprite.png
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-riyadh-ruh/sprite@2x.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-riyadh-ruh/sprite@2x.png
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-riyadh-ruh/style-ar-dark.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-riyadh-ruh/style-ar.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-riyadh-ruh/style-en-dark.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/sa-riyadh-ruh/style-en.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/glyphs
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/0-255.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/1024-1279.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/1536-1791.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/19968-20223.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/20224-20479.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/20992-21247.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/22016-22271.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/256-511.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/25856-26111.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/26368-26623.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/27648-27903.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/28160-28415.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/32256-32511.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/32768-33023.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/36608-36863.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/512-767.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/64256-64511.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/64512-64767.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/64768-65023.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/65024-65279.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/768-1023.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/8192-8447.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/glyphs/Spector Sans Regular/8448-8703.pbf
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/map.sdz
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/sprite.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/sprite.png
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/sprite@2x.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/sprite@2x.png
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/style-en-dark.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/style-en.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/style-ru-dark.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/style-ru.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/style-uz-Cyrl-dark.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/style-uz-Cyrl.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/style-uz-Latn-dark.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorAtlas/uz-tashkent/style-uz-Latn.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorRouting/SHA256SUMS
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorRouting/sa-riyadh-ruh.sgrz
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SpectorRouting/uz-tashkent.sgrz
