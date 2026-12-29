@@ -629,3 +629,30 @@ drive.front	Front camera	Вид спереди	من الأمام
 drive.quarter	Three-quarter view	Вид в три четверти	زاوية ثلاثة أرباع
 drive.soundHorn	Enable sound and honk	Включить звук и подать сигнал	تشغيل الصوت وإطلاق البوق
 drive.adjust	Double-tap to press or release. Swipe up or down to adjust.	Дважды коснитесь, чтобы нажать или отпустить кнопку. Смахните вверх или вниз, чтобы изменить силу нажатия.	اضغط مرتين للضغط أو التحرير. اسحب لأعلى أو لأسفل لضبط الشدة.
+journey.open	Plan a route	Маршрут	تخطيط مسار
+journey.begin	Find a place or tap the map	Найди место или нажми на карту	ابحث عن مكان أو اضغط على الخريطة
+journey.from	From here	Отсюда	من هنا
+journey.to	To here	Сюда	إلى هنا
+journey.pickStart	Choose a starting point	Выбери точку отправления	اختر نقطة الانطلاق
+journey.pickEnd	Choose a destination	Выбери, куда ехать	اختر الوجهة
+journey.swap	Swap start and destination	Поменять точки местами	تبديل نقطتي الانطلاق والوصول
+journey.clear	Clear route	Сбросить маршрут	مسح المسار
+journey.door	Selected entrance	Выбранный вход	المدخل المحدد
+journey.fit	Show entire route	Показать весь маршрут	عرض المسار بالكامل
+journey.calculating	Finding a route…	Строим маршрут…	جارٍ حساب المسار…
+journey.estimate	Offline estimate without traffic	Примерное время без учёта пробок	وقت تقديري دون احتساب الازدحام
+journey.gaps	Distance to road at start / end	До дороги в начале / конце	المسافة إلى الطريق عند البداية / النهاية
+journey.error.tooClose	Choose points at least 15 m apart.	Выбери точки на расстоянии хотя бы 15 м друг от друга.	اختر نقطتين تفصل بينهما مسافة ١٥ مترًا على الأقل.
+journey.error.unavailable	The local road data could not be read.	Не удалось открыть данные дорог.	تعذرت قراءة بيانات الطرق المحلية.
+journey.error.outsideCoverage	Choose both points in this city.	Выбери обе точки в пределах этого города.	اختر النقطتين داخل هذه المدينة.
+journey.error.noRoad	Try a point closer to a road.	Перенеси точку ближе к дороге.	اختر نقطة أقرب إلى الطريق.
+journey.error.noRoute	No driving route found. Try another entrance.	Не удалось найти проезд. Попробуй другой вход.	تعذر إيجاد مسار بالسيارة. جرّب مدخلًا آخر.
+journey.error.budget	Try a shorter route.	Попробуй более короткий маршрут.	جرّب مسارًا أقصر.
+journey.browse	Choose in Spector Maps	Выбрать в Spector Maps	اختر في خرائط Spector
+journey.verifyStart	Check pickup point	Проверить точку посадки	التحقق من نقطة الركوب
+journey.verifyEnd	Check destination	Проверить точку назначения	التحقق من الوجهة
+journey.outside	Outside the service area	Вне зоны заказа	خارج نطاق الخدمة
+journey.overview	For driving routes, select Riyadh or Tashkent.	Для маршрута выбери Эр-Рияд или Ташкент.	للمسارات بالسيارة اختر الرياض أو طشقند.
+journey.priority	Route preference	Выбор маршрута	تفضيل المسار
+journey.time	By time	По времени	حسب الوقت
+journey.distance	By distance	По расстоянию	حسب المسافة

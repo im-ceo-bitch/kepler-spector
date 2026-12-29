@@ -33,7 +33,7 @@ for target in ['app','widget']:
     edge('build:'+target+':attributes','file:RideActivityAttributes.swift')
     for cfg in ('Debug','Release'):
         settings=obj('cfg:'+target+':'+cfg)[1]
-        assert 'MARKETING_VERSION = "0.6.0"' in settings and 'CURRENT_PROJECT_VERSION = "6"' in settings
+        assert 'MARKETING_VERSION = "0.8.0"' in settings and 'CURRENT_PROJECT_VERSION = "8"' in settings
         if target=='widget':
             assert 'APPLICATION_EXTENSION_API_ONLY = "YES"' in settings
             assert 'app.spector.passenger.RideActivity' in settings
@@ -75,6 +75,27 @@ print(f'PASS: verified {len(members)} immutable Spector atlas resources in the a
 edge('phase:app:resources','build:navigation')
 edge('build:navigation','file:SpectorNavigation')
 edge('phase:widget:resources','build:navigation',False)
+# Offline point-to-point planning belongs solely to the passenger app.
+edge('phase:app:resources','build:routing')
+edge('build:routing','file:SpectorRouting')
+edge('phase:widget:resources','build:routing',False)
+routing=root/'Spector/Resources/SpectorRouting'
+cities={r['id']:r for r in json.loads((root/'Spector/Resources/SpectorAtlas/atlas.json').read_text())['regions'] if r.get('graph_sha256')}
+assert set(cities)=={'uz-tashkent','sa-riyadh-ruh'}
+assert {f.name for f in routing.iterdir() if f.name!='.DS_Store'}=={'SHA256SUMS',*(city+'.sgr' for city in cities)}
+assert all(f.is_file() and not f.is_symlink() for f in routing.iterdir())
+route_hashes=[]
+for city,row in sorted(cities.items()):
+    graph=(routing/(city+'.sgr')).read_bytes()
+    assert 128<len(graph)<90*1024*1024 and graph[:8]==b'SPCTRT01'
+    assert graph[8:40].hex()==row['graph_sha256'] and graph[40:72].hex()==row['archive_sha256']
+    assert graph[72:88].rstrip(bytes(1)).decode()==city
+    digest=hashlib.sha256(graph).hexdigest()
+    assert f'"{city}": "{digest}"' in (root/'Spector/Core/AtlasRouting.swift').read_text()
+    route_hashes.append(digest+'  '+city+'.sgr')
+assert (routing/'SHA256SUMS').read_text().splitlines()==route_hashes
+del graph
+print('PASS: two offline route graphs bound to the app, city releases, and pinned digests.')
 edge('phase:app:resources','build:drive')
 edge('phase:widget:resources','build:drive',False)
 edge('build:drive','file:SpectorDrive')
@@ -222,7 +243,7 @@ for name in ['SpectorMark','SpectorMarkDark']:
     assert (resources/'Assets.xcassets'/f'{name}.imageset/mark.png').stat().st_size>0
 for name in ['03-white-wordmark.png','04-black-wordmark.png']:
     assert (root/'docs/brand-sources'/name).stat().st_size>0
-assert 'MARKETING_VERSION = "0.6.0"' in project and 'CURRENT_PROJECT_VERSION = "6"' in project
+assert 'MARKETING_VERSION = "0.8.0"' in project and 'CURRENT_PROJECT_VERSION = "8"' in project
 assert 'SpectorRootView(store: trip, location: location)' in (root/'Spector/App/SpectorApp.swift').read_text()
 assert 'ProgressiveMapBlur()' in (root/'Spector/Features/RideHomeView.swift').read_text()
 native=(root/'Spector/Design/NativeRidePresentation.swift').read_text()
