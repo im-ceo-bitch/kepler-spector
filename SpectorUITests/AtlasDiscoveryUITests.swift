@@ -7,6 +7,8 @@ final class AtlasDiscoveryUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-language", language, "-isolatedUnpairedUITest"]
         app.launch()
+        XCTAssertTrue(app.buttons["home.atlas"].waitForExistence(timeout: 12))
+        app.buttons["home.atlas"].tap()
         ready(app.buttons["atlas.search"])
         return app
     }

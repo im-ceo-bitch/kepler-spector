@@ -1,17 +1,20 @@
 import Foundation
 
-/// Only the two geographic hints survive the switch to passenger mode. This
+/// Only geographic hints and an optional class preference survive sign-in. This
 /// type deliberately has no quote, route, service credential or persistence.
 struct AtlasTaxiIntent: Equatable, Sendable {
     let origin: AtlasStop?
     let destination: AtlasStop
 
-    init?(_ journey: AtlasJourney) {
+    let preferredFare: FareClass?
+
+    init?(_ journey: AtlasJourney, preferredFare: FareClass? = nil) {
         guard let end = journey.end, end.regionID != "sa-national",
               journey.start.map({ $0.regionID == end.regionID && !$0.point.represents(end.point) }) ?? true
         else { return nil }
         origin = journey.start
         destination = end
+        self.preferredFare = preferredFare
     }
 }
 

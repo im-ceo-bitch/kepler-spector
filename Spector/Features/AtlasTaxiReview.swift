@@ -99,6 +99,9 @@ struct AtlasTaxiReview: View {
                         TripInlineNotice(title: "taxi.outside", symbol: "map", warning: true)
                             .accessibilityIdentifier("taxi.outside")
                     } else {
+                        if let preferred = transfer.intent.preferredFare, !store.supportedFares.contains(preferred) {
+                            TripInlineNotice(title: "passenger.changeClass", symbol: "car.side", warning: true)
+                        }
                         Text(verbatim: copy("taxi.check")).font(.headline)
                         TripCard {
                             VStack(spacing: 12) {

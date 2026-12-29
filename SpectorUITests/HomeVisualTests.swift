@@ -10,10 +10,16 @@ final class HomeVisualTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-isolatedUnpairedUITest"]
         app.launch()
+        XCTAssertTrue(app.buttons["booking.search"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["home.card.comfort"].exists)
+        XCTAssertTrue(app.buttons["home.card.business"].exists)
+        XCTAssertTrue(app.buttons["home.call"].exists)
+        XCTAssertFalse(app.buttons["atlas.region"].exists)
+        XCTAssertFalse(app.buttons["launch.connect"].exists)
+        XCTAssertFalse(app.secureTextFields["launch.code"].exists)
+        app.buttons["settings.open"].tap()
         let connect = app.buttons["launch.connect"]
         XCTAssertTrue(connect.waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["booking.search"].exists)
-        XCTAssertFalse(app.otherElements["ride.map"].exists)
         XCTAssertFalse(app.textFields["launch.origin"].exists)
         XCTAssertFalse(app.secureTextFields["launch.code"].exists)
         connect.tap()
@@ -32,6 +38,41 @@ final class HomeVisualTests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["launch.format"].exists)
         XCTAssertFalse(app.buttons["launch.submit"].isEnabled)
         app.buttons["launch.close"].tap()
+    }
+
+    @MainActor
+    func testInlineMapSwitchKeepsClassAndDraft() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-language", "en",
+                               "-isolatedUnpairedUITest", "-spector.passenger.basemap", "spector"]
+        app.launch()
+        let request = app.buttons["home.call"]
+        XCTAssertTrue(request.waitForExistence(timeout: 10))
+        request.tap()
+        let business = app.buttons["fare.business"]
+        XCTAssertTrue(business.waitForExistence(timeout: 8))
+        business.tap()
+        XCTAssertTrue(business.isSelected)
+        let picker = app.segmentedControls["ride.provider"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 8))
+        picker.buttons.element(boundBy: 1).tap()
+        XCTAssertTrue(app.descendants(matching: .any)["ride.appleMap"].waitForExistence(timeout: 10))
+        XCTAssertTrue(business.isSelected)
+        XCTAssertTrue(app.buttons["booking.call"].exists)
+        XCTAssertFalse(app.buttons["apple.return"].exists)
+        XCTAssertFalse(app.secureTextFields["launch.code"].exists)
+        picker.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.descendants(matching: .any)["atlas.canvas"].waitForExistence(timeout: 16))
+        XCTAssertTrue(business.isSelected)
+        app.buttons["booking.call"].tap()
+        XCTAssertTrue(app.textFields["address.query"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.secureTextFields["launch.code"].exists)
+        app.buttons["guest.center"].tap()
+        XCTAssertTrue(app.buttons["booking.call"].waitForExistence(timeout: 8))
+        XCTAssertTrue(business.isSelected)
+        app.buttons["booking.call"].tap()
+        XCTAssertTrue(app.textFields["address.query"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.secureTextFields["launch.code"].exists)
     }
 
     @MainActor

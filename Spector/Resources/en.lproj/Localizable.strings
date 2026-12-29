@@ -1043,6 +1043,8 @@
 "pin.walkPart" = "The dotted line shows only the known part of the walk.";
 "taxi.detour" = "The road takes a long detour. Check both stops before booking.";
 "taxi.showDetour" = "View the full taxi route";
+"passenger.signInFare" = "Sign in to see fares";
+"passenger.changeClass" = "The operator doesn’t offer this class. Choose an available class before confirming.";
 "passenger.taxi" = "Taxi";
 "passenger.format" = "Paste the full code of 64 characters using 0–9 and a–f.";
 "passenger.rejected" = "This code is invalid or expired. Ask your taxi operator for a new one.";

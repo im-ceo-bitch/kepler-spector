@@ -30,8 +30,17 @@ assert 'expected_total_halalas: request.quote.total.minorUnits' in service
 assert 'pickupMinutes: 0' in service and 'Premium is not Electric' in client
 assert 'case "assigned", "accepted": phase = .assigned' in service
 assert 'PassengerKeychain.read()' in app and 'state = .secureUnavailable' in app
-assert 'state = .unpaired' in app and 'PassengerWelcome(bootstrap: bootstrap)' in app
-assert 'SpectorAtlasBrowser(launch: true)' in app
+assert 'state = .unpaired' in app and 'PassengerWelcome(bootstrap: bootstrap, location: location)' in app
+guest = read("Spector/Features/PassengerWelcome.swift")
+panel = read("Spector/Features/PassengerBookingPanel.swift")
+assert 'SpectorAtlasBrowser(launch: true)' not in app + guest
+assert 'NativeRidePresentation(' in guest and 'HomePanel(' in guest and 'PassengerBookingPanel(' in guest
+assert 'HomeArtwork()' in guest and 'FareCard(' in panel
+assert 'PassengerMapSwitch(provider:' in home and 'PassengerMapSwitch(provider:' in guest
+assert 'PassengerConnectSheet' not in app + guest and 'PassengerAccessForm(' in panel
+assert 'guard let intent = draft.intent' in panel
+assert 'try bootstrap.connect(connection, taxi: taxi)' in app
+assert not any(key in panel + guest for key in ['DemoRideService(', 'FareQuote(', 'BookingRequest(', 'MobileRideService('])
 assert 'try PassengerKeychain.save(connection)' in app
 # The App Store / TestFlight root must never construct a demo trip.
 def release_only(source):
@@ -53,7 +62,7 @@ def release_only(source):
     return "\n".join(lines)
 release_app, release_home = release_only(app), release_only(home)
 assert 'DemoRideService(' not in release_app
-assert 'PassengerWelcome(bootstrap: bootstrap)' in release_app
+assert 'PassengerWelcome(bootstrap: bootstrap, location: location)' in release_app
 assert 'private struct PassengerMap:' not in release_home
 assert 'PassengerMap(store:' not in release_home.replace('ConnectedPassengerMap(store:', '')
 assert 'MapCompass(scope:' not in release_home

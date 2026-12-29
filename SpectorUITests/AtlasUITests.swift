@@ -7,6 +7,8 @@ final class AtlasUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-language", "en", "-isolatedUnpairedUITest"]
         app.launch()
+        XCTAssertTrue(app.buttons["home.atlas"].waitForExistence(timeout: 12))
+        app.buttons["home.atlas"].tap()
         let menu = app.buttons["atlas.layers"]
         XCTAssertTrue(menu.waitForExistence(timeout: 12))
         XCTAssertFalse(app.textFields["launch.origin"].exists)
@@ -43,6 +45,8 @@ final class AtlasUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-language", "en", "-isolatedUnpairedUITest"]
         app.launch()
+        XCTAssertTrue(app.buttons["home.atlas"].waitForExistence(timeout: 12))
+        app.buttons["home.atlas"].tap()
         let region = app.buttons["atlas.region"]
         XCTAssertTrue(region.waitForExistence(timeout: 15))
         region.tap()
@@ -111,6 +115,8 @@ final class AtlasUITests: XCTestCase {
         ] {
             app.launchArguments = ["-language", ui, "-isolatedUnpairedUITest"]
             app.launch()
+            XCTAssertTrue(app.buttons["home.atlas"].waitForExistence(timeout: 12))
+            app.buttons["home.atlas"].tap()
             if scene == "tashkent" || scene == "house" {
                 press("atlas.region")
                 press(ui == "ru" ? "Ташкент" : "Tashkent")
@@ -141,6 +147,8 @@ final class AtlasUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-language", "en", "-isolatedUnpairedUITest"]
         app.launch()
+        XCTAssertTrue(app.buttons["home.atlas"].waitForExistence(timeout: 12))
+        app.buttons["home.atlas"].tap()
         func choose(_ text: String, id: String) {
             let button = app.buttons["atlas.search"]
             XCTAssertTrue(button.waitForExistence(timeout: 15))
@@ -175,6 +183,8 @@ final class AtlasUITests: XCTestCase {
             let app = XCUIApplication()
             app.launchArguments = ["-language", language, "-isolatedUnpairedUITest"]
             app.launch()
+            XCTAssertTrue(app.buttons["home.atlas"].waitForExistence(timeout: 12))
+            app.buttons["home.atlas"].tap()
             let search = app.buttons["atlas.search"]
             XCTAssertTrue(search.waitForExistence(timeout: 15))
             let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: search)
@@ -219,6 +229,8 @@ final class AtlasUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-language", "en", "-isolatedUnpairedUITest"]
         app.launch()
+        XCTAssertTrue(app.buttons["home.atlas"].waitForExistence(timeout: 12))
+        app.buttons["home.atlas"].tap()
         let search = app.buttons["atlas.search"]
         XCTAssertTrue(search.waitForExistence(timeout: 15))
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: search)

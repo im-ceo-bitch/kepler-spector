@@ -183,7 +183,7 @@ private final class SpectorClosureAnnotation: MLNPointAnnotation {}
 /// Runs only during a bounded transition. The run loop owns the link. Its
 /// target holds a weak reference back to the link and never retains the map.
 @MainActor
-private final class VehicleFrameDriver: NSObject {
+final class VehicleFrameDriver: NSObject {
     private weak var link: CADisplayLink?
     private var render: (() -> Bool)?
 
@@ -1025,6 +1025,7 @@ struct SpectorMapSurface: View {
     // The main ride map is behind a persistent sheet. Let that sheet present
     // both choices so UIKit never tries to present from a covered controller.
     var handoffHost: Binding<MapHandoff?>? = nil
+    var switchToApple: (() -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
     var appearance = MapAppearance()
@@ -1094,7 +1095,11 @@ struct SpectorMapSurface: View {
                             preservedCamera = lastViewport ?? preservedCamera
                             styleURL = nil; loaded = nil; visibleCenter = nil; onAvailability(false); attempt = UUID()
                         }.buttonStyle(.borderedProminent)
-                        MapHandoffButton(target: externalTarget, pending: handoffHost ?? $handoff).buttonStyle(.bordered)
+                        if let switchToApple {
+                            Button(SpectorCopy.text("handoff.open", locale: locale), action: switchToApple).buttonStyle(.bordered)
+                        } else {
+                            MapHandoffButton(target: externalTarget, pending: handoffHost ?? $handoff).buttonStyle(.bordered)
+                        }
                     }
                 }
                 .padding(20)
@@ -1193,7 +1198,8 @@ struct SpectorMapPreview: View {
     }
 }
 
-/// Main passenger map in paired mode. It cannot call the Apple renderer.
+/// Both renderers observe exactly the same confirmed Spector data.
+ /// Only the explicit map control can change the passenger basemap.
 @MainActor
 struct ConnectedPassengerMap: View {
     @ObservedObject var store: TripStore
@@ -1203,7 +1209,8 @@ struct ConnectedPassengerMap: View {
     var traffic: SpectorTrafficOverlay? = nil
     let viewportInsets: UIEdgeInsets
     @Binding var handoff: MapHandoff?
-    @Binding var visibleCamera: SpectorMapCamera?
+    @Binding var memory: PassengerCameraMemory
+    @Binding var provider: PassengerBasemap
     @Environment(\.locale) private var locale
     @State private var expiredLocation: Date?
 
@@ -1236,16 +1243,28 @@ struct ConnectedPassengerMap: View {
     }
     var body: some View {
         let stamp = passengerFix?.timestamp
-        SpectorMapSurface(release: release, camera: viewport.nativeCamera, markers: markers,
-                          route: store.visibleRoute, traffic: traffic, vehicle: store.visibleVehicle(),
-                          viewportInsets: viewportInsets, onVisibleRegion: { point, zoom in
-            guard store.passengerMapReady else { return }
+        let camera = memory.camera(for: viewport.nativeCamera)
+        let activeProvider = provider
+        let observe: (GeoPoint, Double) -> Void = { point, zoom in
+            guard activeProvider == provider, camera.revision == viewport.nativeCamera.revision,
+                  point.isValid, zoom.isFinite else { return }
             let reference = viewport.nativeCamera
-            visibleCamera = .init(center: point, zoom: zoom, revision: reference.revision)
+            memory.visible = .init(center: point, zoom: zoom, revision: reference.revision)
             let moved = abs(point.latitude - reference.center.latitude) > 0.0001 ||
                 abs(point.longitude - reference.center.longitude) > 0.0001 || abs(zoom - reference.zoom) > 0.05
             if moved && !viewport.nativeMoved { viewport.nativeMoved = true }
-        }, handoffHost: $handoff)
+        }
+        Group {
+            if provider == .apple {
+                AppleRideMap(camera: camera, markers: markers, route: store.visibleRoute,
+                             vehicle: store.visibleVehicle(), viewportInsets: viewportInsets, onVisibleRegion: observe)
+            } else {
+                SpectorMapSurface(release: release, camera: camera, markers: markers,
+                                  route: store.visibleRoute, traffic: traffic, vehicle: store.visibleVehicle(),
+                                  viewportInsets: viewportInsets, onVisibleRegion: observe, handoffHost: $handoff,
+                                  switchToApple: { provider = .apple })
+            }
+        }
         .task(id: stamp) {
             // A one-shot fix expires independently of the vehicle and quote.
             // No polling, camera changes or extra location requests.

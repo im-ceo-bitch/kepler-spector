@@ -454,6 +454,9 @@ final class TripStore: ObservableObject {
     func applyTaxiTransfer(_ transfer: AtlasTaxiTransfer) -> DraftEditError? {
         guard canRead, acceptsTaxiTransfer(transfer) else { return .unavailable }
         guard let next = try? transfer.reviewed(), let destination = next.destination else { return .invalidPoint }
+        if let preferred = transfer.intent.preferredFare, supportedFares.contains(preferred) {
+            selectedFare = preferred
+        }
         pickupConfirmed = true
         destinationNeedsReview = false
         draft = next

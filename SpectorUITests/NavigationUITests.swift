@@ -7,6 +7,8 @@ final class NavigationUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-language", "en", "-isolatedUnpairedUITest"]
         app.launch()
+        XCTAssertTrue(app.buttons["home.atlas"].waitForExistence(timeout: 12))
+        app.buttons["home.atlas"].tap()
         let tools = app.buttons["nav.tools"]
         XCTAssertTrue(tools.waitForExistence(timeout: 12))
         let search = app.buttons["atlas.search"]

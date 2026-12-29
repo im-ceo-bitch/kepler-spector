@@ -683,7 +683,7 @@ private struct AtlasScene: View {
                         }
                     }
                 } label: { Label(copy("atlas.lang." + language), systemImage: "globe") }
-                if launch {
+                if launch || onTaxi != nil {
                     Menu {
                         ForEach(AppLanguage.allCases) { item in
                             Button {

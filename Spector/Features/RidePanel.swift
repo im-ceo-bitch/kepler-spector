@@ -354,17 +354,19 @@ struct FareCard: View {
     let quote: FareQuote?
     let selected: Bool
     var loading: Bool = false
+    var browsing: Bool = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var type
 
     init(quote: FareQuote, selected: Bool) {
         self.init(fare: quote.fare, quote: quote, selected: selected)
     }
-    init(fare: FareClass, quote: FareQuote?, selected: Bool, loading: Bool = false) {
+    init(fare: FareClass, quote: FareQuote?, selected: Bool, loading: Bool = false, browsing: Bool = false) {
         self.fare = fare
         self.quote = quote
         self.selected = selected
         self.loading = loading
+        self.browsing = browsing
     }
 
     var body: some View {
@@ -394,6 +396,10 @@ struct FareCard: View {
                 } else {
                     PickupETA(minutes: quote.pickupMinutes)
                 }
+            } else if browsing {
+                Text(verbatim: SpectorCopy.text(fare.descriptionKey, locale: copyLocale))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
                 Text(verbatim: "—").font(.title3.weight(.semibold)).foregroundStyle(.secondary)
                     .accessibilityHidden(true)

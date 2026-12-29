@@ -268,13 +268,18 @@ assert 'ConnectedPassengerMap(' in home and 'NativeRidePresentation(' in home
 for path in root.glob('Spector/**/*.swift'):
     src = path.read_text()
     assert not re.search(r'import GoogleMaps|\bGMSMapView|comgooglemaps:|maps\.google\.',src),path
-    if path != root/'Spector/Features/AppleMapPreview.swift':
+    if path == root/'Spector/Features/AppleRideMap.swift':
+        assert 'MKMapView(frame:' in src and 'SpectorRoadGeometry.accepts(points)' in src
+        assert not any(token in src for token in ['MKDirections','MKLocalSearch','TripStore','CLLocationManager','openURL','showsUserLocation','PassengerConnection'])
+    elif path != root/'Spector/Features/AppleMapPreview.swift':
         assert not re.search(r'import MapKit|\b(?:MKMapView|MKDirections|MKLocalSearch|MapReader|Map)\s*\(',src),path
     else:
         assert 'import MapKit' in src and 'MapPolyline(route.polyline)' in src
         assert 'MapPolyline(coordinates:' not in src and 'MapPolyline(points:' not in src
         assert 'case let .directions(start?, end)' in src
         assert not any(t in src for t in ['TripStore','SpectorPinMonitor','CLLocationManager','UserAnnotation','UserDefaults','@EnvironmentObject'])
+    if 'AppleRideMap(' in src:
+        assert path.name in ('SpectorNativeMap.swift','PassengerWelcome.swift') and 'provider == .apple' in src
     if 'AppleMapPreview(' in src:
         assert path == root/'Spector/Features/MapHandoffButton.swift',path
 edge('phase:app:resources','build:vision')

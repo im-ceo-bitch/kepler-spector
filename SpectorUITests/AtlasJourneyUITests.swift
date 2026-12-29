@@ -7,6 +7,8 @@ final class AtlasJourneyUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-language", "en", "-isolatedUnpairedUITest"]
         app.launch()
+        XCTAssertTrue(app.buttons["home.atlas"].waitForExistence(timeout: 12))
+        app.buttons["home.atlas"].tap()
 
         func press(_ id: String) {
             let button = app.buttons[id]
@@ -74,18 +76,8 @@ final class AtlasJourneyUITests: XCTestCase {
         press("offline.close")
         XCTAssertEqual(Array(ready("style-en.json").suffix(2)), Array(baseline.suffix(2)))
         XCTAssertEqual(result.value as? String, first)
-        // Pairing is optional. Closing it leaves the selected entrance and route alone.
-        press("taxi.start")
-        XCTAssertTrue(app.secureTextFields["launch.code"].waitForExistence(timeout: 6))
-        XCTAssertFalse(app.buttons["launch.submit"].isEnabled)
-        XCTAssertFalse(app.buttons["booking.search"].exists)
-        press("launch.close")
-        XCTAssertTrue(result.waitForExistence(timeout: 6))
-        XCTAssertEqual(result.value as? String, first)
-        press("launch.connect")
-        XCTAssertTrue(app.secureTextFields["launch.code"].waitForExistence(timeout: 6))
-        XCTAssertFalse(app.descendants(matching: .any)["taxi.pair"].exists)
-        press("launch.close")
+        XCTAssertFalse(app.secureTextFields["launch.code"].exists)
+        XCTAssertTrue(app.buttons["taxi.start"].exists)
         press("journey.swap")
         let changed = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "exists == true AND selected == true AND value != %@ AND value CONTAINS 'km'", first), object: result)
@@ -102,7 +94,9 @@ final class AtlasJourneyUITests: XCTestCase {
         XCTAssertFalse(result.exists)
         XCTAssertFalse(app.buttons["journey.verify"].exists)
         XCTAssertFalse(app.buttons["booking.search"].exists)
-        XCTAssertTrue(app.buttons["launch.connect"].waitForExistence(timeout: 10))
+        press("atlas.close")
+        XCTAssertTrue(app.buttons["booking.search"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.secureTextFields["launch.code"].exists)
     }
 
     @MainActor
@@ -111,6 +105,8 @@ final class AtlasJourneyUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-language", "en", "-isolatedUnpairedUITest"]
         app.launch()
+        XCTAssertTrue(app.buttons["home.atlas"].waitForExistence(timeout: 12))
+        app.buttons["home.atlas"].tap()
         func ready(_ element: XCUIElement) {
             let predicate = NSPredicate(format: "exists == true AND enabled == true AND hittable == true")
             let available = XCTNSPredicateExpectation(predicate: predicate, object: element)

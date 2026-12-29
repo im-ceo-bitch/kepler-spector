@@ -38,7 +38,15 @@ struct RideHomeView: View {
     @EnvironmentObject private var appPreferences: AppPreferences
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var appleRequest: MapHandoff?
-    @State private var passengerFrame: SpectorMapCamera?
+    @State private var passengerMap = PassengerCameraMemory()
+    @AppStorage(PassengerBasemap.preference) private var provider: PassengerBasemap = .spector
+    private var mapBinding: Binding<PassengerBasemap> {
+        Binding(get: { provider }, set: { next in
+            guard next != provider else { return }
+            passengerMap.capture()
+            provider = next
+        })
+    }
     @State private var ridePanelVisible = false
     @State private var panelSelection = RidePanelPosition.expanded.detent
     @State private var panelHeight: CGFloat = 0
@@ -113,10 +121,10 @@ struct RideHomeView: View {
                 Group {
                     if let connection = store.connection {
                         ConnectedPassengerMap(store: store, viewport: store.viewport, location: location,
-                            release: connection.release, viewportInsets: store.ride == nil ? .zero :
+                            release: connection.release, viewportInsets:
                                 UIEdgeInsets(top: 110 + geometry.safeAreaInsets.top, left: 0,
                                              bottom: covered.rounded() + geometry.safeAreaInsets.bottom, right: 0),
-                            handoff: $appleRequest, visibleCamera: $passengerFrame)
+                            handoff: $appleRequest, memory: $passengerMap, provider: mapBinding)
                     } else {
                         #if DEBUG
                         if store.isDemo {
@@ -161,7 +169,7 @@ struct RideHomeView: View {
                         }
                     }
                         .padding(.trailing, 15)
-                        .padding(.bottom, covered + 18)
+                        .padding(.bottom, covered + (provider == .apple ? 48 : 18))
                         .animation(SpectorMotion.panel(reduceMotion: reduceMotion), value: covered)
                         .transition(.opacity)
                 }
@@ -254,7 +262,7 @@ struct RideHomeView: View {
         .onChange(of: sheet?.id) { _, new in if new != nil { centeringOnUser = false } }
         .onChange(of: splashFinished, initial: true) { _, finished in
             if finished {
-                if dynamicType.isAccessibilitySize { panelSelection = RidePanelPosition.full.detent }
+                if dynamicType.isAccessibilitySize && !store.isHome { panelSelection = RidePanelPosition.full.detent }
                 ridePanelVisible = true
             }
         }
@@ -262,7 +270,7 @@ struct RideHomeView: View {
             setPanel(dynamicType.isAccessibilitySize ? .full : .expanded)
         }
         .onChange(of: dynamicType) { _, size in
-            if size.isAccessibilitySize { setPanel(.full) }
+            if size.isAccessibilitySize { setPanel(store.isHome ? .expanded : .full) }
         }
         .onChange(of: store.draft.destination) { _, destination in
             if !dynamicType.isAccessibilitySize { setPanel(.expanded) }
@@ -286,7 +294,7 @@ struct RideHomeView: View {
                         Button(SpectorCopy.text("common.back", locale: copyLocale), role: .cancel) {}
                     }
                     .onChange(of: store.ready && !store.recovering, initial: true) { _, ready in
-                        if ready, let transfer = store.takeTaxiTransfer(), sheet == nil, deferredChoice == nil {
+                        if ready, sheet == nil, deferredChoice == nil, let transfer = store.takeTaxiTransfer() {
                             sheet = .taxi(transfer)
                         }
                     }
@@ -299,7 +307,10 @@ struct RideHomeView: View {
 
     /// Keep the zoom source alive until the OS has finished dismissing search.
     private func applyChoice() {
-        guard let next = deferredChoice else { return }
+        guard let next = deferredChoice else {
+            if sheet == nil, let transfer = store.takeTaxiTransfer() { sheet = .taxi(transfer) }
+            return
+        }
         deferredChoice = nil
         store.choose(next)
     }
@@ -419,10 +430,17 @@ struct RideHomeView: View {
         } else if store.needsHistoryRetry {
             LocalDataNotice(store: store).padding(SpectorDesign.Space.page)
         } else if store.isHome {
-            HomePanel(store: store, artwork: artwork, namespace: cardSpace, destination: showDestinations,
-                      plan: { sheet = .plans },
-                      shortcut: { slot, use in sheet = .shortcut(slot, use) }, quickRide: quickRide)
-                .transition(reduceMotion ? .identity : .opacity)
+            VStack(spacing: 0) {
+                HomePanel(store: store, artwork: artwork, namespace: cardSpace, destination: showDestinations,
+                          plan: { sheet = .plans },
+                          shortcut: { slot, use in sheet = .shortcut(slot, use) }, quickRide: quickRide)
+                if store.isConnected && panelSelection != RidePanelPosition.homeCompact {
+                    SpectorPrimaryButton(title: "taxi.request") { showDestinations(nil) }
+                        .accessibilityIdentifier("home.call")
+                        .padding(.horizontal, SpectorDesign.Space.page).padding(.vertical, 8)
+                }
+            }
+            .transition(reduceMotion ? .identity : .opacity)
         } else {
             RidePanel(store: store, address: { sheet = .address($0) }, pay: { sheet = .payment }, wishes: { sheet = .preferences }, details: { sheet = .fare($0) }, review: { if let review = store.makeReview() { sheet = .review(review) } }, home: returnHome,
                       compact: panelSelection == RidePanelPosition.compact.detent,
@@ -541,13 +559,8 @@ struct RideHomeView: View {
                 }
                 Spacer(minLength: 8)
                 if let connection = store.connection {
-                    let draft = store.ride?.request.draft ?? store.draft
-                    let pickup = store.ride != nil || store.pickupConfirmed ? draft.pickup.point : nil
-                    let base = store.viewport.nativeCamera
-                    let frame = passengerFrame.flatMap { $0.revision == base.revision ? $0 : nil } ?? base
-                    PassengerAppearanceMenu(release: connection.release, target: .target(
-                        from: pickup, to: draft.destination?.point, center: frame.center, zoom: frame.zoom),
-                        handoff: $appleRequest)
+                    PassengerAppearanceMenu(release: connection.release, handoff: $appleRequest,
+                                            showsPreview: false, appleSelected: provider == .apple)
                 }
                 if store.isConnected && store.isHome && !store.hasExpiredPairing {
                     MapRoundButton(icon: "mappin.and.ellipse", label: "address.pickup") { sheet = .address(.pickup) }
@@ -556,6 +569,9 @@ struct RideHomeView: View {
                     sheet = .profile
                 }
                 .accessibilityIdentifier("settings.open")
+            }
+            if store.connection != nil {
+                PassengerMapSwitch(provider: mapBinding)
             }
             if !store.isHome {
                 HStack(spacing: 8) {

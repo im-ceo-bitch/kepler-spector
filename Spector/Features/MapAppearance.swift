@@ -41,13 +41,17 @@ struct PassengerAppearanceMenu: View {
     let release: SpectorMapRelease
     var target: MapHandoff? = nil
     @Binding var handoff: MapHandoff?
+    var showsPreview = true
+    var appleSelected = false
     @Environment(\.locale) private var locale
     var appearance = MapAppearance()
     var body: some View {
         Menu {
-            appearance.choices(supportsNight: release.style_ar_dark != nil)
-            Section {
-                MapHandoffButton(target: target ?? .camera(release.center, 14), pending: $handoff)
+            appearance.choices(supportsNight: appleSelected || release.style_ar_dark != nil)
+            if showsPreview {
+                Section {
+                    MapHandoffButton(target: target ?? .camera(release.center, 14), pending: $handoff)
+                }
             }
         } label: {
             Image(systemName: appearance.driving ? "car.fill" : "square.3.layers.3d")

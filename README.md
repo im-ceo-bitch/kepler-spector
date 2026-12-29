@@ -1,7 +1,9 @@
 # SPECTOR Passenger — native iOS
-## Optimized iOS build · map first
+## Native passenger home
 
-For the current main at `98b356b5`, apply only `spector-ios-update-product-01-10-apple-maps.zip`. The production map opens without server setup. Taxi access uses the configured service and the operator's passenger credential. The API currently supports a sandbox. Spector Maps opens by default. After confirmation, Apple Maps is available in a read-only MapKit sheet or through the Maps app. Apple directions never replace a Spector quote, pin confirmation or active route. See [the current checklist, packaging measurements and server requirements](docs/OPTIMIZATION.md). The build phase uses the Python scripts in this repository and keeps the Saudi maps immediately available.
+Apply only `spector-ios-update-product-01-10-native-home.zip` at the repository root. The reference is `f51e2a1e`. This package also includes the earlier map, widget and resource updates.
+
+The native ride sheet opens with the original search field, Home and Work shortcuts, car photography and taxi action. An explicit segmented control switches the passenger map between Spector and Apple in place. Browsing and selecting a class do not require operator credentials. The operator must validate a session, both stops and the current fare before an order can be confirmed. The available API supports a sandbox. See [the device checklist and integration requirements](docs/OPTIMIZATION.md).
 
 ## Product blocks 01–10 · Previous acceptance
 

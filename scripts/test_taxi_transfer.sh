@@ -21,6 +21,6 @@ fi
   Shared/RideActivityAttributes.swift Spector/Core/RideActivityPolicy.swift \
   Spector/Core/{PassengerClient,SpectorMapRelease,MobileMapService,MobileRideService,PinSelection}.swift \
   Spector/Core/AtlasCatalog.swift Spector/Core/AtlasIndex.swift Spector/Core/AtlasAddress.swift Spector/Core/AtlasCards.swift \
-  Spector/Core/AtlasMotorcarPolicy.swift Spector/Core/{AtlasTraffic,SpectorTrafficOverlay}.swift Spector/Core/AtlasRouting.swift Spector/Core/AtlasJourney.swift Spector/Core/AtlasTaxiTransfer.swift scripts/TaxiTransferChecks.swift -lsqlite3 -o "$work/atlas"
+  Spector/Core/AtlasMotorcarPolicy.swift Spector/Core/{AtlasTraffic,SpectorTrafficOverlay}.swift Spector/Core/AtlasRouting.swift Spector/Core/AtlasJourney.swift Spector/Core/{AtlasTaxiTransfer,PassengerDraft,PassengerLocalRoute}.swift scripts/TaxiTransferChecks.swift -lsqlite3 -o "$work/atlas"
 "$work/atlas" "Spector/Resources/SpectorAtlas"
 if [[ -n "${INDEX_ROOT:-}" ]]; then "$work/atlas" "$INDEX_ROOT"; fi

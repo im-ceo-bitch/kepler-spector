@@ -95,7 +95,7 @@ struct SpectorApp: App {
                         .environmentObject(bootstrap)
                         .id(ObjectIdentifier(trip))
                 case .unpaired:
-                    PassengerWelcome(bootstrap: bootstrap)
+                    PassengerWelcome(bootstrap: bootstrap, location: location)
                 case .secureUnavailable:
                     VStack(spacing: 16) {
                         Image(systemName: "lock.shield").font(.largeTitle)
@@ -129,49 +129,14 @@ struct SpectorApp: App {
     }
 }
 
-/// Bundled Spector cartography is usable before authorization. Ordering becomes
-/// available only after the server validates the passenger session and map.
+/// Explicit sign-in from the passenger profile or the checkout footer.
+/// This component cannot present itself or create an order.
 @MainActor
-private struct PassengerWelcome: View {
-    @ObservedObject var bootstrap: PassengerBootstrap
-    @Environment(\.locale) private var locale
-    private struct PairingRequest: Identifiable {
-        let id = UUID()
-        let taxi: AtlasTaxiIntent?
-    }
-    @State private var request: PairingRequest?
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                SpectorBrand()
-                Spacer(minLength: 8)
-                Button { request = .init(taxi: nil) } label: {
-                    Label(SpectorCopy.text("passenger.taxi", locale: locale), systemImage: "car.side")
-                        .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                        .frame(minHeight: 44)
-                }.accessibilityIdentifier("launch.connect")
-            }.padding(.horizontal, 16)
-            SpectorAtlasBrowser(launch: true) { intent in
-                request = .init(taxi: intent)
-            }
-        }
-        .background(Color.spectorSurface)
-        .accessibilityIdentifier("launch.unpaired")
-        .sheet(item: $request) { item in
-            PassengerConnectSheet(bootstrap: bootstrap, taxi: item.taxi)
-                .presentationDetents(item.taxi == nil ? [.medium, .large] : [.large])
-                .presentationDragIndicator(.visible)
-        }
-    }
-}
-
-@MainActor
-private struct PassengerConnectSheet: View {
+struct PassengerAccessForm: View {
     @ObservedObject var bootstrap: PassengerBootstrap
     let taxi: AtlasTaxiIntent?
+    let cancel: () -> Void
     @Environment(\.locale) private var locale
-    @Environment(\.dismiss) private var dismiss
     @State private var code = ""
     @State private var errorKey: String?
     @State private var busy = false
@@ -183,43 +148,26 @@ private struct PassengerConnectSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    if let taxi {
-                        TaxiIntentSummary(intent: taxi)
-                        TripInlineNotice(title: "taxi.pair", symbol: "person.crop.circle")
-                            .accessibilityIdentifier("taxi.pair")
-                    } else {
-                        Text(verbatim: SpectorCopy.text("launch.pairingDetail", locale: locale))
-                            .font(.subheadline).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    PassengerCodeField(code: $code, action: submit)
-                        .onChange(of: code) { _, value in
-                            if !value.isEmpty { errorKey = nil }
-                        }
-                    if let errorKey { TripInlineNotice(title: errorKey, warning: true) }
-                    SpectorPrimaryButton(title: "backend.connect", busy: busy, enabled: canConnect, action: submit)
-                        .accessibilityIdentifier("launch.submit")
-                    TripInlineNotice(title: "backend.sandboxNotice", symbol: "info.circle")
-                }
-                .padding(24)
+        VStack(alignment: .leading, spacing: 12) {
+            Text(verbatim: SpectorCopy.text(taxi == nil ? "launch.pairingDetail" : "taxi.pair", locale: locale))
+                .font(.subheadline).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            PassengerCodeField(code: $code, action: submit)
+                .onChange(of: code) { _, value in if !value.isEmpty { errorKey = nil } }
                 .disabled(busy)
+            if let errorKey { TripInlineNotice(title: errorKey, warning: true) }
+            TripInlineNotice(title: "backend.sandboxNotice", symbol: "info.circle")
+            SpectorPrimaryButton(title: "backend.connect", busy: busy, enabled: canConnect, action: submit)
+                .accessibilityIdentifier("launch.submit")
+            Button(SpectorCopy.text("common.back", locale: locale)) {
+                task?.cancel()
+                cancel()
             }
-            .scrollDismissesKeyboard(.interactively)
-            .navigationTitle(SpectorCopy.text("backend.title", locale: locale))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(SpectorCopy.text("common.close", locale: locale)) {
-                        task?.cancel()
-                        dismiss()
-                    }.accessibilityIdentifier("launch.close")
-                }
-            }
-            .onDisappear { task?.cancel(); code = "" }
+            .font(.headline)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .accessibilityIdentifier("launch.close")
         }
+        .onDisappear { task?.cancel(); code = "" }
     }
 
     private func submit() {
@@ -235,7 +183,6 @@ private struct PassengerConnectSheet: View {
             let connection = try await PassengerConnection.pair(origin: origin, code: code)
             try Task.checkCancellation()
             try bootstrap.connect(connection, taxi: taxi)
-            dismiss()
         } catch {
             if !Task.isCancelled { errorKey = PassengerBootstrap.signInError(error) }
         }

@@ -614,7 +614,7 @@ private struct SettingsChoice: View {
 }
 
 @MainActor
-private struct AppearanceSettingsView: View {
+struct AppearanceSettingsView: View {
     @Environment(\.locale) private var copyLocale
     @EnvironmentObject private var preferences: AppPreferences
     var body: some View {
@@ -643,7 +643,7 @@ private struct AppearanceSettingsView: View {
 }
 
 @MainActor
-private struct LanguageSettingsView: View {
+struct LanguageSettingsView: View {
     @Environment(\.locale) private var copyLocale
     @EnvironmentObject private var preferences: AppPreferences
     var body: some View {

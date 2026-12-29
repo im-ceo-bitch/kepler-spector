@@ -1,10 +1,29 @@
 import SwiftUI
 
+/// The same home surface is used with an operator session and with the
+/// on-device address book. Browsing never constructs a demo TripStore.
+@MainActor
+protocol PassengerHomeData: ObservableObject {
+    var isConnected: Bool { get }
+    var isDemo: Bool { get }
+    var supportedFares: [FareClass] { get }
+    var shortcuts: ShortcutBook { get }
+    var shortcutReadFailed: Bool { get }
+    var recentPlaces: [RidePlace] { get }
+    var pickupOnHome: GeoPoint? { get }
+    func loadShortcuts() async
+    func updateShortcut(_ slot: HomeShortcut, place: RidePlace?)
+}
+
+extension TripStore: PassengerHomeData {
+    var pickupOnHome: GeoPoint? { pickupConfirmed ? draft.pickup.point : nil }
+}
+
 /// One persistent scroll view at all detents. Revealing the sheet exposes the
 /// second group without reconstructing the four leading buttons.
 @MainActor
-struct HomePanel: View {
-    @ObservedObject var store: TripStore
+struct HomePanel<Model: PassengerHomeData>: View {
+    @ObservedObject var store: Model
     @ObservedObject var artwork: HomeArtwork
     let namespace: Namespace.ID
     let destination: (HomeCategory?) -> Void
@@ -39,7 +58,9 @@ struct HomePanel: View {
                     catalog(layout)
                         .padding(.horizontal, HomeGridLayout.inset)
                     recent
-                    DemoNotice(connected: store.isConnected).padding(.top, 18)
+                    if store.isDemo || store.isConnected {
+                        DemoNotice(connected: store.isConnected).padding(.top, 18)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .top)
                 .padding(.bottom, 20)
@@ -82,7 +103,7 @@ struct HomePanel: View {
             }
             .buttonStyle(SpectorPressStyle())
             .accessibilityIdentifier("booking.search")
-            if !store.isConnected {
+            if store.isDemo {
             Button(action: plan) {
                 Image(systemName: "calendar")
                     .font(.title3.weight(.semibold))
@@ -188,7 +209,7 @@ struct HomePanel: View {
     }
 
     @ViewBuilder private var recent: some View {
-        let results = Array(store.recentPlaces.filter { $0.point != store.draft.pickup.point }.prefix(4))
+        let results = Array(store.recentPlaces.filter { $0.point != store.pickupOnHome }.prefix(4))
         if !results.isEmpty {
             VStack(alignment: .leading, spacing: SpectorDesign.Space.xs) {
                 Text(verbatim: SpectorCopy.text("booking.recentPlaces", locale: locale))
