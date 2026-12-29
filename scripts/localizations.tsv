@@ -570,3 +570,23 @@ nav.jump.deviation	First deviation	Начало отклонения	أول ان
 nav.jump.reroute	Route update	Перестроение	تعديل المسار
 nav.jump.cue	Next voice cue	Следующая подсказка	التنبيه الصوتي التالي
 nav.jump.end	Last sample	Последняя точка	آخر عينة
+drive.play	Spector Drive	Spector Drive	Spector Drive
+drive.waiting	Waiting for your ride	Ожидание машины	في انتظار سيارتك
+drive.return	Return to ride	Вернуться к заказу	العودة إلى الرحلة
+drive.checkRide	Status not confirmed — check your ride	Статус не подтверждён — проверьте заказ	الحالة غير مؤكدة — تحقق من رحلتك
+drive.unavailable	Spector Drive could not load. Your ride is unaffected.	Не удалось запустить Spector Drive. Ваш заказ не затронут.	تعذّر تشغيل Spector Drive. رحلتك لم تتأثر.
+drive.place	AlUla	Аль-Ула	العلا
+drive.unit	m	м	م
+drive.horn	Horn	Сигнал	البوق
+drive.hazard	Hazard lights	Аварийная сигнализация	أضواء التحذير
+drive.camera	Switch camera	Сменить камеру	تغيير الكاميرا
+drive.pause	Pause	Пауза	إيقاف مؤقت
+drive.hold	Hold to accelerate	Удерживайте «Газ»	اضغط مطولًا للتسارع
+drive.left	Steer left	Руль влево	انعطف يسارًا
+drive.right	Steer right	Руль вправо	انعطف يمينًا
+drive.speed	km/h	км/ч	كم/س
+drive.brake	Brake	Стоп	فرامل
+drive.gas	Gas	Газ	تسارع
+drive.finish	Finish	Финиш	نهاية الطريق
+drive.resume	Resume	Продолжить	متابعة
+drive.reset	Drive again	Начать заново	ابدأ من جديد

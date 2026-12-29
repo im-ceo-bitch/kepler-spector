@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#1e2021">
+<title>SPECTOR Comfort · Аль-Ула</title>
+<style>
+:root{
+ color-scheme:dark;--ink:#fcfbf8;--gold:#ffcc83;--air:clamp(13px,4.1vw,38px);
+ --pad:clamp(48px,15vw,78px);--gap:clamp(6px,2.1vw,14px);
+ --left:max(var(--air),env(safe-area-inset-left));--right:max(var(--air),env(safe-area-inset-right));
+ --top:calc(15px + env(safe-area-inset-top));--bottom:calc(17px + env(safe-area-inset-bottom));
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#17191a;color:var(--ink);font:500 14px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;-webkit-touch-callout:none;overflow:hidden;font-variant-numeric:tabular-nums}
+main,canvas,.veil,#hud,.sheet,#load {position:fixed;inset:0;width:100%;height:100%}
+canvas{display:block}
+.veil{pointer-events:none;background:linear-gradient(180deg,rgba(11,17,25,.40),transparent max(18%,95px),transparent 77%,rgba(7,9,13,.62))}
+[hidden]{display:none!important}
+header,footer,.tools,.pair,.trip,.caption,.overlay{display:flex;align-items:center}
+header,footer{position:absolute;left:var(--left);right:var(--right);justify-content:space-between}
+header{top:var(--top);gap:10px}
+footer{bottom:var(--bottom);align-items:flex-end}
+.badge{min-width:0;max-width:min(144px,39vw)}
+.brand{display:block;width:100%;filter:invert(1)}
+.trip{margin-top:7px;justify-content:space-between;gap:4px;font-size:12px;white-space:nowrap;line-height:16px;font-weight:650;text-shadow:0 1px 5px #0006}
+.trip span{opacity:.89;font-weight:500}
+.track{height:2px;background:#ffffff56;border-radius:3px;overflow:hidden;margin-top:6px}
+.track div{height:100%;background:var(--gold);transform-origin:left;transform:scaleX(0)}
+.tools{gap:clamp(4px,1.65vw,11px)}
+button{font:inherit;color:inherit;background:linear-gradient(#20252abd,#101316d6);border:1px solid #ffffff42;border-radius:50%;width:45px;height:45px;position:relative;display:grid;place-items:center;cursor:pointer;outline-offset:4px;box-shadow:0 3px 15px #0001;touch-action:none;padding:0;transition:color .12s,background .12s,transform .12s}
+button:focus-visible{outline:2px solid var(--gold)}
+button svg{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;width:21px;height:21px;pointer-events:none}
+button:active,button.down{background:#464b51e8;transform:scale(.95)}
+#hazard{color:#ff927c}
+#hazard[aria-pressed=true]{background:#a63324e8;color:white}
+#hazard.pulse{background:#ed542c}
+.pair{gap:var(--gap);align-items:flex-end}
+.pair button{width:var(--pad);height:calc(var(--pad)*1.08);border-radius:32%;border-radius:clamp(17px,4.7vw,24px)}
+.steer svg{width:44%;height:44%;stroke-width:2}
+.steer .down,.steer .pulse{color:var(--gold);border-color:#fcbb66aa}
+.pedals button{height:calc(var(--pad)*1.21);display:flex;flex-direction:column;justify-content:space-evenly;align-items:center;font-size:12px;font-weight:700;letter-spacing:.06em}
+.pedals svg{width:46%;height:41%;stroke-width:2.1;opacity:.76}
+#gas{height:calc(var(--pad)*1.56);color:#202228;background:#fff9ee;border-color:#fff}
+#gas.down{background:var(--gold)}
+#brake.down{background:#d6483a}
+.speed{text-shadow:0 1px 9px #0006;text-align:center;align-self:flex-end;margin-bottom:3px}
+#speed{display:block;font-size:clamp(28px,8.5vw,44px);font-weight:580;letter-spacing:-.05em;line-height:1}
+.unit{font-size:12px;display:block;margin-top:3px;opacity:.87}
+#tip{position:absolute;bottom:calc(var(--bottom) + var(--pad)*1.56 + 15px);left:50%;transform:translateX(-50%);background:#121417ad;box-shadow:0 3px 16px #0002;border:1px solid #ffffff28;padding:8px 14px;border-radius:99px;font-size:13px;white-space:nowrap;transition:opacity .22s;pointer-events:none}
+.keys{display:none}
+@media(pointer:fine){.keys{display:inline}.touch{display:none}}
+@media(max-width:380px){:root{--air:11px}.tools{gap:4px}button{width:42px;height:42px}.badge{max-width:34vw}.trip{font-size:11px}}
+@media(max-width:344px){button{width:40px;height:40px}.tools{gap:3px}.pair{gap:5px}#speed{font-size:24px}.badge{max-width:33vw}}
+@media(max-height:670px) and (orientation:portrait){:root{--bottom:calc(9px + env(safe-area-inset-bottom));--pad:clamp(43px,8.65vh,56px)}#tip{font-size:12px;padding:6px 12px;bottom:calc(var(--bottom) + var(--pad)*1.56 + 7px)}}
+@media(orientation:landscape){
+ :root{--pad:clamp(46px,12.8vh,78px);--air:clamp(14px,3.2vw,48px);--gap:11px}
+ .speed{position:fixed;left:50%;top:var(--top);bottom:auto;transform:translateX(-50%);display:flex;align-items:baseline;gap:7px}
+ #speed{font-size:clamp(27px,6.3vh,46px)}
+ .tools{gap:6px}
+ #tip{bottom:var(--bottom)}
+}
+@media(orientation:landscape) and (max-width:775px){
+ button{width:39px;height:39px}.tools{gap:4px}.badge{max-width:114px}.speed{left:45%}.pedals button{font-size:11px}
+ #tip{font-size:11px;padding:5px 10px}
+}
+@media(orientation:landscape) and (max-width:575px){.speed{position:static;transform:none;align-self:center}.badge{max-width:104px}#tip{display:none}}
+.sheet,#load{display:flex;justify-content:center;align-items:center;text-align:center;z-index:3}
+.sheet{background:#0b0e1273;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+.dialog{padding:26px;max-width:340px;width:calc(100% - 54px);background:#181a1ff5;box-shadow:0 12px 50px #0003;border:1px solid #ffffff1f;border-radius:30px}
+h1{font-size:26px;letter-spacing:-.04em;margin:0}
+p{font-weight:450;color:#efede7b8;font-size:14px;margin:9px 0 22px;line-height:1.45}
+.dialog button{font-size:15px;width:100%;height:49px;color:#151619;background:#fff9ee;border:none;border-radius:28px;font-weight:650}
+#reset{background:transparent;color:#ffffffcd;box-shadow:none;margin-top:5px}
+#load{background:radial-gradient(ellipse at 52% 95%,#51392c,#191a1f 66%,#121419)}
+#load .brand{width:185px;margin:auto}#load p{margin:22px auto 0;max-width:270px}#load .track{width:185px;margin:22px auto 0}
+</style></head>
+<body>
+<main>
+<canvas id="road" aria-label="Поездка на SPECTOR Comfort по Аль-Уле"></canvas>
+<div id="hud" hidden>
+<div class="veil"></div>
+<header>
+ <div class="badge"><img class="brand" src="data:image/png;base64,@@WORDMARK@@" alt="SPECTOR"><div class="trip">Аль-Ула <span id="remaining">275 м</span></div><div class="track"><div id="progress"></div></div></div>
+ <div class="tools">
+  <button id="horn" title="Сигнал · H" aria-label="Сигнал"><svg viewBox="0 0 24 24"><path d="M14 4C11 7 9 8 5 8H3v7h2c4 0 6 1 9 4zM6 15l2 5h3l-1.5-4M18 9q2.8 2.5 0 5m2-8q5 5.5 0 11"/></svg></button>
+  <button id="hazard" title="Аварийная сигнализация · F" aria-pressed="false" aria-label="Аварийная сигнализация"><svg viewBox="0 0 24 24"><path d="M10.6 4.3a1.6 1.6 0 0 1 2.8 0L22 19q.7 1.5-1 1.5H3q-1.7 0-1-1.5z"/><path d="m12 9 4.3 7.4H7.7z"/></svg></button>
+  <button id="camera" title="Сменить камеру · C" aria-label="Сменить камеру"><svg viewBox="0 0 24 24"><path d="M4 7h3l1.7-3h6.6L17 7h3q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V9q0-2 2-2Z"/><circle cx="12" cy="13" r="4"/></svg></button>
+  <button id="pause" title="Пауза · P" aria-label="Пауза"><svg viewBox="0 0 24 24" style="stroke-width:3"><path d="M8 5v14M16 5v14"/></svg></button>
+ </div>
+</header>
+<div id="tip"><span class="touch">Удерживайте «ГАЗ»</span><span class="keys">↑ Газ · ↓ Тормоз · ← → Руль</span></div>
+<footer>
+ <div class="pair steer">
+  <button id="left" aria-label="Влево" title="Влево · ←"><svg viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></svg></button>
+  <button id="right" aria-label="Вправо" title="Вправо · →"><svg viewBox="0 0 24 24"><path d="m9.5 5 7 7-7 7"/></svg></button>
+ </div>
+ <div class="speed"><strong id="speed">0</strong><span class="unit">км/ч</span></div>
+ <div class="pair pedals">
+  <button id="brake" aria-label="Тормоз" title="Тормоз · ↓"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>СТОП</button>
+  <button id="gas" aria-label="Газ" title="Газ · ↑"><svg viewBox="0 0 24 24"><path d="M7 2v20M12 2v20M17 2v20"/></svg>ГАЗ</button>
+ </div>
+</footer>
+</div>
+<section class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="title">
+ <div class="dialog"><h1 id="title"></h1><p id="result"></p><button id="resume"></button><button id="reset">Начать заново</button></div>
+</section>
+<section id="load" role="status"><div><img class="brand" src="data:image/png;base64,@@WORDMARK@@" alt="SPECTOR"><div class="track"><div id="loading"></div></div><p id="message">Загрузка трассы · Аль-Ула</p></div></section>
+<noscript>Для запуска игры включите JavaScript в браузере.</noscript>
+</main>
+<script>
+'use strict';
+const {sin,cos,atan,hypot,exp,min,max,PI}=Math;
+const deg=PI/180,finish=275;
+const limit=(x,a,b)=>max(a,min(x,b));
+function initial(){
+ return {speed:0,y:0,lane:1.8,steer:0,yaw:0,run:false,elapsed:0,peak:0,
+   hazards:false,turn:0,ttl:0,blink:0,angle:38,pitch:7.5,height:2.68,radius:7.65,mode:0,spin:0};
+}
+function drive(s,k,dt){
+ const st=(+!!k.right)-(+!!k.left);
+ if(k.gas&&!k.brake&&!s.run){s.run=true;s.mode=1}
+ if(s.run)s.elapsed+=dt;
+ const acceleration=k.brake?-10.8:k.gas?5.65-.0019*s.speed*s.speed:-1.48-.0025*s.speed*s.speed;
+ const v=limit(s.speed+acceleration*dt,0,28);
+ const d=(v+s.speed)*.5*dt;
+ s.speed=v;s.peak=max(s.peak,v);
+ const slope=(22/73)*sin(s.y/73);
+ s.steer+=(st-s.steer)*(1-exp(-dt*9));
+ const old=s.lane;
+ s.lane=limit(old+s.steer*min(3.74,v*.55)*dt,-5.78,5.78);
+ const lateral=s.lane-old;
+ s.y=min(finish,s.y+d/hypot(1,slope));
+ s.spin+=hypot(d,lateral)/.349;
+ s.yaw+=(limit(atan(lateral/max(.001,d)),-.19,.19)-s.yaw)*(1-exp(-dt*9));
+ if(st){if(st!==s.turn&&!s.hazards)s.blink=0;s.turn=st;s.ttl=1.05}
+ else if((s.ttl-=dt)<=0)s.turn=0;
+ s.blink=(s.blink+dt)%.78;
+ const target=[[38,7.5,2.68,7.65],[5*cos(s.y/73),13.55,4.1,8.3],[94,6.1,2.34,9.4],[145,7.4,2.47,7.9]][s.mode];
+ const smooth=1-exp(-dt*3.22);
+ for(const [i,key] of ['angle','pitch','height','radius'].entries())s[key]+=(target[i]-s[key])*smooth;
+ if(s.y>=finish)s.speed=0;
+}
+function uniforms(s,ratio,brake){
+ const a=atan((22/73)*sin(s.y/73)),x=22*(1-cos(s.y/73))+s.lane;
+ const q=a+s.angle*deg,b=a+s.yaw;
+ // Keep the orbit camera within the shoulder when steering to the outer lane.
+ // Compensate for its shorter arm with the same framing in screen space.
+ const radius=min(s.radius,(9.45+s.lane)*cos(a)/max(.001,sin(s.angle*deg)));
+ const gain=s.radius/radius;
+ const r=atan(Math.tan(s.pitch*deg)*gain);
+ // Widen the portrait showroom framing to keep both bumpers inside the screen.
+ const wide=limit((s.angle-6)/30,0,1),u=q+deg*2.1*sin(s.angle*deg*2)*wide*gain*gain;
+ const orbitMargin=.022*wide*sin(s.angle*deg)**2;
+ const t=max(.296+.049*wide+orbitMargin,.59*ratio*(1-.27*wide))*gain*(1+.17*(gain-1));
+ return {
+  eye:[x-sin(q)*radius,s.y-cos(q)*radius,s.height,0],
+  forwardV:[sin(u)*cos(r),cos(u)*cos(r),-sin(r),0],
+  rightV:[cos(u),-sin(u),0,t],upV:[sin(u)*sin(r),cos(u)*sin(r),cos(r),t/ratio],
+  car:[x,s.y,cos(b),sin(b)],
+  state:[cos(s.spin),sin(s.spin),+brake,s.blink<.41?(s.hazards?2:s.turn):0]
+ };
+}
+const $=id=>document.getElementById(id);
+const canvas=$('road'),hud=$('hud');
+const vertexCode=@@VERT@@,fragmentCode=@@FRAG@@;
+const assets=@@ASSETS@@;
+async function inflate(item){
+ const [size,,,b64]=item,raw=new Uint8Array(size);
+ // Avoid allocating a second full-size binary string on low-memory devices.
+ let i=0,j=0;
+ const stream=new ReadableStream({pull(controller){
+  if(i>=b64.length){controller.close();return}
+  const chunk=atob(b64.slice(i,i+65536));i+=65536;
+  const bytes=new Uint8Array(chunk.length);
+  for(let k=0;k<chunk.length;k++)bytes[k]=chunk.charCodeAt(k);
+  controller.enqueue(bytes);
+ }});
+ const reader=stream.pipeThrough(new DecompressionStream('gzip')).getReader();
+ for(;;){const part=await reader.read();if(part.done)break;raw.set(part.value,j);j+=part.value.length}
+ if(j!==size)throw Error('Данные сцены повреждены');
+ return raw;
+}
+async function init(){
+ const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance',depth:true});
+ if(!gl||typeof DecompressionStream==='undefined')throw Error('Откройте файл в браузере с поддержкой WebGL 2 и распаковки gzip.');
+ const program=gl.createProgram();
+ for(const [type,src] of [[gl.VERTEX_SHADER,vertexCode],[gl.FRAGMENT_SHADER,fragmentCode]]){
+  const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);
+  if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));
+  gl.attachShader(program,sh);gl.deleteShader(sh);
+ }
+ gl.linkProgram(program);
+ if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+ gl.useProgram(program);
+ const loc=name=>gl.getUniformLocation(program,name);
+ const locations=Object.entries(uniforms(initial(),1,false)).map(([name])=>[name,loc(name)]);
+ const meshes=[],samplers=['field','shade','logo','signTex','env','stone'];
+ let num=0;
+ const names=Object.keys(assets);
+ for(const name of names){
+  const spec=assets[name];
+  const data=await inflate(spec);
+  const [size,w,h]=spec;
+  if(!w){
+   const [nv,ni]=new Uint32Array(data.buffer,0,2);
+   if(nv*48+ni*4+8!==size)throw Error(name);
+   const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+   for(const [target,chunk] of [[gl.ARRAY_BUFFER,data.subarray(8,8+nv*48)],[gl.ELEMENT_ARRAY_BUFFER,data.subarray(8+nv*48)]]){
+    gl.bindBuffer(target,gl.createBuffer());gl.bufferData(target,chunk,gl.STATIC_DRAW);
+   }
+   [[3,0],[3,12],[3,24],[1,36],[2,40]].forEach(([n,offset],j)=>{
+    gl.vertexAttribPointer(j,n,gl.FLOAT,false,48,offset);gl.enableVertexAttribArray(j);
+   });
+   meshes.push([vao,ni]);
+  }else{
+   const rg=name==='shade',repeat=name==='field'||name==='stone',k=samplers.indexOf(name);
+   const tx=gl.TEXTURE_2D;
+   gl.activeTexture(gl.TEXTURE0+k);gl.bindTexture(tx,gl.createTexture());
+   gl.texImage2D(tx,0,rg?gl.RG8:gl.RGBA8,w,h,0,rg?gl.RG:gl.RGBA,gl.UNSIGNED_BYTE,data);
+   if(!rg)gl.generateMipmap(tx);
+   gl.texParameteri(tx,gl.TEXTURE_MIN_FILTER,rg?gl.NEAREST:gl.LINEAR_MIPMAP_LINEAR);
+   gl.texParameteri(tx,gl.TEXTURE_MAG_FILTER,rg?gl.NEAREST:gl.LINEAR);
+   for(const attr of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(tx,attr,repeat?gl.REPEAT:gl.CLAMP_TO_EDGE);
+   gl.uniform1i(loc(name),k);
+  }
+  if(gl.getError()!==gl.NO_ERROR)throw Error('Недостаточно ресурсов для загрузки сцены');
+  delete assets[name];
+  $('loading').style.transform='scaleX('+(++num/names.length)+')';
+ }
+ gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.CULL_FACE);
+ return function render(s,brake){
+  const w=canvas.clientWidth||1,h=canvas.clientHeight||1;
+  const scale=min(devicePixelRatio||1,2,Math.sqrt(1850000/(w*h)));
+  const iw=Math.round(w*scale),ih=Math.round(h*scale);
+  if(canvas.width!==iw||canvas.height!==ih){canvas.width=iw;canvas.height=ih;gl.viewport(0,0,iw,ih)}
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  const u=uniforms(s,iw/ih,brake);
+  for(const [key,ref] of locations)gl.uniform4fv(ref,u[key]);
+  for(const [vao,n] of meshes){gl.bindVertexArray(vao);gl.drawElements(gl.TRIANGLES,n,gl.UNSIGNED_INT,0)}
+  return u.state[3];
+ };
+}
+let s=initial(),paused=false,ready=false,last=0,render,dirty=true,ctx;
+const held=new Map();
+function horn(){
+ try{
+  ctx??=new (window.AudioContext||window.webkitAudioContext)();
+  ctx.resume().catch(()=>{});
+  const time=ctx.currentTime,amp=ctx.createGain(),filter=ctx.createBiquadFilter();
+  filter.frequency.value=1650;filter.connect(amp);amp.connect(ctx.destination);
+  amp.gain.setValueAtTime(0,time);amp.gain.linearRampToValueAtTime(.093,time+.012);
+  amp.gain.setValueAtTime(.087,time+.215);amp.gain.exponentialRampToValueAtTime(.0001,time+.32);
+  for(const f of [393,491]){
+   const o=ctx.createOscillator();o.type='sawtooth';o.frequency.setValueAtTime(f*.97,time);
+   o.frequency.linearRampToValueAtTime(f,time+.025);o.connect(filter);o.start(time);o.stop(time+.34);
+  }
+ }catch(e){console.warn('Аудио недоступно',e)}
+}
+const ids=['left','right','gas','brake'],keys={};
+function sync(){
+ for(const id of ids){keys[id]=Array.from(held.values()).includes(id);$(id).classList.toggle('down',keys[id])}
+ dirty=true;
+}
+function closeSheet(reset){
+ if(reset)s=initial();
+ paused=false;last=0;dirty=true;$('sheet').hidden=true;hud.hidden=false;
+}
+function pause(done=false){
+ if(paused||!ready)return;
+ paused=true;held.clear();sync();
+ $('title').textContent=done?'Финиш':'Пауза';
+ $('result').textContent=done?'Аль-Ула · '+finish+' м за '+s.elapsed.toFixed(1).replace('.',',')+' с':'Аль-Ула · Осталось '+Math.ceil(finish-s.y)+' м';
+ $('resume').textContent=done?'Ещё раз':'Продолжить';
+ $('reset').hidden=done;hud.hidden=true;$('sheet').hidden=false;$('resume').focus();
+}
+$('resume').onclick=()=>closeSheet(s.y>=finish);
+$('reset').onclick=()=>closeSheet(true);
+$('pause').onclick=()=>pause();
+$('camera').onclick=()=>{s.mode=(s.mode+1)%4;dirty=true};
+$('horn').onclick=horn;
+$('hazard').onclick=()=>{s.hazards=!s.hazards;s.blink=0;dirty=true};
+for(const id of ids){
+ const el=$(id);
+ el.onpointerdown=e=>{
+  if(paused||!ready||e.button!==0)return;
+  e.preventDefault();el.setPointerCapture(e.pointerId);held.set(e.pointerId,id);sync();
+ };
+ el.onlostpointercapture=el.onpointerup=el.onpointercancel=e=>{held.delete(e.pointerId);sync()};
+}
+const commands={KeyH:'horn',KeyC:'camera',KeyF:'hazard'};
+const arrows={ArrowUp:'gas',ArrowDown:'brake',ArrowLeft:'left',ArrowRight:'right',KeyA:'left',KeyD:'right',KeyW:'gas',KeyS:'brake',Space:'brake'};
+addEventListener('keydown',e=>{
+ if(!ready||e.altKey||e.metaKey||e.ctrlKey)return;
+ const code=e.code;
+ if(code==='Escape'||code==='KeyP'){e.preventDefault();if(!e.repeat){if(paused)$('resume').click();else pause()}return}
+ if(paused)return;
+ if(commands[code]){e.preventDefault();if(!e.repeat)$(commands[code]).click();return}
+ const id=arrows[code]||(code==='Enter'&&ids.includes(e.target.id)?e.target.id:null);
+ if(id){e.preventDefault();held.set(code,id);sync()}
+});
+addEventListener('keyup',e=>{held.delete(e.code);sync()});
+function interrupted(){held.clear();sync();if(s.run)pause()}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupted()});
+addEventListener('blur',interrupted);
+addEventListener('resize',()=>{dirty=true});
+addEventListener('contextmenu',e=>e.preventDefault());
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();interrupted();ready=false;showFailure(Error('Видеоконтекст приостановлен. Перезагрузите страницу.'))});
+canvas.addEventListener('webglcontextrestored',()=>location.reload());
+function showFailure(error){
+ $('load').hidden=false;$('message').textContent=error.message||'Не удалось открыть сцену';
+ $('loading').style.background='#ff785d';console.error(error);
+}
+function frame(now){
+ if(!ready)return;
+ if(!paused){
+  const dt=last?limit((now-last)/1000,0,.09):.001;
+  last=now;
+  const a=s.angle,h=s.height,v=s.speed,turn=s.turn,heading=s.yaw;
+  drive(s,keys,dt);
+  if(dirty||s.speed||v||s.hazards||s.turn||turn||Math.abs(a-s.angle)+Math.abs(h-s.height)+Math.abs(heading-s.yaw)>.00001){
+   dirty=false;
+   const blink=render(s,!!keys.brake||s.y===finish);
+   $('hazard').setAttribute('aria-pressed',String(s.hazards));
+   $('hazard').classList.toggle('pulse',blink===2);
+   $('left').classList.toggle('pulse',blink===-1);
+   $('right').classList.toggle('pulse',blink===1);
+   $('tip').style.opacity=s.run||s.mode!==0?0:1;
+   $('speed').textContent=Math.round(s.speed*3.6);
+   $('remaining').textContent=Math.ceil(finish-s.y)+' м';
+   $('progress').style.transform='scaleX('+s.y/finish+')';
+  }
+  if(s.y>=finish)pause(true);
+ }
+ requestAnimationFrame(frame);
+}
+init().then(draw=>{render=draw;ready=true;hud.hidden=false;frame(performance.now());$('load').hidden=true}).catch(showFailure);
+</script></body></html>

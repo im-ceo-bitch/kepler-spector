@@ -75,6 +75,28 @@ print(f'PASS: verified {len(members)} immutable Spector atlas resources in the a
 edge('phase:app:resources','build:navigation')
 edge('build:navigation','file:SpectorNavigation')
 edge('phase:widget:resources','build:navigation',False)
+edge('phase:app:resources','build:drive')
+edge('phase:widget:resources','build:drive',False)
+edge('build:drive','file:SpectorDrive')
+edge('phase:app:sources','build:driveShader')
+edge('phase:widget:sources','build:driveShader',False)
+edge('build:driveShader','file:SpectorDrive.metal')
+drive=root/'Spector/Resources/SpectorDrive'
+drive_hashes=(drive/'SHA256SUMS').read_text().splitlines()
+expected={'car.bin','road.bin','canyon.bin','oasis.bin','noise.rgba','shade.rg','logo.rgba','sign.rgba','reflection.rgba','stone.rgba','horn.wav'}
+assert len(drive_hashes)==len(expected)
+for row in drive_hashes:
+    digest,name=row.split('  ')
+    expected.remove(name)
+    data=(drive/name).read_bytes()
+    assert hashlib.sha256(data).hexdigest()==digest,name
+    if name.endswith('.bin'):
+        v,i=struct.unpack_from('<II',data)
+        assert i%3==0 and v>0 and i>0 and len(data)==8+v*48+i*4
+        assert max(j[0] for j in struct.iter_unpack('<I',data[8+v*48:]))<v
+assert not expected
+assert (drive/'reflection.rgba').stat().st_size==1024*2560*4
+print('PASS: drive resource hashes, mesh indices and Metal source membership.')
 nav=root/'Spector/Resources/SpectorNavigation'
 assert {f.name for f in nav.iterdir() if f.name!='.DS_Store'}=={'SHA256SUMS','scenarios.json'}
 assert all(f.is_file() and not f.is_symlink() for f in nav.iterdir())

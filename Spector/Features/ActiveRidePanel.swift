@@ -15,6 +15,7 @@ struct ActiveRidePanel: View {
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var cancelIntent: RideCancellationIntent?
+    @State private var driveLaunch: SpectorDriveLaunch?
 
     private var scrollAll: Bool { type >= .xxLarge }
     var body: some View {
@@ -34,6 +35,7 @@ struct ActiveRidePanel: View {
                             if !ride.phase.isTerminal {
                                 vehicle(ride)
                                 actions(ride)
+                                if SpectorDriveLaunch.permitted(ride.phase) { driveButton(ride) }
                                 if liveFailed {
                                     retryCard("active.noLive", action: onRetryLive)
                                 }
@@ -55,6 +57,14 @@ struct ActiveRidePanel: View {
             .sheet(item: $cancelIntent) { intent in
                 RideCancellationSheet(store: store, intent: intent)
             }
+            .fullScreenCover(item: $driveLaunch) { launch in
+                SpectorDriveView(store: store, launch: launch, close: { driveLaunch = nil })
+                    .environmentObject(preferences)
+            }
+            .onChange(of: store.ride?.phase) { _, phase in
+                if let phase, SpectorDriveLaunch.permitted(phase) { return }
+                driveLaunch = nil
+            }
         }
     }
 
@@ -62,14 +72,32 @@ struct ActiveRidePanel: View {
         VStack(spacing: 7) {
             header(ride, condensed: true)
             Spacer(minLength: 0)
-            Button(action: expand) {
-                TripCapsuleLabel(title: "active.openDetails", symbol: "chevron.up")
+            HStack(spacing: 8) {
+                Button(action: expand) {
+                    TripCapsuleLabel(title: "active.openDetails", symbol: "chevron.up")
+                }
+                .accessibilityIdentifier("active.expand")
+                if SpectorDriveLaunch.permitted(ride.phase) {
+                    driveButton(ride)
+                }
             }
             .buttonStyle(SpectorPressStyle())
-            .accessibilityIdentifier("active.expand")
         }
         .padding(.horizontal, SpectorDesign.Space.page)
         .padding(.top, 12).padding(.bottom, 8)
+    }
+
+    private func driveButton(_ ride: Ride) -> some View {
+        Button {
+            guard let current = store.ride, current.id == ride.id,
+                  SpectorDriveLaunch.permitted(current.phase),
+                  !store.hasExpiredPairing, !store.connectionChangePending else { return }
+            driveLaunch = SpectorDriveLaunch(id: current.id)
+        } label: {
+            TripCapsuleLabel(title: "drive.play", symbol: "gamecontroller")
+        }
+        .buttonStyle(SpectorPressStyle())
+        .accessibilityIdentifier("active.drive")
     }
 
     private func header(_ ride: Ride, condensed: Bool) -> some View {

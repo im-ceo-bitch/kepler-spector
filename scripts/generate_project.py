@@ -23,6 +23,10 @@ for kind in ['App','Core','Design','Features']:
  refs=[]
  for p in sorted((ROOT/'Spector'/kind).glob('*.swift')):
   rel=p.relative_to(ROOT).as_posix();r=file(p.name,rel,'sourcecode.swift');refs.append(r);appbuild.append(build(rel,r))
+ if kind=='Features':
+  rel='Spector/Features/SpectorDrive.metal'
+  shader=file('SpectorDrive.metal',rel,'sourcecode.metal')
+  refs.append(shader);appbuild.append(build('driveShader',shader))
  groups.append(group(kind,refs));appfiles.extend(refs)
 for p in sorted((ROOT/'SpectorTests').glob('*.swift')):
  rel=p.relative_to(ROOT).as_posix();r=file(p.name,rel,'sourcecode.swift');testfiles.append(r);testbuild.append(build(rel,r))
@@ -51,6 +55,8 @@ atlas=file('SpectorAtlas','Spector/Resources/SpectorAtlas','folder')
 resources.append(atlas);resbuild.append(build('atlas',atlas))
 navigation=file('SpectorNavigation','Spector/Resources/SpectorNavigation','folder')
 resources.append(navigation);resbuild.append(build('navigation',navigation))
+drive=file('SpectorDrive','Spector/Resources/SpectorDrive','folder')
+resources.append(drive);resbuild.append(build('drive',drive))
 for name in ['Localizable.strings','InfoPlist.strings']:
  children=[file(f'{lang}:{name}',f'Spector/Resources/{lang}.lproj/{name}','text.plist.strings') for lang in ['en','ru','ar']]
  # Variant group child name must be the language identifier.

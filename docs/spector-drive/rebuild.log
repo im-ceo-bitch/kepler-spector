@@ -1,0 +1,27 @@
+61433 101674 triangles [-1.1410766e+00 -2.4431241e+00 -5.3400005e-04] [1.1410766 2.2631269 1.4809599]
+109404 vertices 209662 triangles
+village 11280 triangles
+gardens 81034 triangles
+scrub 25416 triangles
+67 palms, 17 buildings, 246442 vertices, 117730 triangles
+road 60202 102135
+OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1 llvmpipe (LLVM 19.1.7, 256 bits)
+seconds 3.290241241455078
+SpectorDrive.metal 13003 bytes
+2885588 bytes
+Spector-Comfort.html 43615469 bytes, 11 binary resources
+PASS: distributable parsed; shaders and 11 embedded assets validated, including mesh indices.
+PASS: mock GL submission 531202 triangles in five draws; six textures.
+PASS: steering, multi-touch, brake, indicators, hazards, horn trigger, pause, cancel, interruption, reset, orientation and four camera modes.
+PASS: route completion and replay.
+PASS: 2628 projections, including 4 camera angles and max-steering transitions. Minimum frame margin 2.10%.
+OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1 llvmpipe (LLVM 19.1.7, 256 bits)
+PASS: GL frame 0, wheel rotation and lamps [1, 0, 0, 0]
+PASS: GL frame 1, wheel rotation and lamps [1, 0, 0, 0]
+PASS: GL frame 2, wheel rotation and lamps [1, 0, 0, 0]
+PASS: GL frame 3, wheel rotation and lamps [1, 0, 0, 0]
+PASS: GL frame 4, wheel rotation and lamps [1, 0, 0, 0]
+PASS: GL frame 5, wheel rotation and lamps [0.9980446296968076, -0.06250533683904246, 0, 0]
+PASS: GL frame 6, wheel rotation and lamps [-0.9190246359113714, 0.39420009968031633, 0, -1]
+PASS: GL frame 7, wheel rotation and lamps [-0.9967430371279622, 0.08064315182906649, 1, -1]
+SpectorDrive.metal 13003 bytes
