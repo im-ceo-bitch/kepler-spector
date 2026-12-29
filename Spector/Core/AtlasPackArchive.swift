@@ -22,11 +22,27 @@ enum AtlasPackArchive {
     static func extract(_ archive: URL, to destination: URL, regionID: String,
                         bytes: Int64, installedBytes: Int64, sha256: String) throws {
         try Task.checkCancellation()
+        try extract(archive, to: destination, layout: Layout(regionID), bytes: bytes,
+                    installedBytes: installedBytes, sha256: sha256)
+    }
+
+    /// This entry point is only for a signed-in-app, flat, fully enumerated
+    /// resource set. Map downloads still go through the regional layout.
+    static func extractBundledFiles(_ archive: URL, to destination: URL, exactSizes: [String: Int64],
+                                    bytes: Int64, sha256: String) throws {
+        try Task.checkCancellation()
+        let layout = try Layout(flatFiles: exactSizes)
+        try extract(archive, to: destination, layout: layout, bytes: bytes,
+                    installedBytes: exactSizes.values.reduce(0, +), sha256: sha256)
+    }
+
+    private static func extract(_ archive: URL, to destination: URL, layout: Layout,
+                                bytes: Int64, installedBytes: Int64, sha256: String) throws {
+        try Task.checkCancellation()
         guard destination.isFileURL, (22...128*1024*1024).contains(bytes),
               (1...160*1024*1024).contains(installedBytes), sha256.utf8.count == 64,
               sha256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
         else { throw Failure.invalid }
-        let layout = try Layout(regionID)
         try readFile(archive) { source in
             guard source.size == bytes, try source.digest() == sha256 else { throw Failure.invalid }
             // No output is created until both header sets, every pathname
@@ -131,8 +147,24 @@ enum AtlasPackArchive {
         let folders: [String]
         let required: Set<String>
         let permitted: Set<String>
+        let exactSizes: [String: Int64]?
+
+        init(flatFiles: [String: Int64]) throws {
+            guard (1...256).contains(flatFiles.count) else { throw Failure.invalid }
+            for (name, size) in flatFiles {
+                guard (1...192).contains(name.utf8.count), !name.hasPrefix("."),
+                      name.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0)
+                          || (97...122).contains($0) || [45, 46, 95].contains($0) }),
+                      (1...134_217_728).contains(size) else { throw Failure.invalid }
+            }
+            folders = []
+            exactSizes = flatFiles
+            required = Set(flatFiles.keys)
+            permitted = required
+        }
 
         init(_ id: String) throws {
+            exactSizes = nil
             let languages: [String]
             switch id {
             case "sa-riyadh-ruh", "sa-national": languages = ["ar", "en"]
@@ -203,8 +235,13 @@ enum AtlasPackArchive {
             guard raw.allSatisfy({ $0 < 128 }), layout.permitted.contains(name), names.insert(name).inserted
             else { throw Failure.invalid }
             let packed = number(row, 20), size = number(row, 24)
-            let limit = name.hasSuffix(".mbtiles") ? 128 : (name.hasSuffix(".sgr") ? 96 : 2)
-            guard packed > 0, size > 0, size <= limit * mib, size <= packed * 256, size <= total - expanded
+            if let exactSizes = layout.exactSizes {
+                guard exactSizes[name] == Int64(size) else { throw Failure.invalid }
+            } else {
+                let limit = name.hasSuffix(".mbtiles") ? 128 : (name.hasSuffix(".sgr") ? 96 : 2)
+                guard size <= limit * mib else { throw Failure.invalid }
+            }
+            guard packed > 0, size > 0, size <= packed * 256, size <= total - expanded
             else { throw Failure.invalid }
             // Requiring a contiguous local stream rules out overlaps, aliases,
             // hidden records, injected prefixes and trailing or embedded ZIPs.

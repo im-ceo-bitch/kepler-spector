@@ -39,11 +39,16 @@ struct MapAppearance: DynamicProperty {
 
 struct PassengerAppearanceMenu: View {
     let release: SpectorMapRelease
+    var target: MapHandoff? = nil
+    @Binding var handoff: MapHandoff?
     @Environment(\.locale) private var locale
     var appearance = MapAppearance()
     var body: some View {
         Menu {
             appearance.choices(supportsNight: release.style_ar_dark != nil)
+            Section {
+                MapHandoffButton(target: target ?? .camera(release.center, 14), pending: $handoff)
+            }
         } label: {
             Image(systemName: appearance.driving ? "car.fill" : "square.3.layers.3d")
                 .font(.headline).frame(width: 44, height: 44).background(.regularMaterial, in: Circle())

@@ -24,7 +24,7 @@ for kind in ['App','Core','Design','Features']:
  for p in sorted((ROOT/'Spector'/kind).glob('*.swift')):
   rel=p.relative_to(ROOT).as_posix();r=file(p.name,rel,'sourcecode.swift');refs.append(r);appbuild.append(build(rel,r))
  if kind=='Features':
-  for name in ('DriveBridge.h','DriveDynamics.h','DriveTraffic.h','DriveAudio.h','DriveLayout.h'):
+  for name in ('DriveBridge.h','SpectorRoadUnpack.h','DriveDynamics.h','DriveTraffic.h','DriveAudio.h','DriveLayout.h'):
    refs.append(file(name,'Spector/Features/'+name,'sourcecode.c.h'))
   for name in ('DriveAudio.c',):
    ref=file(name,'Spector/Features/'+name,'sourcecode.c.c')
@@ -57,16 +57,16 @@ privacy=file('PrivacyInfo.xcprivacy','Spector/Resources/PrivacyInfo.xcprivacy','
 resources=[asset,privacy,appplist];resbuild=[build('assets',asset),build('privacy',privacy)]
 # A folder reference preserves MBTiles, local glyph and sprite paths. App target only.
 atlas=file('SpectorAtlas','Spector/Resources/SpectorAtlas','folder')
-resources.append(atlas);resbuild.append(build('atlas',atlas))
+resources.append(atlas)  # Staged below, never copied as a second raw folder.
 places=file('SpectorPlaces','Spector/Resources/SpectorPlaces','folder')
 resources.append(places);resbuild.append(build('places',places))
 vision=file('SpectorVision','Spector/Resources/SpectorVision','folder')
 resources.append(vision);resbuild.append(build('vision',vision))
 routing=file('SpectorRouting','Spector/Resources/SpectorRouting','folder')
-resources.append(routing);resbuild.append(build('routing',routing))
+resources.append(routing)
 navigation=file('SpectorNavigation','Spector/Resources/SpectorNavigation','folder')
 resources.append(navigation);resbuild.append(build('navigation',navigation))
-drive=file('SpectorDrive','Spector/Resources/SpectorDrive','folder')
+drive=file('DrivePacked','Spector/Resources/DrivePacked','folder')
 resources.append(drive);resbuild.append(build('drive',drive))
 for name in ['Localizable.strings','InfoPlist.strings']:
  children=[file(f'{lang}:{name}',f'Spector/Resources/{lang}.lproj/{name}','text.plist.strings') for lang in ['en','ru','ar']]
@@ -89,6 +89,7 @@ project_config=configs('project',base|{'DEBUG_INFORMATION_FORMAT':'dwarf','ENABL
 app_settings={'ASSETCATALOG_COMPILER_APPICON_NAME':'AppIcon','CODE_SIGN_STYLE':'Automatic','CURRENT_PROJECT_VERSION':'6','MARKETING_VERSION':'0.9.0','INFOPLIST_FILE':'Spector/Resources/Spector-Info.plist','GENERATE_INFOPLIST_FILE':'YES','INFOPLIST_KEY_CFBundleDisplayName':'Spector','INFOPLIST_KEY_LSApplicationCategoryType':'public.app-category.travel','INFOPLIST_KEY_NSLocationWhenInUseUsageDescription':'Spector uses your location to guide you while the app is open, find places nearby, center the map and choose a route start or taxi pickup. Test trips are recorded locally only if you start recording.','INFOPLIST_KEY_UIApplicationSceneManifest_Generation':'YES','INFOPLIST_KEY_UILaunchScreen_Generation':'YES','INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone':'UIInterfaceOrientationPortrait','PRODUCT_BUNDLE_IDENTIFIER':'app.spector.passenger','PRODUCT_NAME':'$(TARGET_NAME)','TARGETED_DEVICE_FAMILY':'1','SUPPORTED_PLATFORMS':'iphoneos iphonesimulator','SUPPORTS_MACCATALYST':'NO','LD_RUNPATH_SEARCH_PATHS':'$(inherited) @executable_path/Frameworks','SWIFT_EMIT_LOC_STRINGS':'NO'}
 app_settings['SWIFT_OBJC_BRIDGING_HEADER']='Spector/Features/DriveBridge.h'
 app_settings['OTHER_LDFLAGS']='$(inherited) -lz'
+app_settings['SWIFT_ACTIVE_COMPILATION_CONDITIONS']='$(inherited) SPECTOR_COMPACT_ASSETS'
 app_debug=app_settings | {'INFOPLIST_KEY_NSLocalNetworkUsageDescription':
     'Spector can connect to the Maps test server you choose on this network to check routes and road conditions.'}
 app_config=configs('app',app_debug,app_settings)
@@ -115,7 +116,16 @@ ui_phases=[phase('ui:sources','PBXSourcesBuildPhase',uibuild),phase('ui:framewor
 map_package=add('package:maplibre','{isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/maplibre/maplibre-gl-native-distribution"; requirement = { kind = exactVersion; version = 6.31.0; }; }')
 map_product=add('product:maplibre','{isa = XCSwiftPackageProductDependency; package = '+map_package+'; productName = MapLibre; }')
 map_build=add('build:maplibre','{isa = PBXBuildFile; productRef = '+map_product+'; }')
-app_phases=[phase('app:sources','PBXSourcesBuildPhase',appbuild),phase('app:frameworks','PBXFrameworksBuildPhase',[map_build]),phase('app:resources','PBXResourcesBuildPhase',resbuild),embed_phase]
+# Stage exact copies for the Saudi maps. Lossless archives replace only
+# the second city database and the two road graphs, with no host secrets.
+pack_inputs = ['$(SRCROOT)/scripts/'+name for name in ('stage_maps11.py','road_pack11.py')]
+pack_inputs += ['$(SRCROOT)/Spector/Resources/'+name for name in ('SpectorAtlas','SpectorRouting','SpectorVision')]
+pack_outputs = ['$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/'+name for name in ('SpectorAtlas','SpectorRouting')]
+maps_phase = add('phase:app:maps','{isa = PBXShellScriptBuildPhase; buildActionMask = 2147483647; files = ( ); '+
+    'inputPaths = '+lst([q(x) for x in pack_inputs])+'; outputPaths = '+lst([q(x) for x in pack_outputs])+
+    '; name = "Prepare Spector map resources"; runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; '+
+    'showEnvVarsInLog = 0; shellScript = '+q('exec /usr/bin/python3 -I -B "$SRCROOT/scripts/stage_maps11.py"')+'; }')
+app_phases=[phase('app:sources','PBXSourcesBuildPhase',appbuild),phase('app:frameworks','PBXFrameworksBuildPhase',[map_build]),phase('app:resources','PBXResourcesBuildPhase',resbuild),maps_phase,embed_phase]
 test_phases=[phase('tests:sources','PBXSourcesBuildPhase',testbuild),phase('tests:frameworks','PBXFrameworksBuildPhase',[]),phase('tests:resources','PBXResourcesBuildPhase',[])]
 proxy=add('proxy','{isa = PBXContainerItemProxy; containerPortal = '+project_id+'; proxyType = 1; remoteGlobalIDString = '+app_id+'; remoteInfo = Spector; }')
 dep=add('dependency','{isa = PBXTargetDependency; target = '+app_id+'; targetProxy = '+proxy+'; }')

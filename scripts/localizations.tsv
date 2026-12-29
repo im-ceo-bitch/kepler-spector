@@ -98,7 +98,7 @@ privacy.location	Location is requested only when you choose to use it. Backgroun
 privacy.backend	Spector Maps uses regional map data. When connected to the passenger service, your searches and selected trip coordinates are sent to the configured Spector server over HTTPS. The pairing code is stored on this device.	Карты Spector используют данные регионов. При подключении к пассажирскому сервису запросы поиска и координаты поездки передаются по HTTPS на указанный сервер Spector. Код подключения хранится на этом устройстве.	تستخدم خرائط سبيكتور بيانات المناطق. عند الاتصال بخدمة الركاب، تُرسل طلبات البحث وإحداثيات الرحلة المحددة إلى خادم سبيكتور المختار عبر HTTPS. يُحفظ رمز الاتصال على هذا الجهاز.
 support.demo	Live customer support is not connected in this sandbox.	Поддержка клиентов в этой тестовой версии не подключена.	دعم العملاء المباشر غير متصل في هذه البيئة التجريبية.
 support.emergency	Do not use this demo to request emergency assistance.	Не используйте демо для запроса экстренной помощи.	لا تستخدم هذا الإصدار التجريبي لطلب المساعدة الطارئة.
-backend.title	Backend diagnostics	Диагностика бэкенда	تشخيص الخادم
+backend.title	Taxi access	Доступ к такси	الدخول إلى خدمة التاكسي
 backend.explanation	Health checks and public map preview do not use the private passenger code. Connect separately to enable the Rust sandbox.	Health-проверки и просмотр публичных карт не используют код сессии. Для Rust sandbox нужно подключиться отдельно.	لا تستخدم فحوص الصحة ومعاينة الخرائط العامة رمز الراكب الخاص. اتصل بشكل منفصل لتفعيل بيئة Rust التجريبية.
 backend.check	Check connection	Проверить подключение	فحص الاتصال
 backend.status	Connection status	Статус соединения	حالة الاتصال
@@ -270,22 +270,22 @@ address.searching	Searching addresses…	Ищем адреса…	جارٍ ال�
 map.spectorPreview	Spector Maps preview	Просмотр Spector Maps	معاينة خرائط سبيكتور
 map.spectorUnavailable	Spector Maps is unavailable. Check your connection and try again.	Карты Spector недоступны. Проверьте подключение и повторите попытку.	خرائط سبيكتور غير متاحة. تحقق من اتصالك وحاول مجددًا.
 map.labelsUnavailable	Map labels unavailable	Подписи карты недоступны	تسميات الخريطة غير متاحة
-backend.sandbox	Spector Sandbox	Spector Sandbox	بيئة سبيكتور التجريبية
-backend.sandboxNotice	Connected sandbox · no real transport or payment	Серверный sandbox · без реальной поездки и оплаты	بيئة خادم تجريبية · لا نقل أو دفع حقيقي
+backend.sandbox	Test rides	Тестовые поездки	رحلات تجريبية
+backend.sandboxNotice	Test rides only. No car will be sent and no payment will be taken.	Тестовый режим. Машина не приедет, деньги не спишутся.	رحلات تجريبية فقط. لن تُرسل سيارة ولن يُخصم أي مبلغ.
 backend.localDemo	Local test mode	Локальный тестовый режим	وضع الاختبار المحلي
 backend.origin	Passenger origin	Адрес пассажирского API	عنوان واجهة الركاب
 backend.mapVersion	Map release	Релиз карт	إصدار الخرائط
-backend.expires	Pairing expires	Срок действия сессии	انتهاء صلاحية الاقتران
-backend.pairingExpired	Passenger pairing expired or invalid. Renew in diagnostics.	Сессия недействительна или истекла. Обнови код в диагностике.	انتهت صلاحية اقتران الراكب أو أنه غير صالح. جدده في التشخيص.
+backend.expires	Access until	Доступ до	الدخول متاح حتى
+backend.pairingExpired	Sign in again to check your ride.	Войдите снова, чтобы проверить статус поездки.	سجّل الدخول مجددًا للتحقق من حالة رحلتك.
 backend.secureUnavailable	Secure session storage is unavailable. Unlock the device and retry.	Защищённое хранилище недоступно. Разблокируй устройство и повтори.	التخزين الآمن للجلسة غير متاح. افتح قفل الجهاز وأعد المحاولة.
 backend.pairingNotice	Enter the HTTPS address provided by your operator. Test rides use Spector Maps and do not dispatch a real vehicle.	Укажите HTTPS-адрес от оператора. Для тестовых поездок используются карты Spector. Реальная машина не приедет.	أدخل عنوان HTTPS الذي يقدمه المشغل. تستخدم الرحلات التجريبية خرائط سبيكتور ولا تُرسل سيارة حقيقية.
-backend.code	Passenger pairing code	Код пассажирской сессии	رمز اقتران الراكب
+backend.code	Passenger code	Код пассажира	رمز الراكب
 backend.codeNotice	Use only the private passenger code, not an operator key. Rotation must use the same session. Disconnect requires a verified absence of an active ride.	Только приватный пассажирский код, не ключ оператора. Обновление — для той же сессии. Отключение возможно лишь после проверки отсутствия активного заказа.	استخدم رمز الراكب الخاص فقط وليس مفتاح المشغل. يجب أن يستخدم التجديد الجلسة نفسها. يتطلب الفصل التحقق من عدم وجود رحلة نشطة.
-backend.connect	Connect to Spector	Подключить Spector	الاتصال بسبيكتور
-backend.rotate	Renew pairing	Обновить сессию	تجديد الاقتران
-backend.disconnect	Disconnect	Отключить	قطع الاتصال
-backend.disconnectQuestion	Disconnect the passenger service and return to Spector Maps after restarting the app?	Отключить пассажирский сервис и вернуться к картам Spector после перезапуска приложения?	هل تريد فصل خدمة الركاب والعودة إلى خرائط سبيكتور بعد إعادة تشغيل التطبيق؟
-backend.restart	Connection saved. Close and reopen Spector to apply it.	Подключение сохранено. Закрой и снова открой Spector, чтобы применить.	تم حفظ الاتصال. أغلق سبيكتور وافتحه مجددًا لتطبيقه.
+backend.connect	Sign in	Войти	تسجيل الدخول
+backend.rotate	Renew access	Обновить доступ	تجديد الدخول
+backend.disconnect	Sign out	Выйти	تسجيل الخروج
+backend.disconnectQuestion	Sign out of taxi services and return to the map?	Выйти из сервиса такси и вернуться к карте?	هل تريد تسجيل الخروج من خدمة التاكسي والعودة إلى الخريطة؟
+backend.restart	Updating taxi access…	Обновляем доступ к такси…	جارٍ تحديث الدخول إلى خدمة التاكسي…
 backend.pickupRequired	Choose pickup point	Выбери точку подачи	اختر نقطة الالتقاء
 backend.pickupETAUnknown	Pickup ETA unavailable	Время подачи неизвестно	وقت الوصول للالتقاء غير متاح
 backend.cashOnly	Cash is a sandbox selection only. No payment is processed.	Наличные — только тестовый способ выбора. Оплата не производится.	النقد اختيار تجريبي فقط. لا تتم أي معاملة دفع.
@@ -322,7 +322,7 @@ active.cancelExplanation	The order will only be cancelled after confirmation fro
 active.cancelUnavailable	This ride can no longer be cancelled from here.	Эту поездку больше нельзя отменить здесь.	لم يعد من الممكن إلغاء هذه الرحلة من هنا.
 active.cancelUnconfirmed	Cancellation is not confirmed. Refresh the order status before trying again.	Отмена не подтверждена. Обновите статус заказа перед повторной попыткой.	لم يتم تأكيد الإلغاء. حدّث حالة الطلب قبل إعادة المحاولة.
 active.keepRide	Keep ride	Оставить заказ	الإبقاء على الرحلة
-backend.recoveryRequired	An active server order could not be verified. Check its status before continuing.	Не удалось проверить активный заказ на сервере. Проверьте статус перед продолжением.	تعذر التحقق من الطلب النشط على الخادم. تحقّق من حالته قبل المتابعة.
+backend.recoveryRequired	We couldn’t check your ride status. You can still use the map.	Пока не удалось проверить статус поездки. Картой можно пользоваться.	تعذّر التحقق من حالة الرحلة حاليًا. ما زال بإمكانك استخدام الخريطة.
 history.connectedLocal	This device · confirmed sandbox orders only. Full server history is not available.	Это устройство · только заказы sandbox с подтверждённым статусом. Полная история сервера недоступна.	هذا الجهاز · طلبات البيئة التجريبية ذات الحالة المؤكدة فقط. سجل الخادم الكامل غير متاح.
 history.demoLocal	This device · local demo rides only.	Это устройство · только локальные демо-поездки.	هذا الجهاز · الرحلات التجريبية المحلية فقط.
 history.filter	Filter rides	Фильтр поездок	تصفية الرحلات
@@ -340,7 +340,7 @@ settings.spectorMapOnly	Paired mode uses the Spector vector map. Satellite image
 settings.pushUnavailable	Server push notifications are not connected. Live Activities can display updates while the app receives them.	Серверные push-уведомления не подключены. Live Activity показывает обновления, которые получает приложение.	إشعارات الخادم الفورية غير متصلة. يمكن للأنشطة المباشرة عرض التحديثات أثناء تلقي التطبيق لها.
 settings.dynamicType	Text and controls adapt to the text size set in iOS.	Текст и элементы управления адаптируются к выбранному размеру текста iOS.	يتكيف النص وعناصر التحكم مع حجم النص المحدد في iOS.
 settings.safetyScope	No real vehicle dispatch, emergency routing or driver communication is available in this sandbox.	В этом sandbox нет реальной подачи машины, вызова экстренных служб или связи с водителем.	لا تتوفر خدمة إرسال سيارات حقيقية أو توجيه الطوارئ أو التواصل مع السائق في هذه البيئة التجريبية.
-backend.openConnection	Connection settings	Настройки подключения	إعدادات الاتصال
+backend.openConnection	Taxi access	Доступ к такси	الدخول إلى خدمة التاكسي
 location.confirmFix	Confirm this location before using it in the route.	Подтвердите эту точку перед добавлением в маршрут.	أكّد هذا الموقع قبل استخدامه في المسار.
 home.category.premium	Premium	Премиум	بريميوم
 fare.premium.description	Premium service from the operator	Премиальный тариф оператора	خدمة المشغّل المميزة
@@ -410,7 +410,7 @@ pin.reviewNeeded	Choose another stop	Выбери другой вариант	ا
 active.approachRoute	Route to your pickup	Маршрут подачи к месту посадки	مسار السيارة إلى نقطة الركوب
 launch.title	Spector Maps	Карты Spector	خرائط سبيكتور
 launch.detail	Explore the map without an account. Connect to your operator for test rides.	Карта доступна без аккаунта. Для тестовых поездок подключитесь к оператору.	تصفّح الخريطة دون حساب. اتصل بالمشغل لتجربة خدمة الرحلات.
-launch.pairingDetail	The server is preselected. Use the passenger code provided by your operator to enable the test ride service.	Адрес сервера уже указан. Для тестовых поездок введи пассажирский код, выданный оператором.	تم تحديد الخادم مسبقًا. استخدم رمز الراكب الذي يقدمه المشغل لتفعيل خدمة الرحلات التجريبية.
+launch.pairingDetail	Use the passenger code from your taxi operator. Maps and driving directions are available without signing in.	Введите код пассажира от перевозчика. Карта и навигатор доступны без входа.	أدخل رمز الراكب من شركة التاكسي. يمكنك استخدام الخريطة والملاحة دون تسجيل الدخول.
 atlas.title	Spector Maps	Карты Spector	خرائط سبيكتور
 atlas.open	Explore map	Открыть карту	استكشاف الخريطة
 atlas.search	Address, street or place	Адрес, улица или место	عنوان أو شارع أو مكان
@@ -867,7 +867,7 @@ guide.kmMany	kilometers	километров	كيلومترات
 guide.kmFraction	kilometers	километра	كيلومتر
 guide.kmPair	two kilometers	два километра	كيلومترين
 taxi.request	Request a taxi	Вызвать такси	طلب سيارة أجرة
-taxi.pair	Connect as a passenger to check the pickup and drop-off. You can drive yourself without a code.	Подключитесь как пассажир, чтобы проверить посадку и высадку. Для поездки на своей машине код не нужен.	اتصل بصفتك راكبًا للتحقق من نقطتَي الركوب والنزول. يمكنك القيادة بنفسك دون رمز.
+taxi.pair	Sign in with the code from your taxi operator to check both stops.	Введите код от перевозчика, чтобы проверить места посадки и высадки.	أدخل الرمز من شركة التاكسي للتحقق من نقطتَي الركوب والنزول.
 taxi.offset	Straight-line distance from pin	По прямой от метки	المسافة المباشرة من العلامة
 taxi.check	Check both stops	Проверьте обе точки	تحقّق من النقطتين
 taxi.outside	This trip is outside the connected operator’s map. Choose stops in the same service area.	Маршрут выходит за пределы карты перевозчика. Выберите обе точки в одной зоне обслуживания.	تقع الرحلة خارج خريطة المشغّل المتصل. اختر النقطتين ضمن منطقة خدمة واحدة.
@@ -1043,3 +1043,31 @@ pin.heading	Vehicle approach	Направление подъезда	اتجاه 
 pin.walkPart	The dotted line shows only the known part of the walk.	Пунктиром показана только известная часть пешего пути.	يبيّن الخط المنقّط الجزء المعروف فقط من مسار المشي.
 taxi.detour	The road takes a long detour. Check both stops before booking.	По дороге получается большой объезд. Проверьте обе точки перед заказом.	يتضمن الطريق التفافًا طويلًا. تحقّق من نقطتي الركوب والنزول قبل الحجز.
 taxi.showDetour	View the full taxi route	Показать весь маршрут такси	عرض مسار سيارة الأجرة بالكامل
+passenger.taxi	Taxi	Такси	تاكسي
+passenger.format	Paste the full code of 64 characters using 0–9 and a–f.	Вставьте код целиком. В нём 64 символа, цифры 0–9 и буквы a–f.	ألصق الرمز كاملًا. يتكوّن من 64 خانة من الأرقام 0–9 والحروف a–f.
+passenger.rejected	This code is invalid or expired. Ask your taxi operator for a new one.	Код неверный или истёк. Запросите новый у перевозчика.	الرمز غير صحيح أو منتهي الصلاحية. اطلب رمزًا جديدًا من شركة التاكسي.
+passenger.renew	To renew access, use a new code for this same passenger account.	Для продления доступа нужен новый код для того же пассажира.	لتجديد الدخول، استخدم رمزًا جديدًا لحساب الراكب نفسه.
+passenger.legacy	Ask your original taxi operator to renew access. Your ride is still linked to them.	Обратитесь за продлением к прежнему перевозчику. Ваша поездка по-прежнему связана с ним.	اطلب تجديد الدخول من شركة التاكسي السابقة. لا تزال رحلتك مرتبطة بها.
+passenger.signOutLocked	You can sign out once we confirm there’s no active ride.	Вы сможете выйти после проверки, что активных заказов нет.	يمكنك تسجيل الخروج بعد التأكد من عدم وجود رحلة جارية.
+passenger.sessionMismatch	Use the code for your current passenger account. Your ride hasn’t changed.	Нужен код для текущего пассажира. Ваша поездка не изменилась.	استخدم رمز حساب الراكب الحالي. لم تتغيّر رحلتك.
+guide.currentSpeed	Current GPS speed	Скорость по GPS	السرعة الحالية حسب GPS
+guide.speedUnknown	Speed unavailable	Скорость недоступна	السرعة غير متاحة
+guide.speedUnit	km/h	км/ч	كم/س
+handoff.open	Apple Maps	Карты Apple	خرائط Apple
+handoff.preview	View in Spector	Посмотреть в Spector	عرض داخل Spector
+handoff.continue	Open in Maps	Открыть в «Картах»	فتح في تطبيق الخرائط
+handoff.browse	View Apple Maps here or open the Maps app.	Карту можно посмотреть здесь или открыть в приложении «Карты».	يمكنك عرض الخريطة هنا أو فتحها في تطبيق الخرائط.
+handoff.center	Apple will receive the map centre and zoom level. Your trip stays in Spector.	Apple получит центр карты и масштаб. Поездка останется в Spector.	ستتلقى Apple مركز الخريطة ومستوى التكبير. ستبقى رحلتك في Spector.
+handoff.pin	Apple will receive the selected coordinates. Your taxi booking won’t change.	Apple получит координаты выбранной точки. Заказ такси не изменится.	ستتلقى Apple إحداثيات النقطة المحددة. لن يتغير طلب سيارة الأجرة.
+handoff.route	Apple will receive both stops to calculate its own route. Your Spector trip won’t change.	Apple получит координаты А и Б и построит свой маршрут. Поездка в Spector не изменится.	ستتلقى Apple إحداثيات نقطتي الانطلاق والوصول لحساب مسارها الخاص. لن تتغير رحلتك في Spector.
+handoff.destination	Spector will share only the destination with Apple. Open Maps for directions from your location.	Spector передаст Apple только точку назначения. Для маршрута от вашего местоположения откройте «Карты».	سيرسل Spector الوجهة فقط إلى Apple. افتح تطبيق الخرائط لمعرفة الاتجاهات من موقعك.
+handoff.failed	Couldn’t open Apple Maps	Не удалось открыть Карты Apple	تعذّر فتح خرائط Apple
+handoff.noRoute	Apple Maps couldn’t find a driving route. Both stops are shown.	Карты Apple не нашли маршрут на машине. Обе точки отмечены на карте.	تعذّر العثور على مسار بالسيارة في خرائط Apple. تظهر النقطتان على الخريطة.
+handoff.independent	This route is from Apple Maps. Your trip in Spector is unchanged.	Этот маршрут построили Карты Apple. Поездка в Spector не изменилась.	هذا المسار من خرائط Apple. لم تتغير رحلتك في Spector.
+handoff.loading	Finding a driving route…	Ищем маршрут на машине…	جارٍ البحث عن مسار بالسيارة…
+atlas.unpack	Preparing the offline map…	Подготавливаем карту без интернета…	جارٍ تجهيز الخريطة بلا إنترنت…
+storage.title	Temporary files	Временные файлы	الملفات المؤقتة
+storage.game	Spector Drive	Spector Drive	Spector Drive
+storage.remove	Clear temporary files?	Очистить временные файлы?	مسح الملفات المؤقتة؟
+storage.locked	Open another map and finish guidance first.	Сначала завершите навигацию и откройте другую карту.	أنهِ الملاحة وافتح خريطة أخرى أولاً.
+storage.detail	Spector can unpack these files again without internet. Saved places and trips won’t change.	Spector снова распакует эти файлы без интернета. Избранное и поездки сохранятся.	يمكن لـ Spector فك ضغط هذه الملفات مجددًا دون إنترنت. ستبقى الأماكن المحفوظة والرحلات كما هي.

@@ -136,7 +136,11 @@ struct SpectorDriveView: View {
             VStack(spacing: 16) {
                 switch stage {
                 case .checking, .available:
-                    ProgressView().tint(.white)
+                    ProgressView {
+                        Text(verbatim: preferences.localized("drive.loading"))
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .tint(.white)
                 case .offer:
                     prompt(failure: false, download: true)
                 case .loading:
@@ -278,37 +282,21 @@ enum DriveAssets {
     typealias Progress = @MainActor @Sendable (_ installed: Int64, _ requested: Int64) -> Void
 
     static var bundleDirectory: URL? {
-        Bundle.main.resourceURL?.appendingPathComponent("SpectorDrive", isDirectory: true)
+        guard let resources = Bundle.main.resourceURL else { return nil }
+        let packed = resources.appendingPathComponent("DrivePacked", isDirectory: true)
+        if FileManager.default.fileExists(atPath: packed.path) { return packed }
+        return resources.appendingPathComponent("SpectorDrive", isDirectory: true)
     }
 
-    /// Renderer defaults must never access the manifest-only test bundle.
+    /// Only legacy bundles expose uncompressed renderer inputs directly.
     static var defaultDirectory: URL? {
-        guard let folder = bundleDirectory,
+        guard let folder = bundleDirectory, folder.lastPathComponent == "SpectorDrive",
               !FileManager.default.fileExists(atPath: folder.appendingPathComponent("origin.txt").path)
         else { return nil }
         return folder
     }
 
-    /// On-disk bytes for the packed resources, before Metal expands the meshes.
-    static let sizes: [String: Int64] = [
-        "car.bin": 8_177_628,
-        "road.bin": 14_316_516,
-        "canyon.bin": 14_704_044,
-        "oasis.bin": 19_956_492,
-        "noise.rgba": 1_638_400,
-        "shade.rg": 8_388_608,
-        "logo.rgba": 1_600_640,
-        "sign.rgba": 2_097_152,
-        "reflection.rgba": 8_388_608,
-        "stone.rgba": 1_638_400,
-        "horn.wav": 35_324,
-        "comfort.sdb": 245_252,
-        "fleet.sdf": 15_316_306,
-        "traffic.bin": 3_086_968,
-        "road.runs": 832,
-        "canyon.runs": 856,
-        "oasis.runs": 712,
-    ]
+    static let sizes = DrivePackedAssets.sizes
     static let filenames = Set(sizes.keys)
 
     static func origin(_ text: String) throws -> URL {
@@ -330,16 +318,7 @@ enum DriveAssets {
     }
 
     static func manifest(_ data: Data) throws -> [String: String] {
-        guard data.count <= 4096, let lines = String(data: data, encoding: .utf8) else { throw Failure.invalidPack }
-        var hashes: [String: String] = [:]
-        for line in lines.split(whereSeparator: { $0.isNewline }) {
-            let fields = line.components(separatedBy: "  ")
-            guard fields.count == 2, filenames.contains(fields[1]), hashes[fields[1]] == nil,
-                  AtlasCatalog.digest(fields[0]) else { throw Failure.invalidPack }
-            hashes[fields[1]] = fields[0]
-        }
-        guard hashes.count == filenames.count else { throw Failure.invalidPack }
-        return hashes
+        try DrivePackedAssets.manifest(data)
     }
 
     static func verified(_ file: URL, hash: String) -> Bool {
@@ -360,6 +339,14 @@ enum DriveAssets {
     static func prepare(download: Bool, progress: Progress? = nil) async throws -> URL? {
         try Task.checkCancellation()
         guard let bundle = bundleDirectory else { throw Failure.invalidPack }
+        let manager = FileManager.default
+        if bundle.lastPathComponent == "DrivePacked",
+           !manager.fileExists(atPath: bundle.appendingPathComponent("origin.txt").path) {
+            guard let caches = manager.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+                throw Failure.invalidPack
+            }
+            return try await DrivePackedAssets.shared.prepare(bundle: bundle, caches: caches)
+        }
         let data = try Data(contentsOf: bundle.appendingPathComponent("SHA256SUMS"))
         if let full = defaultDirectory {
             for (name, hash) in try manifest(data) {

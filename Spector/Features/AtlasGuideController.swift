@@ -42,7 +42,12 @@ final class AtlasGuideController: NSObject, ObservableObject, CLLocationManagerD
         self.launch = launch
         let text = AtlasGuideText(locale: launch.locale)
         words = text
+        // A device can have only another regional voice for this language.
+        // Never substitute a voice that does not understand the directions.
         voice = AVSpeechSynthesisVoice(language: text.voice)
+            ?? AVSpeechSynthesisVoice.speechVoices().first {
+                Locale(identifier: $0.language).language.languageCode?.identifier == text.code
+            }
         muted = UserDefaults.standard.bool(forKey: "spector.guidance.muted")
         trip = AtlasDriveSession(region: launch.region, destination: launch.destination.point, priority: launch.priority)
         super.init()
@@ -206,9 +211,13 @@ final class AtlasGuideController: NSObject, ObservableObject, CLLocationManagerD
               UIApplication.shared.applicationState == .active else { return }
         let now = Date()
         guard (0...8).contains(now.timeIntervalSince(fix.timestamp)) else { tick(now: now); return }
-        let heading = (0...35).contains(fix.courseAccuracy) ? fix.course : -1
+        let speed = AtlasDriveSpeed.measured(fix.speed, accuracy: fix.speedAccuracy)
+        let heading = (0...35).contains(fix.courseAccuracy) && (0..<360).contains(fix.course) ? fix.course : -1
+        // The matcher models a minimum radius of one metre. Accept a more
+        // precise receiver without ever rounding a negative accuracy up.
+        let radius = fix.horizontalAccuracy
         let point = AtlasProgress.Fix(point: GeoPoint(fix.coordinate), timestamp: fix.timestamp,
-            accuracy: fix.horizontalAccuracy, speed: fix.speed, course: heading)
+            accuracy: (0..<1).contains(radius) ? 1 : radius, speed: speed ?? -1, course: heading)
         trip.consume(point, now: now)
         refreshTraffic(at: now)
         if trip.current?.timestamp == fix.timestamp { lastReception = now; signalTimeout = false }

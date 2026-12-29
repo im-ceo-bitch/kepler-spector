@@ -26,6 +26,12 @@ final class DriveRenderTests: XCTestCase {
             for name in DriveAssets.filenames {
                 XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent(name).path))
             }
+        } else if directory.lastPathComponent == "DrivePacked" {
+            XCTAssertNil(DriveAssets.defaultDirectory)
+            XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: directory.path)),
+                           ["SHA256SUMS", "drive.sdz"])
+            XCTAssertEqual(try AtlasPackArchive.digest(directory.appendingPathComponent("drive.sdz")),
+                           DrivePackedAssets.archiveSHA256)
         } else {
             XCTAssertEqual(DriveAssets.defaultDirectory, directory)
         }

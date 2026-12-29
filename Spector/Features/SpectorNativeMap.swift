@@ -1022,10 +1022,20 @@ struct SpectorMapSurface: View {
     var onMoving: (Bool) -> Void = { _ in }
     var onAvailability: (Bool) -> Void = { _ in }
     var onVisibleRegion: (GeoPoint, Double) -> Void = { _, _ in }
+    // The main ride map is behind a persistent sheet. Let that sheet present
+    // both choices so UIKit never tries to present from a covered controller.
+    var handoffHost: Binding<MapHandoff?>? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
     var appearance = MapAppearance()
     @State private var loaded: Bool?
+    @State private var handoff: MapHandoff?
+
+    private var externalTarget: MapHandoff {
+        .target(from: markers.first(where: { $0.kind == .pickup })?.point,
+                to: markers.first(where: { $0.kind == .destination })?.point,
+                center: lastViewport?.center ?? camera.center, zoom: lastViewport?.zoom ?? camera.zoom)
+    }
     @State private var visibleCenter: GeoPoint?
     @State private var attempt = UUID()
     @State private var lastViewport: SpectorMapCamera?
@@ -1084,6 +1094,7 @@ struct SpectorMapSurface: View {
                             preservedCamera = lastViewport ?? preservedCamera
                             styleURL = nil; loaded = nil; visibleCenter = nil; onAvailability(false); attempt = UUID()
                         }.buttonStyle(.borderedProminent)
+                        MapHandoffButton(target: externalTarget, pending: handoffHost ?? $handoff).buttonStyle(.bordered)
                     }
                 }
                 .padding(20)
@@ -1107,6 +1118,7 @@ struct SpectorMapSurface: View {
                 .allowsHitTesting(false)
             }
         }
+        .mapHandoff($handoff)
         .task(id: attempt) {
             let revision = attempt
             do {
@@ -1142,19 +1154,30 @@ struct SpectorMapPreview: View {
     @State private var camera: SpectorMapCamera?
     @State private var failed = false
     @State private var retry = UUID()
+    @State private var handoff: MapHandoff?
+    @State private var visibleArea: MapHandoff?
     var body: some View {
         Group {
             if let release, let camera {
-                SpectorMapSurface(release: release, camera: camera)
+                SpectorMapSurface(release: release, camera: camera, onVisibleRegion: { point, zoom in
+                    visibleArea = .camera(point, zoom)
+                }, handoffHost: $handoff)
             } else if failed {
                 VStack(spacing: 12) {
                     Text(verbatim: SpectorCopy.text("map.spectorUnavailable", locale: locale))
                     Button(SpectorCopy.text("common.retry", locale: locale)) { retry = UUID() }
+                    MapHandoffButton(target: .browse, pending: $handoff)
                 }.padding()
             } else { ProgressView() }
         }
+        .mapHandoff($handoff)
         .toolbar {
-            if let release { ToolbarItem(placement: .primaryAction) { PassengerAppearanceMenu(release: release) } }
+            if let release {
+                ToolbarItem(placement: .primaryAction) {
+                    PassengerAppearanceMenu(release: release,
+                        target: visibleArea ?? camera.map { .camera($0.center, $0.zoom) }, handoff: $handoff)
+                }
+            }
         }
         .navigationTitle(SpectorCopy.text("map.spectorPreview", locale: locale))
         .navigationBarTitleDisplayMode(.inline)
@@ -1179,6 +1202,8 @@ struct ConnectedPassengerMap: View {
     let release: SpectorMapRelease
     var traffic: SpectorTrafficOverlay? = nil
     let viewportInsets: UIEdgeInsets
+    @Binding var handoff: MapHandoff?
+    @Binding var visibleCamera: SpectorMapCamera?
     @Environment(\.locale) private var locale
     @State private var expiredLocation: Date?
 
@@ -1216,10 +1241,11 @@ struct ConnectedPassengerMap: View {
                           viewportInsets: viewportInsets, onVisibleRegion: { point, zoom in
             guard store.passengerMapReady else { return }
             let reference = viewport.nativeCamera
+            visibleCamera = .init(center: point, zoom: zoom, revision: reference.revision)
             let moved = abs(point.latitude - reference.center.latitude) > 0.0001 ||
                 abs(point.longitude - reference.center.longitude) > 0.0001 || abs(zoom - reference.zoom) > 0.05
             if moved && !viewport.nativeMoved { viewport.nativeMoved = true }
-        })
+        }, handoffHost: $handoff)
         .task(id: stamp) {
             // A one-shot fix expires independently of the vehicle and quote.
             // No polling, camera changes or extra location requests.
@@ -1256,6 +1282,7 @@ struct SpectorPinPicker: View {
     @State private var loaded = false
     @State private var mapMoving = false
     @State private var monitor = SpectorPinMonitor()
+    @State private var appleRequest: MapHandoff?
     @State private var fixElapsed = false
     @State private var selection: PinSelection
     @State private var sessionElapsed = false
@@ -1392,6 +1419,7 @@ struct SpectorPinPicker: View {
                 fixElapsed = true
                 if fixAtCenter != nil { clear() }
             }
+            .mapHandoff($appleRequest)
             .onAppear { settle() }
             .onChange(of: scope) { _, _ in clear(); settle() }
             .onChange(of: language) { _, _ in clear(); settle() }
@@ -1401,7 +1429,7 @@ struct SpectorPinPicker: View {
             .navigationTitle(text(scope.selectingStop ? (pickup ? "address.pickup" : "pin.dropoffTitle") : "address.mapPick"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .primaryAction) { PassengerAppearanceMenu(release: connection.release) }
+                ToolbarItem(placement: .primaryAction) { PassengerAppearanceMenu(release: connection.release, target: .pin(preview?.point ?? center ?? camera.center), handoff: $appleRequest) }
                 ToolbarItem(placement: .cancellationAction) {
                     Button(text("common.close")) { clear(); dismiss() }
                 }
@@ -1431,7 +1459,7 @@ struct SpectorPinPicker: View {
                 else { mapMoving = false }
             }, onVisibleRegion: { _, _ in
                 fittingPreview = nil
-            })
+            }, handoffHost: $appleRequest)
         .overlay {
             if loaded {
                 ZStack {

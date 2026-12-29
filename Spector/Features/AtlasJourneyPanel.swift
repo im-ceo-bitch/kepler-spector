@@ -43,6 +43,7 @@ struct AtlasStopActions: View {
 }
 
 struct AtlasJourneyPanel: View {
+    @State private var handoff: MapHandoff?
     let journey: AtlasJourney
     let withdrawn: Bool
     let blocked: Bool
@@ -220,6 +221,10 @@ struct AtlasJourneyPanel: View {
                             action("arrow.clockwise", "common.retry", retry)
                         }
                     }
+                    if let a = journey.start, let b = journey.end, !a.point.represents(b.point) {
+                        MapHandoffButton(target: .directions(a.point, b.point), pending: $handoff)
+                            .buttonStyle(.bordered).controlSize(.regular)
+                    }
                 } else if journey.pending {
                     HStack {
                         ProgressView()
@@ -239,5 +244,6 @@ struct AtlasJourneyPanel: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.horizontal, 16).padding(.vertical, 8)
         .background(.regularMaterial)
+        .mapHandoff($handoff)
     }
 }

@@ -2,6 +2,42 @@ import XCTest
 
 final class AtlasUITests: XCTestCase {
     @MainActor
+    func testAppleMapRequiresConfirmationAndReturnsToSpector() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-language", "en", "-isolatedUnpairedUITest"]
+        app.launch()
+        let menu = app.buttons["atlas.layers"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 12))
+        XCTAssertFalse(app.textFields["launch.origin"].exists)
+        XCTAssertFalse(app.secureTextFields["launch.code"].exists)
+        menu.tap()
+        let apple = app.buttons["external.apple"]
+        XCTAssertTrue(apple.waitForExistence(timeout: 5))
+        apple.tap()
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        XCTAssertTrue(alert.buttons["external.confirm"].exists || alert.buttons["Open in Maps"].exists)
+        XCTAssertFalse(app.buttons["apple.return"].exists)
+        alert.buttons["Back"].tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["atlas.region"].exists)
+        XCTAssertFalse(app.secureTextFields["launch.code"].exists)
+        menu.tap()
+        XCTAssertTrue(apple.waitForExistence(timeout: 5))
+        apple.tap()
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        let preview = alert.buttons["apple.preview"]
+        (preview.exists ? preview : alert.buttons["View in Spector"]).tap()
+        let back = app.buttons["apple.return"]
+        XCTAssertTrue(back.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["apple.launch"].exists)
+        back.tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.textFields["launch.origin"].exists)
+    }
+
+    @MainActor
     func testLocalMapBeforePairing() {
         continueAfterFailure = false
         let app = XCUIApplication()

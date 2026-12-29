@@ -112,6 +112,15 @@ struct AtlasCatalog: Sendable {
         guard regions.contains(region) else { throw AtlasFailure.catalog }
         let atlas = pack.flatMap { $0.regionID == region.id ? $0.directory.appendingPathComponent("SpectorAtlas") : nil } ?? root
         let file = atlas.appendingPathComponent(region.id).appendingPathComponent("map.mbtiles")
+        #if SPECTOR_COMPACT_ASSETS
+        if region.id == "uz-tashkent", !installed(region), !FileManager.default.fileExists(atPath: file.path) {
+            guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+                throw AtlasFailure.unavailable
+            }
+            return try AtlasBundledCity.shared.database(archive: file.deletingPathExtension().appendingPathExtension("sdz"),
+                                                        expected: region.mbtiles_sha256, caches: caches)
+        }
+        #endif
         guard FileManager.default.isReadableFile(atPath: file.path) else { throw AtlasFailure.unavailable }
         return file
     }
@@ -129,7 +138,9 @@ struct AtlasCatalog: Sendable {
     /// Keep template integrity independent of the app install's sandbox URL.
     func styleURL(for region: Region, language: String, dark: Bool, driving: Bool = false, cache: URL) throws -> URL {
         let db = try database(region)
-        let folder = db.deletingLastPathComponent()
+        // Sprites and fonts remain in the signed bundle even when the
+        // optional city database is materialized into the local cache.
+        let folder = installed(region) ? db.deletingLastPathComponent() : root.appendingPathComponent(region.id, isDirectory: true)
         let (name, data) = try template(for: region, language: language, dark: dark, driving: driving)
         guard data.count < 1_048_576, cache.isFileURL,
               var style = try JSONSerialization.jsonObject(with: data) as? [String: Any],

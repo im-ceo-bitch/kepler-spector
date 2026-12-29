@@ -48,6 +48,7 @@ private struct OfflineMapText {
 struct AtlasOfflineView: View {
     let model: AtlasOfflineModel
     let selected: String
+    @State private var expandedCopies = [PreparedResource: Int64]()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     private var copy: OfflineMapText { OfflineMapText(locale: locale) }
@@ -83,6 +84,9 @@ struct AtlasOfflineView: View {
                         Text(verbatim: copy("offline.network"))
                     }.fixedSize(horizontal: false, vertical: true)
                 }
+                if !model.remote, !expandedCopies.isEmpty {
+                    PreparedCopies(selected: selected, guiding: model.activeRegionID, usage: $expandedCopies)
+                }
                 Section {
                     NavigationLink {
                         OfflineMapCredits(regions: model.rows.map(\.region))
@@ -114,7 +118,10 @@ struct AtlasOfflineView: View {
             }
         }
         .presentationDragIndicator(.visible)
-        .task { model.refresh() }
+        .task {
+            model.refresh()
+            if !model.remote { expandedCopies = await PreparedResourceCache.shared.usage() }
+        }
     }
 
     private var storage: some View {
@@ -417,5 +424,64 @@ private struct OfflineMapCredits: View {
               let content = try? String(contentsOf: folder.appendingPathComponent(file), encoding: .utf8)
         else { return copy("offline.licenseError") }
         return content
+    }
+}
+
+@MainActor
+private struct PreparedCopies: View {
+    let selected: String
+    let guiding: String?
+    @Environment(\.locale) private var locale
+    @Binding var usage: [PreparedResource: Int64]
+    @State private var confirm: PreparedResource?
+    @State private var working = false
+    @State private var failed = false
+    private var copy: OfflineMapText { OfflineMapText(locale: locale) }
+
+    var body: some View {
+        Section {
+            ForEach(PreparedResource.allCases) { item in
+                if let bytes = usage[item] {
+                    let locked = item == .tashkent && (selected == "uz-tashkent" || guiding == "uz-tashkent")
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(verbatim: copy(item.nameKey))
+                            Text(verbatim: copy.disk(bytes)).font(.footnote).foregroundStyle(.secondary)
+                            if locked {
+                                Text(verbatim: copy("storage.locked")).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer()
+                        Button { confirm = item } label: {
+                            Image(systemName: "trash").frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel(copy("storage.remove") + " " + copy(item.nameKey))
+                        .buttonStyle(.borderless).disabled(locked || working)
+                    }
+                }
+            }
+        } header: {
+            if !usage.isEmpty { Text(verbatim: copy("storage.title")) }
+        } footer: {
+            if !usage.isEmpty { Text(verbatim: copy("storage.detail")) }
+        }
+        .alert(copy("storage.remove"), isPresented: Binding(
+            get: { confirm != nil }, set: { if !$0 { confirm = nil } }
+        ), presenting: confirm) { item in
+            Button(copy("common.clear"), role: .destructive) {
+                working = true
+                Task {
+                    defer { working = false }
+                    do {
+                        try await PreparedResourceCache.shared.clear(item, selected: selected, guiding: guiding)
+                    } catch { failed = true }
+                    usage = await PreparedResourceCache.shared.usage()
+                }
+            }
+            Button(copy("common.back"), role: .cancel) {}
+        } message: { item in
+            Text(verbatim: copy(item.nameKey) + " · " + copy.bytes(usage[item] ?? 0) + "\n" + copy("storage.detail"))
+        }
+        .alert(copy("offline.error.storage"), isPresented: $failed) { Button(copy("common.ok")) {} }
     }
 }

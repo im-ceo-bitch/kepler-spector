@@ -20,6 +20,7 @@ struct AtlasGuideView: View {
     @State private var loaded = false
     @State private var visible = false
     @State private var failed = false
+    @State private var handoff: MapHandoff?
     @State private var showCredits = false
     private var appearance = MapAppearance()
 
@@ -42,7 +43,9 @@ struct AtlasGuideView: View {
         return trip.path?.plan
     }
 
-    var body: some View {
+    var body: some View { guide.mapHandoff($handoff) }
+
+    private var guide: some View {
         GeometryReader { space in
             if space.size.width > space.size.height && space.size.height < 530 {
                 HStack(spacing: 0) {
@@ -61,7 +64,10 @@ struct AtlasGuideView: View {
         }
         .background(Color(uiColor: .systemBackground))
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-        .onAppear { visible = true }
+        .onAppear {
+            visible = true
+            if phase == .active && loaded { controller.activate() }
+        }
         .task(id: styleKey) { await load() }
         .task {
             while !Task.isCancelled {
@@ -76,7 +82,7 @@ struct AtlasGuideView: View {
         }
         .onChange(of: trip.frame?.matched) { _, _ in if following { follow() } }
         .onChange(of: trip.current?.timestamp) { _, _ in
-            if following && trip.frame?.matched == nil { follow() }
+            if following { follow() }
         }
         .onChange(of: trip.path?.id) { _, _ in
             if overview { fit() } else if following { follow() }
@@ -196,7 +202,11 @@ struct AtlasGuideView: View {
         ZStack {
             Color(uiColor: .secondarySystemBackground)
             if failed {
-                Button(copy("common.retry")) { retry = UUID() }.buttonStyle(.borderedProminent)
+                VStack(spacing: 12) {
+                    Button(copy("common.retry")) { retry = UUID() }.buttonStyle(.borderedProminent)
+                    MapHandoffButton(target: .directions(nil, input.destination.point), pending: $handoff)
+                        .buttonStyle(.bordered)
+                }
             } else if let style {
                 let attempt = renderer
                 let road = remaining
@@ -227,6 +237,13 @@ struct AtlasGuideView: View {
             } else { ProgressView().controlSize(.large) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topLeading) {
+            if loaded && !arrived && !controller.manualPause && !trip.state.failure {
+                speedBadge
+                    .padding(12)
+                    .allowsHitTesting(false)
+            }
+        }
         .overlay(alignment: .bottomTrailing) { if loaded { mapControls } }
         .overlay(alignment: .bottomLeading) {
             if loaded {
@@ -249,10 +266,39 @@ struct AtlasGuideView: View {
         }
     }
 
+    /// Fixed footprint for one, two or three digits and sensor loss. A
+    /// neutral tile keeps this distinct from a posted speed-limit sign.
+    private var speedBadge: some View {
+        let reading = trip.speedKPH(at: Date())
+        let number = reading?.formatted(.number.locale(input.locale))
+        let unit = copy("guide.speedUnit")
+        let spoken = number.map { $0 + " " + unit } ?? copy("guide.speedUnknown")
+        return VStack(spacing: 0) {
+            Text(verbatim: number ?? "—")
+                .font(.system(.title, design: .rounded, weight: .bold).monospacedDigit())
+                .minimumScaleFactor(0.65)
+            Text(verbatim: unit)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .minimumScaleFactor(0.75)
+        }
+        .lineLimit(1)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .frame(width: 62, height: 58)
+        .padding(.horizontal, 4)
+        .padding(.vertical, 3)
+        .background(.thickMaterial, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: copy("guide.currentSpeed")))
+        .accessibilityValue(Text(verbatim: spoken))
+        .accessibilityIdentifier("drive.gpsSpeed")
+    }
+
     private var mapControls: some View {
         VStack(spacing: 0) {
             Menu {
                 appearance.choices(overview: true)
+                MapHandoffButton(target: .directions(nil, input.destination.point), pending: $handoff)
             } label: {
                 Image(systemName: appearance.dark ? "moon.fill" : "sun.max.fill").frame(width: 48, height: 48)
             }.accessibilityLabel(copy("map.appearance"))
@@ -270,7 +316,7 @@ struct AtlasGuideView: View {
                 } label: {
                     Image(systemName: following ? "point.topleft.down.to.point.bottomright.curvepath" : "location.fill")
                         .frame(width: 48, height: 48)
-                }.disabled(following && visiblePlan == nil)
+                }.disabled(following ? visiblePlan == nil : (trip.current == nil || trip.state == .uncertain))
                     .accessibilityLabel(copy(following ? "guide.overview" : "guide.follow"))
                     .accessibilityIdentifier("drive.follow")
             }
@@ -412,13 +458,15 @@ struct AtlasGuideView: View {
 
     private func follow(force: Bool = false) {
         guard trip.state != .uncertain, let point = trip.frame?.matched ?? trip.current?.point, input.region.contains(point) else { return }
-        let speed = trip.current?.speed ?? 0
+        let speed = trip.liveSpeed(at: Date())
         let last = camera.bearing ?? 0
         let course = trip.frame?.bearing ?? last
         let difference = abs(course - last)
         let bearing = min(difference, 360 - difference) < 4 && !force ? last : course
         let close = (trip.distanceToNext ?? 1_000) < (camera.zoom == 17.2 ? 200 : 150)
-        let fast = speed > (camera.zoom == 15.8 ? 18 : 23)
+        // Keep the previous scale across a transient loss of speed instead
+        // of zooming in and out while the car is still moving.
+        let fast = speed.map { $0 > (camera.zoom == 15.8 ? 18 : 23) } ?? (camera.zoom == 15.8)
         let zoom = close ? 17.2 : (fast ? 15.8 : 16.6)
         guard force || camera.center != point || camera.zoom != zoom || camera.bearing != bearing else { return }
         camera = .init(center: point, zoom: zoom, revision: UUID(), bearing: bearing)

@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import check_ios10 as checks
 
@@ -26,7 +27,21 @@ class ProductFixtures(unittest.TestCase):
         self.widget = self.app/"PlugIns/SpectorRideWidget.appex"
         for name in checks.GROUPS:
             for location in (self.app, self.sources):
-                write(location/name/"city/example", b"fixture")
+                if name == "DrivePacked":
+                    write(location/name/"SHA256SUMS", b"manifest")
+                    write(location/name/"drive.sdz", b"archive")
+                else:
+                    write(location/name/"city/example", b"fixture")
+        # The real staging verifier consumes the original maps. Substitute
+        # just this function for a tiny synthetic source tree.
+        def check_fixture_maps(resources, app):
+            for key in checks.MAP_GROUPS:
+                if checks.file_tree(resources/key) != checks.file_tree(app/key):
+                    raise ValueError("Fixture maps changed")
+            return {key: 1 for key in checks.MAP_GROUPS}
+        maps = patch.object(checks, "verify_maps", side_effect=check_fixture_maps)
+        self.maps = maps.start()
+        self.addCleanup(maps.stop)
         for where in (self.app, self.sources, self.widget):
             for language in ("en.lproj", "ar.lproj", "ru.lproj"):
                 write(where/language/"Localizable.strings", {"map": language})
@@ -55,6 +70,8 @@ class ProductFixtures(unittest.TestCase):
 
     def test_layout_only_is_not_a_device_measurement(self):
         result = self.inspect()
+        self.maps.assert_called_once_with(self.sources, self.app)
+        self.assertEqual(result["resource_file_counts"]["DrivePacked"], 2)
         self.assertIsNone(result["download_bytes"])
         self.assertIsNone(result["installed_bytes"])
         self.assertGreater(result["logical_app_bundle_bytes_including_widget"], result["logical_widget_bundle_bytes"])
@@ -62,6 +79,8 @@ class ProductFixtures(unittest.TestCase):
     def test_no_preview_or_widget_leak(self):
         for path in (self.app/"SpectorVision/stand.json", self.app/"origin.txt", self.app/"offline.zip",
                      self.widget/"SpectorAtlas/x", self.widget/"local.sgr", self.widget/"MapLibre.framework/x",
+                     self.widget/"data.sdz", self.widget/"data.sgrz", self.widget/"DrivePacked/x",
+                     self.app/"DrivePacked/origin.txt", self.app/"DrivePacked/car.bin",
                      self.app/"SpectorDrive/unused", self.app/"Spector.xctest/example"):
             with self.subTest(path=path):
                 write(path, b"fixture")
@@ -73,6 +92,23 @@ class ProductFixtures(unittest.TestCase):
 
     def test_resource_corruption(self):
         write(self.app/"SpectorRouting/city/example", b"fixturE")
+        with self.assertRaises(ValueError):
+            self.inspect()
+
+    def test_no_unpacked_game_even_if_source_also_contains_it(self):
+        for folder in (self.sources, self.app):
+            write(folder/"DrivePacked/road.bin", b"unexpected")
+        with self.assertRaises(ValueError):
+            self.inspect()
+
+    def test_drive_corruption(self):
+        write(self.app/"DrivePacked/drive.sdz", b"archive?")
+        with self.assertRaises(ValueError):
+            self.inspect()
+
+    def test_incomplete_map_check(self):
+        self.maps.side_effect = None
+        self.maps.return_value = {"SpectorAtlas": 1}
         with self.assertRaises(ValueError):
             self.inspect()
 

@@ -7,6 +7,27 @@ final class NavigationTests: XCTestCase {
         try AtlasCatalog(root: XCTUnwrap(AtlasCatalog.resourceDirectory)).regions
     }
 
+    func testDrivingSpeedRequiresReliableFreshMeasurement() throws {
+        let area = try XCTUnwrap(regions().first { $0.id == "sa-riyadh-ruh" })
+        let point = GeoPoint(latitude: 24.69065, longitude: 46.67533)
+        let goal = GeoPoint(latitude: 24.9628409, longitude: 46.7005984)
+        var session = AtlasDriveSession(region: area, destination: goal, priority: .time)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertNil(AtlasDriveSpeed.measured(-1, accuracy: 0))
+        XCTAssertNil(AtlasDriveSpeed.measured(20, accuracy: -1))
+        XCTAssertNil(AtlasDriveSpeed.measured(20, accuracy: 8))
+        XCTAssertNil(AtlasDriveSpeed.measured(.infinity, accuracy: 0.5))
+        let good = try XCTUnwrap(AtlasDriveSpeed.measured(20, accuracy: 0.3))
+        session.consume(.init(point: point, timestamp: now, accuracy: 5, speed: good, course: -1), now: now)
+        XCTAssertEqual(session.speedKPH(at: now), 72)
+        XCTAssertNil(session.speedKPH(at: now.addingTimeInterval(3)))
+        let stop = now.addingTimeInterval(1)
+        session.consume(.init(point: point, timestamp: stop, accuracy: 5, speed: 0, course: -1), now: stop)
+        XCTAssertEqual(session.speedKPH(at: stop), 0)
+        session.suspend()
+        XCTAssertNil(session.speedKPH(at: stop))
+    }
+
     func testLocalCarGuidanceFromAppBundle() async throws {
         let root = try XCTUnwrap(AtlasCatalog.resourceDirectory)
         let catalog = try AtlasCatalog(root: root)

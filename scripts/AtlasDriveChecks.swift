@@ -52,6 +52,7 @@ enum AtlasDriveChecks {
                 frames += 1
                 if trip.state == .tracking {
                     accepted += 1
+                    precondition(trip.speedKPH(at: epoch.addingTimeInterval(Double(t))) == Int((edge.metres / Double(passes) * 3.6).rounded()))
                     precondition(trip.frame!.along >= previous - 0.1)
                     previous = trip.frame!.along
                     precondition(trip.frame!.remainingSeconds >= -0.001 && trip.next != nil)
@@ -72,8 +73,40 @@ enum AtlasDriveChecks {
         for _ in 0..<3 where trip.state != .arrived { t += 1; feed(&trip, sample(last, t)) }
         print("car \(trip.region.id) \(trip.priority) \(accepted)/\(frames) tracking, \(spoken) cue events, \(trip.state)")
         precondition(trip.state == .arrived && trip.frame?.remainingMetres == 0 && accepted * 10 > frames * 9 && spoken > 0)
+        precondition(trip.speedKPH(at: epoch.addingTimeInterval(Double(t))) == nil)
         feed(&trip, sample(last, t+1))
         precondition(trip.speech == nil && trip.state == .arrived)
+    }
+
+    static func checkSpeed(region: AtlasCatalog.Region, start: GeoPoint, destination: GeoPoint) {
+        let accepted = AtlasDriveSpeed.measured
+        precondition(accepted(20, 0.2) == 20 && accepted(0, 1.5) == 0)
+        for sample in [-Double.infinity, -1, Double.nan, .infinity, 65.01] {
+            precondition(accepted(sample, 0.1) == nil)
+        }
+        for error in [-Double.infinity, -1, Double.nan, .infinity, 1.51] {
+            precondition(accepted(12, error) == nil)
+        }
+        var session = AtlasDriveSession(region: region, destination: destination, priority: .time)
+        precondition(session.speedKPH(at: epoch) == nil)
+        func reading(_ t: Double) -> Int? { session.speedKPH(at: epoch.addingTimeInterval(t)) }
+        feed(&session, sample(start, 1, 20))
+        precondition(reading(1) == 72 && reading(3.99) == 72 && reading(4) == nil && reading(0.9) == nil)
+        feed(&session, sample(start, 2, 40.4))
+        precondition(reading(2) == 145)
+        feed(&session, sample(start, 1, 3))
+        precondition(reading(2) == 145, "Out-of-order fix replaced speed")
+        feed(&session, sample(start, 3, 0))
+        precondition(reading(3) == 0)
+        feed(&session, sample(start, 4, accepted(10, 12) ?? -1))
+        precondition(reading(4) == nil && session.current != nil && session.request != nil)
+        feed(&session, sample(start, 5, 12, accuracy: 21))
+        precondition(reading(5) == nil)
+        feed(&session, sample(start, 6, 10))
+        precondition(reading(6) == 36)
+        session.suspend()
+        precondition(reading(6) == nil)
+        print("PASS GPS speed: accuracy, km/h, zero, missing, stale, out of order, pause")
     }
 
     static func main() async throws {
@@ -101,6 +134,7 @@ enum AtlasDriveChecks {
             let region = catalog.regions.first { $0.id == name }!
             let a = anchor(name == "uz-tashkent" ? "tashkent" : "riyadh")
             let b = name == "uz-tashkent" ? GeoPoint(latitude: 41.2415535, longitude: 69.3619801) : anchor("ruh")
+            checkSpeed(region: region, start: a, destination: b)
             for mode in [AtlasRoutePriority.time, .distance] {
                 var trip = AtlasDriveSession(region: region, destination: b, priority: mode)
                 feed(&trip, sample(a, 1, accuracy: 90))

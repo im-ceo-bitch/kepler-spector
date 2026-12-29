@@ -30,6 +30,8 @@ def inventory(root, deflate):
     total = Counter()
     for path in files(root):
         parts = path.relative_to(root).parts
+        if parts[0] == "SpectorDrive" and (root/"DrivePacked").is_dir():
+            continue  # Source-only copies of the 17 game files are no longer linked.
         group = "/".join(parts[:2] if parts[0] == "SpectorAtlas" and len(parts) > 2 else parts[:1])
         entry = Counter(files=1, bytes=path.stat().st_size)
         if deflate:

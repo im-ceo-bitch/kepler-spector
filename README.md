@@ -1,7 +1,11 @@
 # SPECTOR Passenger — native iOS
-## Product blocks 01–10 · iPhone acceptance
+## Optimized iOS build · map first
 
-Apply only `spector-ios-update-product-01-10.zip` to the repository root at `1105587e`. Version 0.9.0 includes Spector Maps, driving without a taxi account, and a separate Saudi passenger sandbox. See [the device checklist, measurements and Maps integration request](docs/PRODUCT_10.md). On macOS, run `bash scripts/verify_ios10.sh --out ../ios10-results` with Xcode 26+ for a local unsigned build, simulator tests and a report. This command does not publish a build. Device acceptance, the App Store size budget, deployed online sources and real operator coverage are still open.
+For the current main at `98b356b5`, apply only `spector-ios-update-product-01-10-apple-maps.zip`. The production map opens without server setup. Taxi access uses the configured service and the operator's passenger credential. The API currently supports a sandbox. Spector Maps opens by default. After confirmation, Apple Maps is available in a read-only MapKit sheet or through the Maps app. Apple directions never replace a Spector quote, pin confirmation or active route. See [the current checklist, packaging measurements and server requirements](docs/OPTIMIZATION.md). The build phase uses the Python scripts in this repository and keeps the Saudi maps immediately available.
+
+## Product blocks 01–10 · Previous acceptance
+
+The previous package targeted `1105587e`. Its changes are included above. Version 0.9.0 includes Spector Maps, driving without a taxi account, and a separate Saudi passenger sandbox. See [the device checklist, measurements and Maps integration request](docs/PRODUCT_10.md). On macOS, run `bash scripts/verify_ios10.sh --out ../ios10-results` with Xcode 26+ for a local unsigned build, simulator tests and a report. This command does not publish a build. Device acceptance, the App Store size budget, deployed online sources and real operator coverage are still open.
 
 ## Earlier engineering stages
 

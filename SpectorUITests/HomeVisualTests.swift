@@ -14,12 +14,24 @@ final class HomeVisualTests: XCTestCase {
         XCTAssertTrue(connect.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["booking.search"].exists)
         XCTAssertFalse(app.otherElements["ride.map"].exists)
+        XCTAssertFalse(app.textFields["launch.origin"].exists)
+        XCTAssertFalse(app.secureTextFields["launch.code"].exists)
         connect.tap()
-        let origin = app.textFields["launch.origin"]
-        XCTAssertTrue(origin.waitForExistence(timeout: 5))
-        XCTAssertEqual(origin.value as? String, "https://spector.iumrah.app")
-        XCTAssertTrue(app.secureTextFields["launch.code"].exists)
+        let code = app.secureTextFields["launch.code"]
+        XCTAssertTrue(code.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.textFields["launch.origin"].exists)
         XCTAssertFalse(app.buttons["launch.submit"].isEnabled)
+        code.tap()
+        code.typeText("invalid")
+        XCTAssertFalse(app.buttons["launch.submit"].isEnabled)
+        app.buttons["launch.close"].tap()
+        XCTAssertTrue(connect.waitForExistence(timeout: 5))
+        XCTAssertFalse(code.exists)
+        connect.tap()
+        XCTAssertTrue(code.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.descendants(matching: .any)["launch.format"].exists)
+        XCTAssertFalse(app.buttons["launch.submit"].isEnabled)
+        app.buttons["launch.close"].tap()
     }
 
     @MainActor

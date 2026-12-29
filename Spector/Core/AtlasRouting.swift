@@ -147,14 +147,44 @@ private struct PilotGraph {
     let region: AtlasCatalog.Region
     private let data: Data
 
-    init(directory: URL, region: AtlasCatalog.Region) throws {
-        guard directory.isFileURL, let pin = Self.pins[region.id] else { throw AtlasRoutingError.unavailable }
-        let file = directory.appendingPathComponent(region.id + ".sgr")
+    private static func read(_ file: URL, maximum: Int = 90*1024*1024) throws -> Data {
         guard let meta = try? file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey]),
               meta.isRegularFile == true, meta.isSymbolicLink != true, let size = meta.fileSize,
-              (144...90*1024*1024).contains(size),
-              let bytes = try? Data(contentsOf: file), bytes.count == size,
-              PassengerDigest.hex(bytes) == pin else { throw AtlasRoutingError.unavailable }
+              (144...maximum).contains(size),
+              let bytes = try? Data(contentsOf: file), bytes.count == size else {
+            throw AtlasRoutingError.unavailable
+        }
+        return bytes
+    }
+
+    private static func load(directory: URL, id: String) throws -> Data {
+        let file = directory.appendingPathComponent(id + ".sgr")
+        #if SPECTOR_COMPACT_ASSETS
+        if !FileManager.default.fileExists(atPath: file.path) {
+            // Release resources are compressed. Downloaded offline packages
+            // retain their original graph and activation/checksum protocol.
+            let sizes = ["sa-riyadh-ruh": 27_988_284, "uz-tashkent": 18_323_076]
+            guard let count = sizes[id] else { throw AtlasRoutingError.unavailable }
+            let archive = try read(directory.appendingPathComponent(id + ".sgrz"), maximum: count - 1)
+            try Task.checkCancellation()
+            var bytes = Data(count: count)
+            let valid = bytes.withUnsafeMutableBytes { (output: UnsafeMutableRawBufferPointer) in
+                archive.withUnsafeBytes { (input: UnsafeRawBufferPointer) in
+                    spectorUnpackRoad(input.baseAddress, input.count, output.baseAddress, output.count)
+                }
+            }
+            guard valid == 1 else { throw AtlasRoutingError.unavailable }
+            try Task.checkCancellation()
+            return bytes
+        }
+        #endif
+        return try read(file)
+    }
+
+    init(directory: URL, region: AtlasCatalog.Region) throws {
+        guard directory.isFileURL, let pin = Self.pins[region.id] else { throw AtlasRoutingError.unavailable }
+        let bytes = try Self.load(directory: directory, id: region.id)
+        guard PassengerDigest.hex(bytes) == pin else { throw AtlasRoutingError.unavailable }
         func hex(_ range: Range<Int>) -> String {
             bytes[range].map { String(format: "%02x", $0) }.joined()
         }

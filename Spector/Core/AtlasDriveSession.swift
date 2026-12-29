@@ -1,5 +1,15 @@
 import Foundation
 
+/// Core Location reports both speed and uncertainty in metres per second.
+/// Unknown speed is not a stop. A valid position can still guide the driver
+/// when the speed sensor is missing or cannot resolve motion reliably.
+enum AtlasDriveSpeed {
+    static func measured(_ metresPerSecond: Double, accuracy: Double) -> Double? {
+        guard (0...65).contains(metresPerSecond), (0...1.5).contains(accuracy) else { return nil }
+        return metresPerSecond
+    }
+}
+
 /// Immutable inputs for one calculation. Only the generation that requested a
 /// path can install it. A secondary route can never complete a driving request.
 struct AtlasDriveRequest: Sendable {
@@ -100,6 +110,19 @@ struct AtlasDriveSession: Sendable {
     var distanceToNext: Double? {
         guard let next, let frame else { return nil }
         return max(0, next.at - frame.along)
+    }
+
+    /// Speed expires sooner than the eight-second position window. Never
+    /// estimate it from route distance, camera interpolation or map matching.
+    func liveSpeed(at now: Date) -> Double? {
+        guard !state.failure, state != .paused, state != .uncertain, state != .arrived,
+              let fix = current, (0..<3).contains(now.timeIntervalSince(fix.timestamp)),
+              (0...65).contains(fix.speed) else { return nil }
+        return fix.speed
+    }
+
+    func speedKPH(at now: Date) -> Int? {
+        liveSpeed(at: now).map { Int(($0 * 3.6).rounded()) }
     }
 
     /// Include the current edge only while there is still road to travel on

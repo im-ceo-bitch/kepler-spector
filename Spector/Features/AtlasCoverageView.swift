@@ -74,7 +74,7 @@ struct AtlasCoverageView: View {
         .task {
             guard !failed else { return }
             do {
-                let source = try AtlasIndex(catalog: catalog, region: region)
+                let source = try await catalog.openIndex(region)
                 let value = try await source.coverage(at: center, zoom: zoom)
                 try Task.checkCancellation()
                 result = value

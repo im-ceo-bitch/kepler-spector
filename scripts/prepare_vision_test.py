@@ -15,6 +15,7 @@ import shutil
 import sqlite3
 import tempfile
 from urllib.parse import urlsplit
+from pack_drive11 import check as check_drive, inputs as drive_inputs
 
 ROOT = Path(__file__).resolve().parents[1]
 RESOURCES = Path("Spector/Resources")
@@ -99,9 +100,9 @@ def copy_project(out, base, pin, game):
         skip = {name for name in names if name.startswith(".") or name in
                 {"xcuserdata", "DerivedData", "build", "SourcePackages", "__pycache__"}}
         if folder == ROOT / RESOURCES:
-            skip.add("SpectorAtlas")
+            skip.update({"SpectorAtlas", "SpectorDrive"})
             if game:
-                skip.add("SpectorDrive")
+                skip.add("DrivePacked")
         for name in set(names) - skip:
             require(not (folder / name).is_symlink(), f"Unexpected symbolic link {folder / name}")
         return skip
@@ -109,9 +110,17 @@ def copy_project(out, base, pin, game):
     for name in ("Spector.xcodeproj", "Shared", "Spector", "SpectorRideWidget", "SpectorTests", "SpectorUITests"):
         require(not (ROOT / name).is_symlink(), f"Unexpected symbolic link {name}")
         shutil.copytree(ROOT / name, out / name, ignore=ignore)
+    (out / "scripts").mkdir()
+    for name in ("stage_maps11.py", "road_pack11.py"):
+        script = ROOT / "scripts" / name
+        require(script.is_file() and not script.is_symlink(), f"Missing build tool {name}")
+        shutil.copy2(script, out / "scripts" / name)
     project = (out / "Spector.xcodeproj/project.pbxproj").read_text()
     require("Spector/Resources/SpectorVision" in project and "Spector/Core/VisionDelivery.swift" in project,
             "Xcode project lacks the SpectorVision folder or VisionDelivery.swift.")
+    require("Spector/Resources/DrivePacked" in project and "Spector/Resources/SpectorDrive" not in project
+            and "scripts/stage_maps11.py" in project and "scripts/road_pack11.py" in project,
+            "Regenerate the Xcode project to include packed resources and map staging.")
     app = out / "Spector/App/SpectorApp.swift"
     app.write_text(GUARD + app.read_text())
     resources = out / RESOURCES
@@ -137,15 +146,14 @@ def copy_project(out, base, pin, game):
         file = Path(region["id"]) / "map.mbtiles"
         make_index(ATLAS / file, atlas / file, region["mbtiles_sha256"])
     check_pack(resources / "SpectorRouting")
-    drive = resources / "SpectorDrive"
+    drive = resources / "DrivePacked"
     if game:
-        check_pack(DRIVE)
+        drive_inputs()
         drive.mkdir()
         shutil.copyfile(DRIVE / "SHA256SUMS", drive / "SHA256SUMS")
         (drive / "origin.txt").write_text(game)
     else:
-        check_pack(drive)
-        require(not (drive / "origin.txt").exists(), "Expected bundled game assets")
+        check_drive(drive_inputs(), drive, pins=True)
     size = sum(p.stat().st_size for p in resources.rglob("*") if p.is_file())
     print("Debug resource files:", size, "bytes before compilation, signing and App Store processing")
 

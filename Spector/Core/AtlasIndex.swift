@@ -415,3 +415,15 @@ extension AtlasIndex {
         return sorted.prefix(query.limit).map { $0.place.localized(query.language) }
     }
 }
+
+extension AtlasCatalog {
+    /// Preparing a compressed secondary city and validating SQLite may take
+    /// time on a cold device. Never perform this work on the view's actor.
+    nonisolated func openIndex(_ region: Region) async throws -> AtlasIndex {
+        try Task.checkCancellation()
+        let index = try AtlasIndex(catalog: self, region: region)
+        try await index.validate()
+        try Task.checkCancellation()
+        return index
+    }
+}

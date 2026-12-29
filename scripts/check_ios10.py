@@ -19,8 +19,9 @@ from measure_product01 import thinning
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_ID = "app.spector.passenger"
-GROUPS = ("SpectorAtlas", "SpectorPlaces", "SpectorRouting", "SpectorVision",
-          "SpectorNavigation", "SpectorDrive")
+MAP_GROUPS = ("SpectorAtlas", "SpectorRouting")
+COPIED_GROUPS = ("SpectorPlaces", "SpectorVision", "SpectorNavigation", "DrivePacked")
+GROUPS = MAP_GROUPS + COPIED_GROUPS
 SMOKE = "SpectorUITests/HomeVisualTests/testUnpairedLaunchDoesNotEnterDemo"
 
 
@@ -101,6 +102,12 @@ def file_tree(folder):
     return entries
 
 
+def verify_maps(resources, app):
+    # Keep standalone --thinning usable independently of Xcode build phases.
+    from stage_maps11 import verify
+    return verify(resources, app)
+
+
 def inspect_product(app, expected_platform, resources):
     """Check a full Release app. Device and simulator are inspected separately."""
     require(expected_platform in ("iPhoneOS", "iPhoneSimulator"), "Wrong platform")
@@ -136,20 +143,24 @@ def inspect_product(app, expected_platform, resources):
     logical = widget_size = 0
     for path in app.rglob("*"):
         require(not path.is_symlink(), f"Link in Release bundle: {path}")
-        require(path.name not in {"stand.json", "origin.txt", "offline.zip", "offline.sha256"} and
+        require(path.name not in {"stand.json", "origin.txt", "offline.zip", "offline.sha256", "SpectorDrive"} and
                 path.suffix.lower() not in {".xctest", ".xcresult", ".p8", ".p12", ".zip"},
                 f"Unexpected test or private artifact {path}")
         if widget in path.parents:
             require(path.name not in GROUPS and path.name != "MapLibre.framework" and
-                    path.suffix.lower() not in {".mbtiles", ".sgr", ".pbf", ".metallib"},
+                    path.suffix.lower() not in {".mbtiles", ".sgr", ".sgrz", ".sdz", ".pbf", ".metallib"},
                     f"Main app resource inside widget: {path}")
         if path.is_file():
             logical += path.stat().st_size
             if widget in path.parents:
                 widget_size += path.stat().st_size
-    counts = {}
-    for name in GROUPS:
+    counts = verify_maps(resources, app)
+    require(set(counts) == set(MAP_GROUPS) and all(n > 0 for n in counts.values()),
+            "Incomplete staged maps")
+    for name in COPIED_GROUPS:
         assets = file_tree(resources/name)
+        if name == "DrivePacked":
+            require(set(assets) == {"SHA256SUMS", "drive.sdz"}, "Incorrect Drive archive layout")
         require(assets == file_tree(app/name), f"Packaged files differ from source in {name}")
         counts[name] = len(assets)
     for locale in ("en.lproj", "ar.lproj", "ru.lproj"):
@@ -221,6 +232,7 @@ def verify(out, report):
     require(match and int(match[1]) >= 26, "Select Xcode 26+ to match the repository's archive workflow")
     run("preflight", ["bash", "scripts/preflight_macos.sh"])
     run("project", [sys.executable, "-E", "-B", "scripts/validate_project.py"])
+    run("drive_pack", [sys.executable, "-E", "-B", "scripts/pack_drive11.py"])
     inventory = json.loads(run("simulators", ["xcrun", "simctl", "list", "--json"], capture=True))
     runtime, phone = select_device(inventory)
     report["simulator"] = dict(runtime=runtime, device=phone)
@@ -231,6 +243,9 @@ def verify(out, report):
         project = Path(work)
         for folder in ("Shared", "Spector", "SpectorTests", "SpectorUITests", "SpectorRideWidget", "Spector.xcodeproj"):
             shutil.copytree(ROOT/folder, project/folder, ignore=shutil.ignore_patterns("xcuserdata", ".DS_Store"))
+        (project/"scripts").mkdir()
+        for name in ("stage_maps11.py", "road_pack11.py"):
+            shutil.copy2(ROOT/"scripts"/name, project/"scripts"/name)
         args = ["-project", "Spector.xcodeproj", "-derivedDataPath", str(project/"DerivedData"),
                 "-clonedSourcePackagesDirPath", str(project/"Packages")]
         run("dependencies", ["xcodebuild", "-resolvePackageDependencies", "-scheme", "Spector", *args], project)

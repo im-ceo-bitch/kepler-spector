@@ -41,9 +41,17 @@ for swift in root.glob('SpectorRideWidget/*.swift'):
     ref='build:widget:'+swift.relative_to(root).as_posix()
     edge('phase:widget:sources',ref)
     edge('phase:app:sources',ref,False)
-edge('phase:app:resources','build:atlas')
-edge('build:atlas','file:SpectorAtlas')
-edge('phase:widget:resources','build:atlas',False)
+edge('target:app','phase:app:maps')
+edge('target:widget','phase:app:maps',False)
+stager=obj('phase:app:maps')[1]
+for name in ('SpectorAtlas','SpectorRouting'):
+    assert '$(SRCROOT)/Spector/Resources/'+name in stager
+    assert '$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/'+name in stager
+    assert not any('isa = PBXBuildFile;' in line and obj('file:'+name)[0] in line for line in project.splitlines())
+assert 'stage_maps11.py' in stager and 'road_pack11.py' in stager
+assert project.count('$(inherited) SPECTOR_COMPACT_ASSETS') == 2
+assert 'SpectorRoadUnpack.h' in (root/'Spector/Features/DriveBridge.h').read_text()
+for name in ('stage_maps11.py','road_pack11.py'): assert (root/'scripts'/name).is_file()
 # Local DB files are Xcode resources, not localization keys. Check every byte
 # before packaging and reject extra hidden payloads or a different map release.
 atlas=root/'Spector/Resources/SpectorAtlas'
@@ -76,9 +84,7 @@ edge('phase:app:resources','build:navigation')
 edge('build:navigation','file:SpectorNavigation')
 edge('phase:widget:resources','build:navigation',False)
 # Offline point-to-point planning belongs solely to the passenger app.
-edge('phase:app:resources','build:routing')
-edge('build:routing','file:SpectorRouting')
-edge('phase:widget:resources','build:routing',False)
+# Graphs enter via the lossless app-only stage, verified above.
 routing=root/'Spector/Resources/SpectorRouting'
 cities={r['id']:r for r in json.loads((root/'Spector/Resources/SpectorAtlas/atlas.json').read_text())['regions'] if r.get('graph_sha256')}
 assert set(cities)=={'uz-tashkent','sa-riyadh-ruh'}
@@ -98,7 +104,10 @@ del graph
 print('PASS: two offline route graphs bound to the app, city releases, and pinned digests.')
 edge('phase:app:resources','build:drive')
 edge('phase:widget:resources','build:drive',False)
-edge('build:drive','file:SpectorDrive')
+edge('build:drive','file:DrivePacked')
+assert 'path = "Spector/Resources/SpectorDrive"' not in project
+from pack_drive11 import check as checked_drive, inputs as drive_inputs
+checked_drive(drive_inputs(), root/'Spector/Resources/DrivePacked', pins=True)
 edge('phase:app:sources','build:driveShader')
 edge('phase:widget:sources','build:driveShader',False)
 edge('build:driveShader','file:SpectorDrive.metal')
@@ -257,7 +266,17 @@ assert 'panelExpanded' not in (root/'Spector/Core/TripStore.swift').read_text()
 home=(root/'Spector/Features/RideHomeView.swift').read_text()
 assert 'ConnectedPassengerMap(' in home and 'NativeRidePresentation(' in home
 for path in root.glob('Spector/**/*.swift'):
-    assert not re.search(r'import (?:MapKit|GoogleMaps)|\b(?:MKMapView|MKDirections|MKLocalSearch|MapReader|GMSMapView|Map)\s*\(',path.read_text()),path
+    src = path.read_text()
+    assert not re.search(r'import GoogleMaps|\bGMSMapView|comgooglemaps:|maps\.google\.',src),path
+    if path != root/'Spector/Features/AppleMapPreview.swift':
+        assert not re.search(r'import MapKit|\b(?:MKMapView|MKDirections|MKLocalSearch|MapReader|Map)\s*\(',src),path
+    else:
+        assert 'import MapKit' in src and 'MapPolyline(route.polyline)' in src
+        assert 'MapPolyline(coordinates:' not in src and 'MapPolyline(points:' not in src
+        assert 'case let .directions(start?, end)' in src
+        assert not any(t in src for t in ['TripStore','SpectorPinMonitor','CLLocationManager','UserAnnotation','UserDefaults','@EnvironmentObject'])
+    if 'AppleMapPreview(' in src:
+        assert path == root/'Spector/Features/MapHandoffButton.swift',path
 edge('phase:app:resources','build:vision')
 edge('phase:widget:resources','build:vision',False)
 edge('build:vision','file:SpectorVision')
@@ -311,7 +330,7 @@ for region, area in links['regions'].items():
     children = [child for group in area['groups'].values() for child in group]
     assert len(set(children)) == len(children) and not set(children).intersection(area['groups'])
 print('PASS: place links and release hashes, main target only.')
-print('PASS: 28 Vision styles, pinned display and city extension, no third-party map entry point.')
+print('PASS: 28 Vision styles, verified display and city extension. Apple Maps is isolated from the main renderer.')
 design=(root/'Spector/Design/DesignSystem.swift').read_text()
 assert '#available(iOS 26.0, *)' in design and '.glassEffect(.regular.interactive(), in: Circle())' in design
 for source in ['HomePanel.swift','RidePanel.swift','ActiveRidePanel.swift','BookingReviewView.swift','BookingOptions.swift']:
@@ -453,6 +472,20 @@ for row in rows:
         import string
         fields=[sorted(name for _, name, _, _ in string.Formatter().parse(t) if name) for t in row[1:]]
         assert fields[0]==fields[1]==fields[2],row
+# External navigation is isolated from the Spector rendering and booking pipeline.
+for path in root.glob('Spector/**/*.swift'):
+    src = path.read_text()
+    for key in re.findall(r'"((?:storage|handoff|passenger|guide)\.[a-zA-Z][\w.]*)"', re.sub(r'\.accessibilityIdentifier\("[^"]*"\)', '', src)):
+        if key not in keys and not key.endswith('.') and key != 'passenger.json': missing.add(key)
+    assert 'www.google.com' not in src.replace('host != "www.google.com"', ''),path
+    if 'maps.apple.com' in src:
+        assert path == root/'Spector/Core/MapHandoff.swift',path
+prompt=(root/'Spector/Features/MapHandoffButton.swift').read_text()
+assert 'openURL(link)' in prompt and 'Button(copy("handoff.preview"))' in prompt
+assert '.sheet(item: $preview)' in prompt and 'preview = ApplePreviewRequest(snapshot: snapshot)' in prompt
+assert '.mapHandoff($appleRequest)' in home and 'handoff: $appleRequest' in home
+assert 'request.host = "maps.apple.com"' in (root/'Spector/Core/MapHandoff.swift').read_text()
+assert 'atlas.unpack' in keys
 # Product 10. Verify copy and the map disclosure are in the app target.
 assert '/AtlasCoverageView.swift' in project
 assert 'AtlasCoverageView(' in (root/'Spector/Features/SpectorAtlasBrowser.swift').read_text()

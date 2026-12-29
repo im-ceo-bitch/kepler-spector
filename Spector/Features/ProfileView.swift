@@ -67,7 +67,7 @@ enum SettingsDestination: String, Hashable, CaseIterable {
         case .language: return "globe"
         case .accessibility: return "accessibility"
         case .about: return "info.circle.fill"
-        case .diagnostics: return "server.rack"
+        case .diagnostics: return "person.crop.circle"
         case .location: return "location.fill"
         }
     }
@@ -225,7 +225,7 @@ struct ProfileView: View {
 
     private var connectionStatusKey: String {
         if store.connectionChangePending { return "backend.restart" }
-        guard let connection = store.connection else { return "backend.localDemo" }
+        guard store.isConnected else { return "backend.localDemo" }
         if store.hasExpiredPairing { return "backend.pairingExpired" }
         if store.recoveryFailed { return "backend.recoveryRequired" }
         return "backend.sandbox"
@@ -1061,167 +1061,176 @@ private struct BackendStatusView: View {
     @ObservedObject var store: TripStore
     @State private var pairingCode = ""
     @State private var pairing = false
-    @State private var changed = false
     @State private var pairError: String?
     @State private var confirmDisconnect = false
     @State private var pairTask: Task<Void, Never>?
     @Environment(\.locale) private var copyLocale
-    @State private var url = ""
-    @State private var checking: URL?
-    @State private var result: BackendHealthClient.Result?
-    @State private var failed = false
-    @FocusState private var editing: Bool
 
-    private var origin: PassengerOrigin? { try? PassengerOrigin(url) }
-    private var endpoint: URL? { origin?.url }
-    private var mayPair: Bool {
-        !pairing && !store.actionBusy && !store.recovering && !store.connectionChangePending && (store.isConnected || store.mayChangeConnection)
-            && origin != nil && PassengerConnection.validCode(pairingCode.trimmingCharacters(in: .whitespacesAndNewlines))
+    // Existing sessions keep their exact origin for ride recovery. Never send
+    // a newly entered code to an address saved by an older diagnostics screen.
+    private var trusted: Bool {
+        guard let origin = PassengerBootstrap.serviceOrigin else { return false }
+        return store.connection?.origin == origin
+    }
+
+    private var mayRenew: Bool {
+        trusted && !pairing && !store.actionBusy && !store.recovering && !store.connectionChangePending
+            && PassengerConnection.validCode(pairingCode.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     var body: some View {
         SettingsCanvas {
-            SettingsGroup {
-                if let connection = store.connection {
-                    Label(SpectorCopy.text("backend.sandbox", locale: copyLocale), systemImage: "checkmark.shield")
+            if let connection = store.connection {
+                SettingsGroup {
+                    Label(SpectorCopy.text("backend.sandbox", locale: copyLocale), systemImage: "car.side")
                         .font(.headline)
-                    LabeledContent(SpectorCopy.text("backend.origin", locale: copyLocale), value: connection.origin.url.host ?? "")
-                    LabeledContent(SpectorCopy.text("backend.mapVersion", locale: copyLocale), value: String(connection.release.version.prefix(12)))
                     LabeledContent(SpectorCopy.text("backend.expires", locale: copyLocale)) {
                         Text(connection.expires, format: .dateTime.day().month().hour().minute())
                     }
-                    if connection.driverSimulationEnabled, store.mayChangeConnection, let service = store.mobileService {
-                        SandboxDiagnostics(service: service).id(connection.sessionID)
-                    }
                     if store.hasExpiredPairing {
                         TripInlineNotice(title: "backend.pairingExpired", warning: true)
-                    }
-                    if !store.ready && !store.connectionChangePending {
+                    } else if store.recoveryFailed {
                         TripInlineNotice(title: "backend.recoveryRequired", warning: true)
                     }
+                    TripInlineNotice(title: "backend.sandboxNotice")
+                }
+                if trusted {
+                    SettingsGroup {
+                        TripInlineNotice(title: "passenger.renew", symbol: "key")
+                        PassengerCodeField(code: $pairingCode, action: renew)
+                            .disabled(pairing || store.connectionChangePending)
+                            .onChange(of: pairingCode) { _, value in
+                                if !value.isEmpty { pairError = nil }
+                            }
+                        SpectorPrimaryButton(title: "backend.rotate", busy: pairing, enabled: mayRenew, action: renew)
+                    }
                 } else {
-                    Label(SpectorCopy.text("backend.localDemo", locale: copyLocale), systemImage: "flask").font(.headline)
+                    TripInlineNotice(title: "passenger.legacy", symbol: "lock.shield")
                 }
-                TripInlineNotice(title: "backend.pairingNotice")
-            }
-            SettingsGroup {
-                TextField("https://", text: $url)
-                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .focused($editing)
-                    .disabled(pairing || store.connectionChangePending || store.isConnected)
-                    .submitLabel(.go).onSubmit(check)
-                    .padding(14).background(Color.spectorSurface, in: SpectorDesign.card(SpectorDesign.Radius.compact))
-                    .accessibilityLabel(Text(verbatim: SpectorCopy.text("backend.origin", locale: copyLocale)))
-                    .onChange(of: url) { _, _ in checking = nil; result = nil; failed = false }
-                if !url.isEmpty && endpoint == nil && !editing {
-                    TripInlineNotice(title: "settings.invalidURL", warning: true)
-                }
-                SpectorPrimaryButton(title: "backend.check", busy: checking != nil, enabled: endpoint != nil) { check() }
-                if let origin = try? PassengerOrigin(url) {
-                    NavigationLink {
-                        SpectorMapPreview(origin: origin)
-                    } label: {
-                        SettingsActionLabel(title: "map.spectorPreview", symbol: "map")
-                    }.buttonStyle(SpectorPressStyle())
-                }
-                TripInlineNotice(title: "backend.explanation")
-                if let result {
-                    Divider()
-                    Label(SpectorCopy.text(result.isReady ? "backend.ready" : "backend.notReady", locale: copyLocale),
-                          systemImage: result.isReady ? "checkmark.circle" : "exclamationmark.circle")
-                    LabeledContent("/health/live", value: String(result.liveStatus))
-                    LabeledContent("/health/ready", value: String(result.readyStatus))
-                }
-                if failed { TripInlineNotice(title: "backend.failed", warning: true) }
-            }
-            SettingsGroup {
-                SecureField(SpectorCopy.text("backend.code", locale: copyLocale), text: $pairingCode)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .disabled(pairing || store.connectionChangePending)
-                    .padding(14).background(Color.spectorSurface, in: SpectorDesign.card(SpectorDesign.Radius.compact))
-                SpectorPrimaryButton(title: store.isConnected ? "backend.rotate" : "backend.connect",
-                                     busy: pairing, enabled: mayPair) {
-                    pairTask = Task { await connect() }
-                }
-                if store.isConnected {
+                if let pairError { TripInlineNotice(title: pairError, warning: true) }
+                SettingsGroup {
                     SpectorDestructiveButton(title: "backend.disconnect", enabled: store.mayChangeConnection && !pairing) {
                         confirmDisconnect = true
                     }
+                    if !store.mayChangeConnection && !store.connectionChangePending {
+                        TripInlineNotice(title: "passenger.signOutLocked", symbol: "lock.shield")
+                    }
                 }
-                if changed || store.connectionChangePending {
-                    TripInlineNotice(title: "backend.restart", symbol: "checkmark.circle")
-                }
-                if let pairError { TripInlineNotice(title: pairError, warning: true) }
-                TripInlineNotice(title: "backend.codeNotice", symbol: "lock.shield")
+                #if DEBUG
+                PassengerDiagnostics(store: store, connection: connection)
+                    .id(connection.sessionID)
+                #endif
+            } else {
+                TripInlineNotice(title: "backend.localDemo", symbol: "flask")
             }
         }
         .navigationTitle(SpectorCopy.text("backend.title", locale: copyLocale))
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
-        .onAppear {
-            if let connection = store.connection { url = connection.origin.url.absoluteString }
-        }
         .onDisappear { pairTask?.cancel(); pairingCode = "" }
         .confirmationDialog(SpectorCopy.text("backend.disconnectQuestion", locale: copyLocale), isPresented: $confirmDisconnect, titleVisibility: .visible) {
             Button(SpectorCopy.text("backend.disconnect", locale: copyLocale), role: .destructive) {
+                guard pairTask == nil else { return }
                 pairTask = Task { await disconnect() }
             }
             Button(SpectorCopy.text("common.back", locale: copyLocale), role: .cancel) {}
         }
-        .task(id: checking) {
-            guard let target = checking else { return }
-            defer { if !Task.isCancelled && checking == target { checking = nil } }
-            do {
-                let value = try await BackendHealthClient().check(baseURL: target)
-                try Task.checkCancellation()
-                if checking == target { result = value }
-            } catch {
-                if !Task.isCancelled, checking == target { failed = true }
-            }
-        }
+    }
+
+    private func renew() {
+        guard mayRenew, pairTask == nil else { return }
+        pairTask = Task { await connect() }
+    }
+
+    // The request may have been suspended while another window changed
+    // credentials. Compare the Keychain entry again before writing or deleting.
+    private func isCurrent(_ connection: PassengerConnection) throws -> Bool {
+        guard let saved = try PassengerKeychain.read(), let current = store.connection else { return false }
+        return !store.connectionChangePending && saved.localScope == connection.localScope
+            && saved.code == connection.code && current.localScope == connection.localScope
+            && current.code == connection.code
     }
 
     private func connect() async {
-        guard mayPair, let origin else { return }
-        editing = false; pairing = true; pairError = nil
-        defer { pairing = false; pairingCode = "" }
+        defer { pairing = false; pairingCode = ""; pairTask = nil }
+        guard mayRenew, let old = store.connection, let origin = PassengerBootstrap.serviceOrigin else { return }
+        pairing = true
+        pairError = nil
         do {
             let connection = try await PassengerConnection.pair(origin: origin, code: pairingCode)
             try Task.checkCancellation()
-            if let old = store.connection {
-                // Same origin and same passenger session only. Never abandon an
-                // unknown/active ride by pairing a different account.
-                guard old.origin == connection.origin, old.sessionID == connection.sessionID else { throw RideError.conflict }
-            } else { guard store.mayChangeConnection else { throw RideError.conflict } }
+            guard old.origin == connection.origin, old.sessionID == connection.sessionID,
+                  !store.actionBusy, !store.recovering, try isCurrent(old) else { throw RideError.conflict }
             try PassengerKeychain.save(connection)
-            changed = true; store.markConnectionChanged()
+            store.markConnectionChanged()
         } catch {
-            if !Task.isCancelled { pairError = TripStore.key(for: error) }
+            if !Task.isCancelled { pairError = PassengerBootstrap.signInError(error) }
         }
     }
 
     private func disconnect() async {
+        defer { pairing = false; pairingCode = ""; pairTask = nil }
         guard let connection = store.connection, store.mayChangeConnection, !pairing else { return }
-        pairing = true; pairError = nil
-        defer { pairing = false }
+        pairing = true
+        pairError = nil
         do {
             let client = PassengerHTTP(origin: connection.origin, code: connection.code, expires: connection.expires)
             let active: PassengerRideDTO? = try await client.get("/v1/mobile/bookings/active")
             try Task.checkCancellation()
-            guard active == nil, store.mayChangeConnection else { throw RideError.conflict }
+            guard active == nil, store.mayChangeConnection, try isCurrent(connection) else { throw RideError.conflict }
             try PassengerKeychain.clear()
-            changed = true; store.markConnectionChanged()
+            store.markConnectionChanged()
         } catch {
             if !Task.isCancelled { pairError = TripStore.key(for: error) }
         }
     }
+}
 
-    private func check() {
-        editing = false
-        guard checking == nil, let endpoint else { return }
-        result = nil
-        failed = false
-        checking = endpoint
+#if DEBUG
+@MainActor
+private struct PassengerDiagnostics: View {
+    @ObservedObject var store: TripStore
+    let connection: PassengerConnection
+    @Environment(\.locale) private var copyLocale
+    @State private var checking = false
+    @State private var result: BackendHealthClient.Result?
+    @State private var failed = false
+
+    var body: some View {
+        SettingsGroup {
+            LabeledContent(SpectorCopy.text("backend.origin", locale: copyLocale), value: connection.origin.url.host ?? "")
+            LabeledContent(SpectorCopy.text("backend.mapVersion", locale: copyLocale), value: String(connection.release.version.prefix(12)))
+            SpectorPrimaryButton(title: "backend.check", busy: checking) {
+                result = nil; failed = false; checking = true
+            }
+            NavigationLink {
+                SpectorMapPreview(origin: connection.origin)
+            } label: {
+                SettingsActionLabel(title: "map.spectorPreview", symbol: "map")
+            }.buttonStyle(SpectorPressStyle())
+            if let result {
+                Divider()
+                Label(SpectorCopy.text(result.isReady ? "backend.ready" : "backend.notReady", locale: copyLocale),
+                      systemImage: result.isReady ? "checkmark.circle" : "exclamationmark.circle")
+                LabeledContent("/health/live", value: String(result.liveStatus))
+                LabeledContent("/health/ready", value: String(result.readyStatus))
+            }
+            if failed { TripInlineNotice(title: "backend.failed", warning: true) }
+            if connection.driverSimulationEnabled, store.mayChangeConnection, let service = store.mobileService {
+                SandboxDiagnostics(service: service).id(connection.sessionID)
+            }
+        }
+        .task(id: checking) {
+            guard checking else { return }
+            defer { checking = false }
+            do {
+                let value = try await BackendHealthClient().check(baseURL: connection.origin.url)
+                try Task.checkCancellation()
+                result = value
+            } catch {
+                if !Task.isCancelled { failed = true }
+            }
+        }
     }
 }
 
@@ -1300,3 +1309,4 @@ private struct SandboxDiagnostics: View {
         }
     }
 }
+#endif

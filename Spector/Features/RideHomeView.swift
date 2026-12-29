@@ -37,6 +37,8 @@ struct RideHomeView: View {
     let splashFinished: Bool
     @EnvironmentObject private var appPreferences: AppPreferences
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appleRequest: MapHandoff?
+    @State private var passengerFrame: SpectorMapCamera?
     @State private var ridePanelVisible = false
     @State private var panelSelection = RidePanelPosition.expanded.detent
     @State private var panelHeight: CGFloat = 0
@@ -113,7 +115,8 @@ struct RideHomeView: View {
                         ConnectedPassengerMap(store: store, viewport: store.viewport, location: location,
                             release: connection.release, viewportInsets: store.ride == nil ? .zero :
                                 UIEdgeInsets(top: 110 + geometry.safeAreaInsets.top, left: 0,
-                                             bottom: covered.rounded() + geometry.safeAreaInsets.bottom, right: 0))
+                                             bottom: covered.rounded() + geometry.safeAreaInsets.bottom, right: 0),
+                            handoff: $appleRequest, visibleCamera: $passengerFrame)
                     } else {
                         #if DEBUG
                         if store.isDemo {
@@ -269,6 +272,7 @@ struct RideHomeView: View {
         .sheet(isPresented: $ridePanelVisible) {
             NativeRidePresentation(selection: $panelSelection, measuredHeight: $panelHeight, home: store.isHome) {
                 ZStack { ridePanel }
+                    .mapHandoff($appleRequest)
                     .animation(SpectorMotion.panel(reduceMotion: reduceMotion), value: store.isHome)
                     .animation(SpectorMotion.reveal(reduceMotion: reduceMotion), value: store.ride?.id)
                     .alert(SpectorCopy.text("location.title", locale: copyLocale), isPresented: $locationAlert) {
@@ -397,14 +401,14 @@ struct RideHomeView: View {
                 if store.isConnected {
                     independentAtlas
                     Button { sheet = .connection } label: {
-                        TripCapsuleLabel(title: "backend.openConnection", symbol: "server.rack")
+                        TripCapsuleLabel(title: "backend.openConnection", symbol: "person.crop.circle")
                     }.buttonStyle(SpectorPressStyle())
                 }
             }.padding()
         } else if !store.ready {
             VStack {
                 ProgressView()
-                if store.isConnected && !store.networkAvailable { independentAtlas }
+                if store.isConnected { independentAtlas }
             }.padding()
         } else if store.ride != nil {
             ActiveRidePanel(store: store, compact: panelSelection == RidePanelPosition.compact.detent,
@@ -537,7 +541,13 @@ struct RideHomeView: View {
                 }
                 Spacer(minLength: 8)
                 if let connection = store.connection {
-                    PassengerAppearanceMenu(release: connection.release)
+                    let draft = store.ride?.request.draft ?? store.draft
+                    let pickup = store.ride != nil || store.pickupConfirmed ? draft.pickup.point : nil
+                    let base = store.viewport.nativeCamera
+                    let frame = passengerFrame.flatMap { $0.revision == base.revision ? $0 : nil } ?? base
+                    PassengerAppearanceMenu(release: connection.release, target: .target(
+                        from: pickup, to: draft.destination?.point, center: frame.center, zoom: frame.zoom),
+                        handoff: $appleRequest)
                 }
                 if store.isConnected && store.isHome && !store.hasExpiredPairing {
                     MapRoundButton(icon: "mappin.and.ellipse", label: "address.pickup") { sheet = .address(.pickup) }

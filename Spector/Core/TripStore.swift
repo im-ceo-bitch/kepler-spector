@@ -367,7 +367,24 @@ final class TripStore: ObservableObject {
     var hasExpiredPairing: Bool { pairingExpired || (connection.map { $0.expires <= Date() } ?? false) }
 
     func checkPairingExpiry() {
-        guard hasExpiredPairing, !pairingExpired else { return }
+        guard hasExpiredPairing else { return }
+        expirePairing()
+    }
+
+    // A revoked credential can fail before its stored deadline. Gate only
+    // responses belonging to the current operation. Offline, 403 and 5xx
+    // remain retryable. Keep the last ride and journal for the same owner.
+    @discardableResult
+    private func handleRejectedCredential(_ error: Error) -> Bool {
+        guard isConnected, !connectionChangePending else { return false }
+        let reason = (error as? JourneyEstimate.RouteFailure)?.reason ?? (error as? RideError)
+        guard reason == .unauthorized else { return false }
+        expirePairing()
+        return true
+    }
+
+    private func expirePairing() {
+        guard !pairingExpired else { return }
         invalidateReads()
         pairingExpired = true
         resetDraftEstimates()
@@ -637,8 +654,9 @@ final class TripStore: ObservableObject {
             framePickupIfNeeded()
         } catch {
             guard stillValid() else { return }
-            recoveryFailures = min(5, recoveryFailures + 1)
             recoveryFailed = true
+            if handleRejectedCredential(error) { return }
+            recoveryFailures = min(5, recoveryFailures + 1)
         }
     }
 
@@ -737,7 +755,7 @@ final class TripStore: ObservableObject {
             applyRide(next)
             cancellationIssueKey = nil
         } catch {
-            guard stillValid() else { return }
+            guard stillValid(), !handleRejectedCredential(error) else { return }
             etaEpoch = UUID()
             activeLeg = nil
             arrivals.observe(nil, at: Date())
@@ -911,6 +929,7 @@ final class TripStore: ObservableObject {
                 guard let self, self.acceptsEstimate(token, for: input) else { return }
                 self.routeLoading = false
                 self.quoteLoading = false
+                if self.handleRejectedCredential(error) { return }
                 if let failure = error as? JourneyEstimate.RouteFailure {
                     self.routeUnavailable = true
                     self.quoteErrorKey = Self.key(for: failure.reason)
@@ -941,6 +960,7 @@ final class TripStore: ObservableObject {
             } catch {
                 guard !Task.isCancelled, let self, self.generation == currentGeneration,
                       !self.hasExpiredPairing, !self.connectionChangePending else { return }
+                if self.handleRejectedCredential(error) { return }
                 self.routeLoading = false; self.routeUnavailable = true
             }
         }
@@ -1143,6 +1163,7 @@ final class TripStore: ObservableObject {
                 resetDraftEstimates()
                 recoveryFailures = 1
                 started = false; ready = false; recoveryFailed = true
+                handleRejectedCredential(error)
             }
             return .failed(Self.key(for: error))
         }
@@ -1192,6 +1213,7 @@ final class TripStore: ObservableObject {
             if isConnected {
                 statusFailed = true
                 cancellationIssueKey = "active.cancelUnconfirmed"
+                handleRejectedCredential(error)
                 return .reconcile
             }
             cancellationIssueKey = Self.key(for: error)

@@ -13,6 +13,22 @@ final class PassengerBootstrap: ObservableObject {
     @Published private(set) var state: State = .secureUnavailable
     static let defaultOrigin = "https://spector.iumrah.app"
 
+    // A fresh credential always goes to the service identified by this app.
+    // The release a server returns must also validate against that same origin.
+    static var serviceOrigin: PassengerOrigin? { try? PassengerOrigin(defaultOrigin) }
+
+    static func signInError(_ error: Error) -> String {
+        if let reason = error as? RideError {
+            switch reason {
+            case .unauthorized: return "passenger.rejected"
+            case .conflict: return "passenger.sessionMismatch"
+            default: break
+            }
+        }
+        if let network = error as? URLError, network.code == .notConnectedToInternet { return "sync.offline" }
+        return TripStore.key(for: error)
+    }
+
     init() { reload() }
     private static var localFolder: URL {
         URL.applicationSupportDirectory.appending(path: "SpectorLocal", directoryHint: .isDirectory)
@@ -46,7 +62,7 @@ final class PassengerBootstrap: ObservableObject {
     }
 
     func connect(_ connection: PassengerConnection, taxi: AtlasTaxiIntent?) throws {
-        guard case .unpaired = state else { throw RideError.conflict }
+        guard case .unpaired = state, connection.origin == Self.serviceOrigin else { throw RideError.conflict }
         // Recheck the Keychain rather than overwrite a session created while this
         // view was waiting for the server. No session secrets in the bundle.
         guard try PassengerKeychain.read() == nil else {
@@ -76,6 +92,8 @@ struct SpectorApp: App {
                 switch bootstrap.state {
                 case .passenger(let trip):
                     SpectorRootView(store: trip, location: location)
+                        .environmentObject(bootstrap)
+                        .id(ObjectIdentifier(trip))
                 case .unpaired:
                     PassengerWelcome(bootstrap: bootstrap)
                 case .secureUnavailable:
@@ -91,6 +109,10 @@ struct SpectorApp: App {
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                 FieldVault.expireIfNeeded()
+                retryWhenUnlocked()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+                retryWhenUnlocked()
             }
             .environmentObject(preferences)
             .environment(\.locale, preferences.locale)
@@ -98,6 +120,12 @@ struct SpectorApp: App {
             .preferredColorScheme(preferences.appearance.scheme)
             .tint(.primary)
         }
+    }
+
+    private func retryWhenUnlocked() {
+        guard case .secureUnavailable = bootstrap.state, !localMap,
+              UIApplication.shared.isProtectedDataAvailable else { return }
+        bootstrap.reload()
     }
 }
 
@@ -119,7 +147,7 @@ private struct PassengerWelcome: View {
                 SpectorBrand()
                 Spacer(minLength: 8)
                 Button { request = .init(taxi: nil) } label: {
-                    Label(SpectorCopy.text("backend.connect", locale: locale), systemImage: "person.crop.circle")
+                    Label(SpectorCopy.text("passenger.taxi", locale: locale), systemImage: "car.side")
                         .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                         .frame(minHeight: 44)
                 }.accessibilityIdentifier("launch.connect")
@@ -132,7 +160,8 @@ private struct PassengerWelcome: View {
         .accessibilityIdentifier("launch.unpaired")
         .sheet(item: $request) { item in
             PassengerConnectSheet(bootstrap: bootstrap, taxi: item.taxi)
-                .presentationDetents([.large])
+                .presentationDetents(item.taxi == nil ? [.medium, .large] : [.large])
+                .presentationDragIndicator(.visible)
         }
     }
 }
@@ -143,13 +172,12 @@ private struct PassengerConnectSheet: View {
     let taxi: AtlasTaxiIntent?
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
-    @State private var address = PassengerBootstrap.defaultOrigin
     @State private var code = ""
     @State private var errorKey: String?
     @State private var busy = false
     @State private var task: Task<Void, Never>?
 
-    private var origin: PassengerOrigin? { try? PassengerOrigin(address) }
+    private var origin: PassengerOrigin? { PassengerBootstrap.serviceOrigin }
     private var canConnect: Bool {
         !busy && origin != nil && PassengerConnection.validCode(code.trimmingCharacters(in: .whitespacesAndNewlines))
     }
@@ -162,40 +190,25 @@ private struct PassengerConnectSheet: View {
                         TaxiIntentSummary(intent: taxi)
                         TripInlineNotice(title: "taxi.pair", symbol: "person.crop.circle")
                             .accessibilityIdentifier("taxi.pair")
+                    } else {
+                        Text(verbatim: SpectorCopy.text("launch.pairingDetail", locale: locale))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    Text(verbatim: SpectorCopy.text("launch.pairingDetail", locale: locale))
-                        .font(.subheadline).foregroundStyle(.secondary)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(verbatim: SpectorCopy.text("backend.origin", locale: locale)).font(.footnote)
-                        TextField("https://", text: $address)
-                            .environment(\.layoutDirection, .leftToRight)
-                            .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                            .textFieldStyle(.roundedBorder)
-                            .accessibilityIdentifier("launch.origin")
-                    }
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(verbatim: SpectorCopy.text("backend.code", locale: locale)).font(.footnote)
-                        SecureField(SpectorCopy.text("backend.code", locale: locale), text: $code)
-                            .environment(\.layoutDirection, .leftToRight)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
-                            .textFieldStyle(.roundedBorder)
-                            .accessibilityIdentifier("launch.code")
-                    }
-                    if origin == nil {
-                        TripInlineNotice(title: "settings.invalidURL", warning: true)
-                    }
-                    SpectorPrimaryButton(title: "backend.connect", busy: busy, enabled: canConnect) {
-                        guard canConnect, task == nil else { return }
-                        task = Task { await connect() }
-                    }.accessibilityIdentifier("launch.submit")
+                    PassengerCodeField(code: $code, action: submit)
+                        .onChange(of: code) { _, value in
+                            if !value.isEmpty { errorKey = nil }
+                        }
                     if let errorKey { TripInlineNotice(title: errorKey, warning: true) }
-                    TripInlineNotice(title: "backend.codeNotice", symbol: "lock.shield")
-                    TripInlineNotice(title: "backend.sandboxNotice")
+                    SpectorPrimaryButton(title: "backend.connect", busy: busy, enabled: canConnect, action: submit)
+                        .accessibilityIdentifier("launch.submit")
+                    TripInlineNotice(title: "backend.sandboxNotice", symbol: "info.circle")
                 }
                 .padding(24)
                 .disabled(busy)
             }
-            .navigationTitle(SpectorCopy.text("backend.connect", locale: locale))
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle(SpectorCopy.text("backend.title", locale: locale))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -209,6 +222,11 @@ private struct PassengerConnectSheet: View {
         }
     }
 
+    private func submit() {
+        guard canConnect, task == nil else { return }
+        task = Task { await connect() }
+    }
+
     private func connect() async {
         guard canConnect, let origin else { task = nil; return }
         busy = true; errorKey = nil
@@ -219,7 +237,44 @@ private struct PassengerConnectSheet: View {
             try bootstrap.connect(connection, taxi: taxi)
             dismiss()
         } catch {
-            if !Task.isCancelled { errorKey = TripStore.key(for: error) }
+            if !Task.isCancelled { errorKey = PassengerBootstrap.signInError(error) }
+        }
+    }
+}
+
+/// Passenger credentials are opaque operator-issued tokens. No clipboard
+/// reads or automatic submission. Pasting always requires an explicit tap.
+@MainActor
+struct PassengerCodeField: View {
+    @Binding var code: String
+    let action: () -> Void
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                SecureField(SpectorCopy.text("backend.code", locale: locale), text: $code)
+                    .environment(\.layoutDirection, .leftToRight)
+                    .keyboardType(.asciiCapable)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .privacySensitive()
+                    .submitLabel(.go).onSubmit(action)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("launch.code")
+                PasteButton(payloadType: String.self) { values in
+                    guard let value = values.first else { return }
+                    code = String(value.trimmingCharacters(in: .whitespacesAndNewlines).prefix(65))
+                }
+                .labelStyle(.iconOnly)
+                .accessibilityIdentifier("launch.paste")
+            }
+            .padding(.horizontal, 12).padding(.vertical, 4)
+            .background(Color(uiColor: .tertiarySystemFill), in: SpectorDesign.card(SpectorDesign.Radius.compact))
+            if !trimmed.isEmpty && !PassengerConnection.validCode(trimmed) {
+                TripInlineNotice(title: "passenger.format", symbol: "key")
+                    .accessibilityIdentifier("launch.format")
+            }
         }
     }
 }

@@ -4,6 +4,7 @@ import CoreLocation
 private enum AtlasArrival {
     case place(AtlasAddressResult)
     case favorite(AtlasFavorite)
+    case position(GeoPoint, Date)
 }
 
 private struct AtlasMarkerGroup: Identifiable {
@@ -34,6 +35,7 @@ struct SpectorAtlasBrowser: View {
     @State private var journey = AtlasJourney()
     @State private var failed = false
     @State private var request = UUID()
+    @State private var fallback: MapHandoff?
 
     private var trafficRegion: String? {
         guard ridePicker == nil, journey.route?.source != .testMotorcar, let catalog else { return nil }
@@ -60,10 +62,12 @@ struct SpectorAtlasBrowser: View {
                 VStack(spacing: 12) {
                     Text(verbatim: copy(ridePicker == nil ? "atlas.unavailable" : "near.scopeUnavailable"))
                     Button(copy("common.retry")) { request = UUID() }
+                    MapHandoffButton(target: .browse, pending: $fallback)
                     if !launch { Button(copy("common.close")) { dismiss() } }
                 }.padding()
             } else { ProgressView() }
         }
+        .mapHandoff($fallback)
         .environmentObject(saved)
         .onChange(of: phase, initial: true) { _, new in
             traffic.setForeground(new == .active)
@@ -138,6 +142,16 @@ private struct AtlasScene: View {
     @State private var discoveryCamera: SpectorMapCamera?
     @State private var searchStart = AtlasAddressQuery()
     @State private var about = false
+    @State private var handoff: MapHandoff?
+    @State private var centerOnly = false
+    @State private var position: GeoPoint?
+    @State private var outside: GeoPoint?
+    @State private var positionDate: Date?
+
+    private var externalTarget: MapHandoff {
+        .target(selected: door?.point ?? selection?.place.point, from: journey.start?.point,
+                to: journey.end?.point, center: lastCenter ?? region.anchor, zoom: zoom)
+    }
     @State private var selection: AtlasSelection?
     @State private var door: AtlasDoor?
     @State private var history = AtlasCardHistory()
@@ -191,6 +205,9 @@ private struct AtlasScene: View {
         if let selected = selection, door == nil {
             let kind: SpectorMapMarker.Kind = ridePicker.map { $0.pickup ? .pickup : .destination } ?? .selection
             markers.append(.init(point: selected.place.point, title: selected.place.title, kind: kind))
+        }
+        if let position, routeLocation.authorized {
+            markers.append(.init(point: position, title: copy("location.title"), kind: .location))
         }
         return markers
     }
@@ -370,8 +387,21 @@ private struct AtlasScene: View {
             priority: journey.priority, language: graph.language(for: language), locale: locale, traffic: traffic)
     }
 
+    private func centerOnMe() {
+        guard !routeLocation.isRequesting, ridePicker == nil else { return }
+        centerOnly = true
+        outside = nil
+        positionDate = nil
+        position = nil
+        fixError = nil
+        locatingFor = journey.revision
+        routeLocation.request()
+    }
+
     private func locate() {
         guard !routeLocation.isRequesting, ridePicker == nil, journey.end != nil else { return }
+        centerOnly = false
+        outside = nil
         locatingFor = journey.revision
         fixError = nil
         routeLocation.request()
@@ -381,12 +411,32 @@ private struct AtlasScene: View {
         guard let fix, locatingFor == journey.revision, ridePicker == nil else { return }
         locatingFor = nil
         let point = GeoPoint(fix.coordinate)
-        guard region.contains(point) else { fixError = "road.outsideFix"; return }
+        guard region.contains(point) else {
+            if centerOnly, routeLocation.authorized, LocationProvider.isFresh(fix, at: Date()),
+               fix.horizontalAccuracy <= 50, point.isValid {
+                if journey.empty, selection == nil, discovery == nil,
+                   let other = catalog.regions.first(where: { $0.contains(point) && !$0.overview })
+                    ?? catalog.regions.first(where: { $0.contains(point) }) {
+                    change(other.id, .position(point, fix.timestamp))
+                    return
+                }
+                outside = point
+            }
+            fixError = "road.outsideFix"
+            return
+        }
         guard routeLocation.authorized, let stop = AtlasStop(fix: point, accuracy: fix.horizontalAccuracy,
               timestamp: fix.timestamp, now: Date(), region: region, title: copy("near.fix")) else {
             fixError = "road.poorFix"; return
         }
-        commit(.start, stop)
+        if centerOnly {
+            centerOnly = false
+            positionDate = fix.timestamp
+            position = point
+            focus(point, zoom: region.overview ? 10 : 16)
+        } else {
+            commit(.start, stop)
+        }
     }
 
     private func showSection(_ item: AtlasRoadSection) {
@@ -476,6 +526,13 @@ private struct AtlasScene: View {
         .overlay(alignment: .top) {
             if !searching { AtlasFavoriteNotice(regionID: ridePicker == nil ? nil : region.id) }
         }
+        .mapHandoff($handoff)
+        .task(id: positionDate) {
+            guard position != nil, let stamp = positionDate else { return }
+            let remaining = stamp.addingTimeInterval(LocationProvider.maximumFixAge).timeIntervalSinceNow
+            try? await Task.sleep(for: .seconds(max(0, remaining)))
+            if !Task.isCancelled { position = nil }
+        }
         .task(id: journey.revision) { await calculate() }
         .onChange(of: journey.revision) { _, _ in locatingFor = nil; repaintTraffic() }
         .onChange(of: journey.priority) { _, _ in repaintTraffic() }
@@ -494,7 +551,10 @@ private struct AtlasScene: View {
             fixError = error
         }
         .alert(copy("near.gps"), isPresented: Binding(get: { fixError != nil }, set: { if !$0 { fixError = nil } })) {
-            Button(copy("common.ok")) { fixError = nil }
+            if let outside {
+                Button(copy("handoff.open")) { handoff = .pin(outside) }
+            }
+            Button(copy("common.ok"), role: .cancel) { fixError = nil }
         } message: {
             if let fixError { Text(verbatim: copy(fixError)) }
         }
@@ -588,6 +648,17 @@ private struct AtlasScene: View {
                 }
             }.accessibilityIdentifier("atlas.region")
             Spacer(minLength: 0)
+            if ridePicker == nil {
+                Button(action: centerOnMe) {
+                    Group {
+                        if routeLocation.isRequesting && centerOnly { ProgressView() }
+                        else { Image(systemName: "location") }
+                    }.frame(width: 44, height: 44)
+                }
+                .disabled(routeLocation.isRequesting || failed || loading)
+                .accessibilityLabel(copy("location.title")).accessibilityIdentifier("atlas.locate")
+            }
+            #if DEBUG
             if !region.overview {
                 Menu {
                     Button { previewing = true } label: {
@@ -599,10 +670,12 @@ private struct AtlasScene: View {
                 } label: { Image(systemName: "arrow.triangle.turn.up.right.diamond").frame(width: 44, height: 44) }
                 .accessibilityLabel(copy("nav.tools")).accessibilityIdentifier("nav.tools")
             }
+            #endif
             Button { openSearch() } label: { Image(systemName: "magnifyingglass").frame(width: 44, height: 44) }
                 .disabled(index == nil).accessibilityLabel(copy("atlas.search")).accessibilityIdentifier("atlas.search")
             Menu {
                 appearance.choices(overview: region.overview)
+                Section { MapHandoffButton(target: externalTarget, pending: $handoff) }
                 Menu {
                     ForEach(region.locales, id: \.self) { code in
                         Button { labelLanguage = code } label: {
@@ -645,6 +718,7 @@ private struct AtlasScene: View {
                 VStack(spacing: 10) {
                     Text(verbatim: copy("atlas.unavailable"))
                     Button(copy("common.retry")) { retry = UUID() }.buttonStyle(.bordered)
+                    MapHandoffButton(target: externalTarget, pending: $handoff).buttonStyle(.bordered)
                     if catalog.preview {
                         Button { managingMaps = true } label: {
                             Label(copy("offline.title"), systemImage: "arrow.down.circle")
@@ -698,7 +772,12 @@ private struct AtlasScene: View {
                 .accessibilityValue(Text(verbatim: renderedState))
                 if loading { ProgressView().padding().frame(maxWidth: .infinity, maxHeight: .infinity).allowsHitTesting(false) }
             } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 12) {
+                    ProgressView()
+                    if region.id == "uz-tashkent", first, !catalog.preview {
+                        Text(verbatim: copy("atlas.unpack")).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -730,8 +809,7 @@ private struct AtlasScene: View {
             // The compact address index has the same releases and outlives
             // optional maps. A deletion cannot invalidate a pending search.
             if index == nil {
-                let next = try AtlasIndex(catalog: catalog, region: region)
-                try await next.validate()
+                let next = try await catalog.openIndex(region)
                 try Task.checkCancellation()
                 index = next
             }
@@ -761,6 +839,13 @@ private struct AtlasScene: View {
                 switch arrival {
                 case .place(let result) where result.regionID == region.id: inspect(result.place)
                 case .favorite(let item): restore(item)
+                case .position(let point, let date):
+                    if region.contains(point), routeLocation.authorized,
+                       (0...LocationProvider.maximumFixAge).contains(Date().timeIntervalSince(date)) {
+                        positionDate = date
+                        position = point
+                        focus(point, zoom: region.overview ? 10 : 16)
+                    }
                 case nil where !journey.empty:
                     if journey.start != nil && journey.end != nil { fitJourney() }
                     else if let stop = journey.start ?? journey.end { focus(stop.point, zoom: 15) }
