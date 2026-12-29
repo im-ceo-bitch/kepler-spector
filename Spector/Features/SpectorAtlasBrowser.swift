@@ -303,13 +303,13 @@ private struct AtlasScene: View {
               journey.pending || journey.refreshingTimes || (journey.route?.source.bundled == true && journey.alternative == nil && !journey.sameRoads)
         else { return }
         let id = journey.revision
+        let preserveCamera = id == retainedCamera
         let priority = journey.priority
         do {
             guard let planner else { throw AtlasRoutingError.unavailable }
             guard let graph = journey.roadRegion(in: catalog) else { throw AtlasRoutingError.outsideCoverage }
             let report = traffic.snapshot.flatMap { $0.graph == graph.graph_sha256 ? $0 : nil }
             priced = report
-            let quiet = id == retainedCamera
             let generation = traffic.revision
             if journey.pending || journey.refreshingTimes {
                 let plan = try await planner.carPlan(region: graph, from: a.point, to: b.point, priority: priority, traffic: report).plan
@@ -320,7 +320,7 @@ private struct AtlasScene: View {
                 }
                 guard journey.finish(.success(plan), for: id) else { return }
                 repaintTraffic()
-                if !quiet { fitJourney() }
+                if !preserveCamera { fitJourney() }
             }
             guard journey.beginComparison(for: id) else { return }
             let before = lastCenter
@@ -333,14 +333,14 @@ private struct AtlasScene: View {
                 return
             }
             journey.compare(Task.isCancelled ? nil : comparison, for: id)
-            if !quiet, !Task.isCancelled, journey.revision == id, journey.alternative != nil,
+            if !preserveCamera, !Task.isCancelled, journey.revision == id, journey.alternative != nil,
                before == lastCenter, abs(beforeZoom - zoom) < 0.01 { fitJourney() }
         } catch {
             if !Task.isCancelled, journey.revision == id {
                 traffic.validateClock()
                 journey.finish(.failure(error), for: id)
                 repaintTraffic()
-                if !quiet { fitJourney() }
+                if !preserveCamera { fitJourney() }
             }
         }
     }
