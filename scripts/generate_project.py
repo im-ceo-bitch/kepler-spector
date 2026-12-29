@@ -24,6 +24,11 @@ for kind in ['App','Core','Design','Features']:
  for p in sorted((ROOT/'Spector'/kind).glob('*.swift')):
   rel=p.relative_to(ROOT).as_posix();r=file(p.name,rel,'sourcecode.swift');refs.append(r);appbuild.append(build(rel,r))
  if kind=='Features':
+  for name in ('DriveBridge.h','DriveDynamics.h','DriveTraffic.h','DriveAudio.h','DriveLayout.h'):
+   refs.append(file(name,'Spector/Features/'+name,'sourcecode.c.h'))
+  for name in ('DriveAudio.c',):
+   ref=file(name,'Spector/Features/'+name,'sourcecode.c.c')
+   refs.append(ref);appbuild.append(build('driveAudio',ref))
   rel='Spector/Features/SpectorDrive.metal'
   shader=file('SpectorDrive.metal',rel,'sourcecode.metal')
   refs.append(shader);appbuild.append(build('driveShader',shader))
@@ -55,8 +60,6 @@ atlas=file('SpectorAtlas','Spector/Resources/SpectorAtlas','folder')
 resources.append(atlas);resbuild.append(build('atlas',atlas))
 navigation=file('SpectorNavigation','Spector/Resources/SpectorNavigation','folder')
 resources.append(navigation);resbuild.append(build('navigation',navigation))
-routing=file('SpectorRouting','Spector/Resources/SpectorRouting','folder')
-resources.append(routing);resbuild.append(build('routing',routing))
 drive=file('SpectorDrive','Spector/Resources/SpectorDrive','folder')
 resources.append(drive);resbuild.append(build('drive',drive))
 for name in ['Localizable.strings','InfoPlist.strings']:
@@ -78,6 +81,7 @@ project_id=uid('project');app_id=uid('target:app');test_id=uid('target:tests');u
 base={'ALWAYS_SEARCH_USER_PATHS':'NO','CLANG_ENABLE_MODULES':'YES','SDKROOT':'iphoneos','IPHONEOS_DEPLOYMENT_TARGET':'17.0','SWIFT_VERSION':'5.0','GCC_C_LANGUAGE_STANDARD':'gnu17','ENABLE_USER_SCRIPT_SANDBOXING':'YES','COMPILER_INDEX_STORE_ENABLE':'YES'}
 project_config=configs('project',base|{'DEBUG_INFORMATION_FORMAT':'dwarf','ENABLE_TESTABILITY':'YES','SWIFT_OPTIMIZATION_LEVEL':'-Onone','SWIFT_ACTIVE_COMPILATION_CONDITIONS':'DEBUG'},base|{'DEBUG_INFORMATION_FORMAT':'dwarf-with-dsym','SWIFT_COMPILATION_MODE':'wholemodule','SWIFT_OPTIMIZATION_LEVEL':'-O','VALIDATE_PRODUCT':'YES'})
 app_settings={'ASSETCATALOG_COMPILER_APPICON_NAME':'AppIcon','CODE_SIGN_STYLE':'Automatic','CURRENT_PROJECT_VERSION':'6','MARKETING_VERSION':'0.6.0','INFOPLIST_FILE':'Spector/Resources/Spector-Info.plist','GENERATE_INFOPLIST_FILE':'YES','INFOPLIST_KEY_CFBundleDisplayName':'Spector','INFOPLIST_KEY_LSApplicationCategoryType':'public.app-category.travel','INFOPLIST_KEY_NSLocationWhenInUseUsageDescription':'Spector uses your location for pickup or map centering on request, and for local test trips only after you start recording.','INFOPLIST_KEY_UIApplicationSceneManifest_Generation':'YES','INFOPLIST_KEY_UILaunchScreen_Generation':'YES','INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone':'UIInterfaceOrientationPortrait','PRODUCT_BUNDLE_IDENTIFIER':'app.spector.passenger','PRODUCT_NAME':'$(TARGET_NAME)','TARGETED_DEVICE_FAMILY':'1','SUPPORTED_PLATFORMS':'iphoneos iphonesimulator','SUPPORTS_MACCATALYST':'NO','LD_RUNPATH_SEARCH_PATHS':'$(inherited) @executable_path/Frameworks','SWIFT_EMIT_LOC_STRINGS':'NO'}
+app_settings['SWIFT_OBJC_BRIDGING_HEADER']='Spector/Features/DriveBridge.h'
 app_config=configs('app',app_settings,app_settings)
 widget_settings={k:app_settings[k] for k in ('CURRENT_PROJECT_VERSION','MARKETING_VERSION','CODE_SIGN_STYLE','TARGETED_DEVICE_FAMILY','SUPPORTED_PLATFORMS','SUPPORTS_MACCATALYST','PRODUCT_NAME','SWIFT_EMIT_LOC_STRINGS')}
 widget_settings.update({
@@ -126,4 +130,9 @@ scheme=f'''<?xml version="1.0" encoding="UTF-8"?>
 (ROOT/'Spector.xcodeproj/xcshareddata/xcschemes/Spector.xcscheme').write_text(scheme)
 visual_scheme=scheme.replace(f'BlueprintIdentifier="{test_id}" BuildableName="SpectorTests.xctest" BlueprintName="SpectorTests"',f'BlueprintIdentifier="{ui_id}" BuildableName="SpectorUITests.xctest" BlueprintName="SpectorUITests"')
 (ROOT/'Spector.xcodeproj/xcshareddata/xcschemes/SpectorVisualQA.xcscheme').write_text(visual_scheme)
+# Separate Debug launch preset. Uses the passenger app's existing in-memory
+# demo service. The release configuration never consumes this argument.
+drive_demo = scheme.replace('</LaunchAction>',
+    '<CommandLineArguments><CommandLineArgument argument="-isolatedUITest" isEnabled="YES"/></CommandLineArguments></LaunchAction>')
+(ROOT/'Spector.xcodeproj/xcshareddata/xcschemes/SpectorDriveDemo.xcscheme').write_text(drive_demo)
 print('Generated', len(widgetbuild),'extension sources,',len(appbuild),'application sources,',len(testbuild),'test sources,',len(resbuild),'resource groups')

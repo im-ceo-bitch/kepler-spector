@@ -16,7 +16,7 @@ const gl=new Proxy({
  getShaderParameter:()=>true,getProgramParameter:()=>true,getUniformLocation:(p,key)=>key,
  getError:()=>0,NO_ERROR:0,uniform4fv:(ref,u)=>uniforms[ref]=u,
  texImage2D:(a,b,c,w,h,d,e,f,pixels)=>textures.push([w,h,pixels.length]),
- drawElements:(a,n,t,o)=>{if(draws<5)tris.push(n/3);draws++}
+ drawElements:(a,n,t,o)=>{if(draws<7)tris.push(n/3);draws++}
 },{get:(o,k)=>o[k]??(/^[A-Z_]+$/.test(k)?k:()=>({}))});
 const get=id=>{
  assert.ok(html.includes('id="'+id+'"'),id);
@@ -44,7 +44,7 @@ assert.equal(run('vertexCode'),fs.readFileSync('scene.vert','utf8'));
 assert.equal(run('fragmentCode'),fs.readFileSync('scene.frag','utf8'));
 const all=Object.entries(run('assets'));
 assert.equal(all.length,11);
-const expected=[];
+const expected=[];let transparent=0;
 for(const [name,[size,w,h,payload]] of all){
  const bytes=zlib.gunzipSync(Buffer.from(payload,'base64'));
  assert.equal(size,bytes.length);
@@ -57,7 +57,13 @@ for(const [name,[size,w,h,payload]] of all){
   assert.equal(idx%3,0);assert.equal(n*48+idx*4+8,size);
   for(let i=8;i<n*48+8;i+=4)assert.ok(Number.isFinite(bytes.readFloatLE(i)));
   for(let i=n*48+8;i<size;i+=4)assert.ok(bytes.readUInt32LE(i)<n);
-  expected.push(idx/3);
+  if(name==='car'){
+   for(let offset=n*48+8;offset<size;offset+=12){
+    const k=bytes.readFloatLE(bytes.readUInt32LE(offset)*48+44);
+    if([12,13,14,17,18].includes(k))transparent++;
+   }
+   assert.ok(transparent>0);expected.push(idx/3-transparent);
+  }else expected.push(idx/3);
  }else assert.equal(w*h*(name==='shade'?2:4),size);
 }
 console.log('PASS: distributable parsed; shaders and 11 embedded assets validated, including mesh indices.');
@@ -68,8 +74,8 @@ const up=code=>listeners.keyup({code});
 const event=pointerId=>({button:0,preventDefault(){},pointerId});
 (async()=>{
  for(let i=0;i<400&&!draws;i++)await new Promise(r=>setTimeout(r,50));
- assert.equal(draws,5);assert.equal(textures.length,6);assert.deepEqual(tris,expected);
- console.log('PASS: mock GL submission',tris.reduce((a,b)=>a+b),'triangles in five draws; six textures.');
+ expected.push(transparent,transparent);assert.equal(draws,7);assert.equal(textures.length,6);assert.deepEqual(tris,expected);
+ console.log('PASS: mock GL submission',tris.reduce((a,b)=>a+b),'triangles in seven draws; six textures.');
  assert.equal(run('s.angle'),38);
  objects.gas.onpointerdown(event(4));advance(45);assert.ok(run('s.speed')>3);
  objects.left.onpointerdown(event(5));advance(5);assert.equal(uniforms.state[3],-1);

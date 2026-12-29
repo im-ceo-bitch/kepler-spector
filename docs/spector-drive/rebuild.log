@@ -1,20 +1,34 @@
-61433 101674 triangles [-1.1410766e+00 -2.4431241e+00 -5.3400005e-04] [1.1410766 2.2631269 1.4809599]
-109404 vertices 209662 triangles
-village 11280 triangles
-gardens 81034 triangles
-scrub 25416 triangles
-67 palms, 17 buildings, 246442 vertices, 117730 triangles
-road 60202 102135
+SpectorDrive.metal 22485 bytes
+D2 at 48.3 km/h, RPM 5529 -> 3736
+D3 at 80.6 km/h, RPM 5625 -> 4077
+D4 at 119.9 km/h, RPM 5667 -> 4396
+0-100 km/h 8.858 s. Finish 13.267 s, 280.37 m, 126.5 km/h.
+80.01 km/h, coast after 2 s 73.65 km/h, full brake 2.642 s / 29.86 m.
+Kickdown D4 -> D3, 2783 -> 3997 RPM.
+1.25 s steering from 70 km/h, settled displacement 3.545 m.
+30/60/120 Hz and variable cadence, identical 12 s replay.
+480000 mixed-pedal and steering steps within bounds.
+DriveDynamics PASS
+PASS: C decode identical to raw model. 181232 solid and 7920 glass triangles, invalid partitions rejected.
 OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1 llvmpipe (LLVM 19.1.7, 256 bits)
-seconds 3.290241241455078
-SpectorDrive.metal 13003 bytes
-2885588 bytes
-Spector-Comfort.html 43615469 bytes, 11 binary resources
+PASS: low and high beam, brake lamps, independent left/right indicators and hazards, front and rear.
+PASS: GLES 3 raster checks, 17 poses x 123079 vertices incl. wheel contact, Ackermann steering, brakes, suspension and normals.
+PASS: GLSL-to-Metal source parity, no native Metal runtime in this test.
+Import OK. nodes 24 meshes 19 materials 19
+GLB PIVOTS PASS
+Blender 4.3.2
+Blender quit
+Upper side profile | columns 199-1368 | threshold 3/255 | median 1.25 px | P95 4.94 px | max 8.24 px
+Upper side profile | columns 199-1368 | threshold 5/255 | median 1.12 px | P95 3.47 px | max 9.00 px
+Upper side profile | columns 199-1368 | threshold 8/255 | median 0.99 px | P95 3.18 px | max 9.17 px
+Upper side profile | columns 199-1368 | threshold 11/255 | median 0.88 px | P95 3.16 px | max 10.00 px
+PASS: reference tyre centres and ground line, upper silhouette regression.
+Spector-Comfort.html 48311113 bytes, 11 binary resources
 PASS: distributable parsed; shaders and 11 embedded assets validated, including mesh indices.
-PASS: mock GL submission 531202 triangles in five draws; six textures.
+PASS: mock GL submission 718009 triangles in seven draws; six textures.
 PASS: steering, multi-touch, brake, indicators, hazards, horn trigger, pause, cancel, interruption, reset, orientation and four camera modes.
 PASS: route completion and replay.
-PASS: 2628 projections, including 4 camera angles and max-steering transitions. Minimum frame margin 2.10%.
+PASS: 2628 projections, including 4 camera angles and max-steering transitions. Minimum frame margin 2.33%.
 OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1 llvmpipe (LLVM 19.1.7, 256 bits)
 PASS: GL frame 0, wheel rotation and lamps [1, 0, 0, 0]
 PASS: GL frame 1, wheel rotation and lamps [1, 0, 0, 0]
@@ -24,4 +38,29 @@ PASS: GL frame 4, wheel rotation and lamps [1, 0, 0, 0]
 PASS: GL frame 5, wheel rotation and lamps [0.9980446296968076, -0.06250533683904246, 0, 0]
 PASS: GL frame 6, wheel rotation and lamps [-0.9190246359113714, 0.39420009968031633, 0, -1]
 PASS: GL frame 7, wheel rotation and lamps [-0.9967430371279622, 0.08064315182906649, 1, -1]
-SpectorDrive.metal 13003 bytes
+road 123872 triangles, lower bound for obstacle lateral offset 9.02 m
+PASS: both edges of the sealed driving surface throughout the route
+canyon 279334 triangles, lower bound for obstacle lateral offset 10.806 m
+PASS: tall sandstone landmark by the village
+oasis lowest overhang at shoulder 5.438 m
+oasis 117730 triangles, lower bound for obstacle lateral offset 8.795 m
+PASS: five distinct route panoramas, wrapped gutters, zenith and road inverse depth
+
+shift 8.12s D1 -> D2
+shift 11.00s D2 -> D3
+max 93.30 km/h; stopped at 208.81 m; audio peak 0.418; RMS -21.96 dBFS; max delta 0.043
+
+189152 triangles, Y up, width/height/length [2.30332 1.47793 4.65493] metres
+Comfort.usdc 3762138 bytes at 64
+SPECTOR.png 32228 bytes at 3762304
+Finishes.png 19162 bytes at 3794624
+30 OpenUSD validators, 0 messages
+Reopened with OpenUSD.
+SPECTOR-Comfort-03.usdz 3814114 bytes
+
+SHA-256 · standalone review files
+0a585b75be76142bcbb40e315eab14d59b3ae4a35cb2a84111876d4030f031e9  SPECTOR-Comfort-03.glb
+53b4c733e526d0ab3d41c067a8fc57ea21287374d5cf7d61a1256de20bd935e8  SPECTOR-Comfort-03.mp4
+fc1befee92b7d74c23309b2de71543763fcf92c197a55df48a3ad8be72cb63d6  SPECTOR-Comfort-03.png
+87147b576519082259d3f6394c535276b8d7317b78cf24d05e9a2739af66ddde  SPECTOR-Comfort-03.svg
+a1772e688d27ad24d3070eaec2fd043e857015f5b093ceb0e382a5d04c342cbd  SPECTOR-Comfort-03.usdz

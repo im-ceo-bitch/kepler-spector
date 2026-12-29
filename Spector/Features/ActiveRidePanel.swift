@@ -89,14 +89,17 @@ struct ActiveRidePanel: View {
 
     private func driveButton(_ ride: Ride) -> some View {
         Button {
-            guard let current = store.ride, current.id == ride.id,
-                  SpectorDriveLaunch.permitted(current.phase),
-                  !store.hasExpiredPairing, !store.connectionChangePending else { return }
-            driveLaunch = SpectorDriveLaunch(id: current.id)
+            let launch = SpectorDriveLaunch(id: ride.id)
+            guard driveLaunch == nil, cancelIntent == nil, !store.actionBusy,
+                  launch.permits(rideID: store.ride?.id, phase: store.ride?.phase,
+                                 expired: store.hasExpiredPairing,
+                                 changing: store.connectionChangePending) else { return }
+            driveLaunch = launch
         } label: {
             TripCapsuleLabel(title: "drive.play", symbol: "gamecontroller")
         }
         .buttonStyle(SpectorPressStyle())
+        .disabled(store.actionBusy || store.hasExpiredPairing || store.connectionChangePending)
         .accessibilityIdentifier("active.drive")
     }
 

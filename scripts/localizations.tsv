@@ -585,35 +585,47 @@ drive.hold	Hold to accelerate	Удерживайте «Газ»	اضغط مطو�
 drive.left	Steer left	Руль влево	انعطف يسارًا
 drive.right	Steer right	Руль вправо	انعطف يمينًا
 drive.speed	km/h	км/ч	كم/س
-drive.brake	Brake	Стоп	فرامل
+drive.brake	Brake	Тормоз	فرامل
 drive.gas	Gas	Газ	تسارع
 drive.finish	Finish	Финиш	نهاية الطريق
 drive.resume	Resume	Продолжить	متابعة
 drive.reset	Drive again	Начать заново	ابدأ من جديد
-journey.open	Plan a route	Маршрут	تخطيط مسار
-journey.begin	Find a place or tap the map	Найди место или нажми на карту	ابحث عن مكان أو اضغط على الخريطة
-journey.from	From here	Отсюда	من هنا
-journey.to	To here	Сюда	إلى هنا
-journey.pickStart	Choose a starting point	Выбери точку отправления	اختر نقطة الانطلاق
-journey.pickEnd	Choose a destination	Выбери, куда ехать	اختر الوجهة
-journey.swap	Swap start and destination	Поменять точки местами	تبديل نقطتي الانطلاق والوصول
-journey.clear	Clear route	Сбросить маршрут	مسح المسار
-journey.door	Selected entrance	Выбранный вход	المدخل المحدد
-journey.fit	Show entire route	Показать весь маршрут	عرض المسار بالكامل
-journey.calculating	Finding a route…	Строим маршрут…	جارٍ حساب المسار…
-journey.estimate	Offline estimate without traffic	Примерное время без учёта пробок	وقت تقديري دون احتساب الازدحام
-journey.gaps	Distance to road at start / end	До дороги в начале / конце	المسافة إلى الطريق عند البداية / النهاية
-journey.error.tooClose	Choose points at least 15 m apart.	Выбери точки на расстоянии хотя бы 15 м друг от друга.	اختر نقطتين تفصل بينهما مسافة ١٥ مترًا على الأقل.
-journey.error.unavailable	The local road data could not be read.	Не удалось открыть данные дорог.	تعذرت قراءة بيانات الطرق المحلية.
-journey.error.outsideCoverage	Choose both points in this city.	Выбери обе точки в пределах этого города.	اختر النقطتين داخل هذه المدينة.
-journey.error.noRoad	Try a point closer to a road.	Перенеси точку ближе к дороге.	اختر نقطة أقرب إلى الطريق.
-journey.error.noRoute	No driving route found. Try another entrance.	Не удалось найти проезд. Попробуй другой вход.	تعذر إيجاد مسار بالسيارة. جرّب مدخلًا آخر.
-journey.error.budget	Try a shorter route.	Попробуй более короткий маршрут.	جرّب مسارًا أقصر.
-journey.browse	Choose in Spector Maps	Выбрать в Spector Maps	اختر في خرائط Spector
-journey.verifyStart	Check pickup point	Проверить точку посадки	التحقق من نقطة الركوب
-journey.verifyEnd	Check destination	Проверить точку назначения	التحقق من الوجهة
-journey.outside	Outside the service area	Вне зоны заказа	خارج نطاق الخدمة
-journey.overview	For driving routes, select Riyadh or Tashkent.	Для маршрута выбери Эр-Рияд или Ташкент.	للمسارات بالسيارة اختر الرياض أو طشقند.
-journey.priority	Route preference	Выбор маршрута	تفضيل المسار
-journey.time	By time	По времени	حسب الوقت
-journey.distance	By distance	По расстоянию	حسب المسافة
+drive.unmute	Enable sound	Включить звук	تشغيل الصوت
+drive.mute	Mute sound	Выключить звук	كتم الصوت
+drive.soundUnavailable	Audio unavailable	Звук недоступен	الصوت غير متاح
+drive.rpm	rpm	об/мин	د/د
+drive.feather	Slide up for lighter pressure	Сдвиньте палец вверх, чтобы ослабить нажатие	اسحب لأعلى لتخفيف الضغط
+drive.signalLeft	Left turn signal	Левый поворотник	إشارة اليسار
+drive.signalRight	Right turn signal	Правый поворотник	إشارة اليمين
+drive.lights	Low beams	Ближний свет	المصابيح الأمامية المنخفضة
+drive.flash	Flash high beams	Мигнуть дальним светом	وميض الضوء العالي
+drive.vehicle	Choose a car	Выбрать машину	اختيار السيارة
+drive.newRun	Changing the car starts a new drive	Смена машины начнёт новый заезд	تغيير السيارة يبدأ جولة جديدة
+drive.credits	3D model credits	Авторы 3D-моделей	مصممو النماذج ثلاثية الأبعاد
+drive.changes	SPECTOR adapted the geometry, paint, lettering, wheels and lights for Drive.	SPECTOR адаптировал геометрию, окраску, надписи, колёса и свет для Drive.	عدّلت SPECTOR المجسمات والطلاء والكتابات والعجلات والإضاءة للعبة Drive.
+drive.closeSources	Close	Закрыть	إغلاق
+drive.passes	Overtakes	Обгоны	التجاوزات
+drive.assist	Auto brake	Автоторможение	الفرملة التلقائية
+drive.loading	Preparing the road	Загружаем трассу	جارٍ تحميل الطريق
+drive.km	km	км	كم
+drive.previous	Previous car	Предыдущая машина	السيارة السابقة
+drive.next	Next car	Следующая машина	السيارة التالية
+drive.help	Controls	Управление	أدوات القيادة
+drive.coach	Hold the accelerator to start	Для старта удерживайте «Газ»	اضغط مطولًا على دواسة الوقود للانطلاق
+drive.guide	Hold a pedal. Slide up for lighter pressure. Use the arrows to change lanes and release to straighten up. Overtake on the left.	Удерживайте педаль. Сдвиньте палец вверх, чтобы ослабить нажатие. Для смены полосы удерживайте стрелку, затем отпустите её, чтобы выровняться. Обгоняйте слева.	اضغط مطولًا على الدواسة واسحب لأعلى لتخفيف الضغط. لتغيير المسار اضغط مطولًا على السهم ثم ارفعه ليستقيم مسارك. تجاوز من اليسار.
+drive.time	Time	Время	الوقت
+drive.distance	Distance	Путь	المسافة
+drive.peak	Top speed	Макс. скорость	أعلى سرعة
+drive.change	Change car	Сменить машину	تغيير السيارة
+drive.backToCars	Choose another car	Выбрать другую машину	اختيار سيارة أخرى
+drive.newConfirm	Start a new drive?	Начать новый заезд?	هل تريد بدء جولة جديدة؟
+drive.cancel	Cancel	Отмена	إلغاء
+drive.contacts	Contacts	Касания	الاحتكاكات
+drive.clean	Contact-free drive	Без столкновений	دون اصطدامات
+drive.remaining	Remaining	Осталось	المتبقي
+drive.follow	Chase camera	Камера сзади	من الخلف
+drive.side	Side camera	Вид сбоку	من الجانب
+drive.front	Front camera	Вид спереди	من الأمام
+drive.quarter	Three-quarter view	Вид в три четверти	زاوية ثلاثة أرباع
+drive.soundHorn	Enable sound and honk	Включить звук и подать сигнал	تشغيل الصوت وإطلاق البوق
+drive.adjust	Double-tap to press or release. Swipe up or down to adjust.	Дважды коснитесь, чтобы нажать или отпустить кнопку. Смахните вверх или вниз, чтобы изменить силу нажатия.	اضغط مرتين للضغط أو التحرير. اسحب لأعلى أو لأسفل لضبط الشدة.

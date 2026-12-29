@@ -20,7 +20,8 @@ dark=(.103,.075,.058)
 ivory=(.844,.724,.566)
 
 def mid(y):
-    return 22*(1-cos(y/73))
+    from corridor import center
+    return center(y)
 def ground(x,y):
     d=abs(x-mid(y))
     f=min(1,max(0,(d-9)/10))
@@ -92,7 +93,7 @@ def palm(x,y,H,near):
         tri(v(at(a,tangent,-.16),n,mul(c,.53),21),v(at(a,tangent,.16),n,mul(c,.53),21),v(b,n,c,21))
     # Golden-angle spread with separate pinnae along a compound leaf. The
     # rachis droops towards older leaves, outer tips trail the prevailing wind.
-    N=rng.randint(25,31) if near else rng.randint(21,25)
+    N=rng.randint(21,25) if near else rng.randint(15,20)
     green=R(.80,1.12)
     scale=R(.9,1.09)*min(1.12,.63+H*.055)
     for j in range(N):
@@ -113,7 +114,7 @@ def palm(x,y,H,near):
         if age>.76: color=mul((.456,.396,.17),R(.76,1.07))
         rib=mul((.564,.47,.23),R(.74,1.1))
         normal=unit((-direction[0]*end*.32,-direction[1]*end*.32,1))
-        count=9 if near else 5
+        count=7 if near else 4
         prev=None
         for i in range(count+1):
             t=i/count
@@ -125,7 +126,7 @@ def palm(x,y,H,near):
             if i: quad(prev[0],prev[1],right,left)
             prev=left,right
         # Coarser leaflet bundles in distant crowns.
-        count=(rng.randint(16,21) if near else rng.randint(7,10))
+        count=(rng.randint(12,15) if near else rng.randint(5,7))
         for sign in (-1,1):
             for i in range(count):
                 t=(i+R(.06,.31))/count
@@ -289,104 +290,3 @@ def house(x,y,W,D,floors,angle,tower=False,hero=False):
         face(at(a,up,-.14),at(b,up,-.14),b,a,mul(ex,-1),coat,.7)
         for t in (0, .36, .55, 1):
             pole(at(at(a,up,-4.07),ey,.8*D*t),.057,4.14,wood)
-
-def village():
-    # Two alleys interrupted by courtyards, rising to a fortified compound.
-    for y,dx,w,d,h,hero in [(113,22,6.2,7.3,1,False),(123,21,8,9.4,2,True),
-                             (133.3,19,6.2,8.9,1,True),(147.6,24,9,7.3,2,False),
-                             (158,21,7,9.6,2,True),(168,22,8.4,8.1,1,False),
-                             (176.4,22,7.2,6.6,2,True)]:
-        house(mid(y)+dx,y,w,d,h,-.247+R(-.074,.074),hero=hero)
-    for dx in (32,42.2,51):
-        for j in range(7):
-            y=114+j*10+R(-1.1,1)
-            if dx==51 and j>=3 or dx==42.2 and j>=3 or dx==32 and j>=5: continue
-            if dx==42.2 and j==2:
-                house(mid(y)+dx,y,6.7,6.7,4,-.23,tower=True)
-            elif rng.random()<.84:
-                house(mid(y)+dx+R(-.87,.87),y,R(6.4,8.3),R(6.8,9.18),C([1,2,2,2,3]),-.2+R(-.12,.12))
-    # Gapped orchard walls, worn and leaning.
-    for dx,y,size in [(17,104,5.6),(16,110,10.4),(17.6,147,7.3),(19.1,182,9.8),(19.6,192,8)]:
-        x=mid(y)+dx
-        k=R(.9,1.17)
-        a=b=None
-        for i in range(9):
-            py=y+size*(i/8-.5)
-            px=mid(py)+dx
-            h=ground(x,y)+k+R(-.13,.12)
-            c=mul((.628,.43,.271),R(.86,1.0))
-            u=v((px,py,-1.5),(-1,0,0),mul(c,.52))
-            t=v((px+.1,py,h),(-1,0,0),c)
-            s=v((px+.56,py,h),up,c)
-            if a is not None:
-                quad(a,u,t,b)
-                quad(b,t,s,f)
-            a,b,f=u,t,s
-
-def gardens():
-    # Primary trees frame the road in irregular clumps, with a long open
-    # section across the bend to preserve the sandstone vista.
-    for y,dx,h in [(17.3,-12.7,6.4),(21.6,-12.18,5.37),(29,13.2,6.9),(20.7,15.71,4.87),
-                    (38.7,17.05,7.92),(52,-11.97,5.68),(57.8,-12.3,7.84),
-                    (67.7,-14.1,4.72),(81.2,-13.8,6.36),(86.4,-12.7,7.44),(91.5,-14.6,4.89),
-                    (98.8,11.7,6.9),(108.5,13.6,7.84),(115.3,12.2,5.11),
-                    (137.9,13.1,6.35),(142.2,12.3,7.6),(154.6,14.5,5.89),
-                    (172,12.5,6.46),(182,14.3,7.55),(189.5,-12.8,6.8),
-                    (195.4,-13,4.91),(210.4,-12.7,5.78),(215.9,-15.63,7.83),
-                    (241.1,-14.5,6.35),(247.8,-13.6,7.4),(267,11.7,5.8),
-                    (277,11.69,7.2),(298.1,-13.1,6.46),(303,-12.8,5.25)]:
-        palm(mid(y)+dx,y,h,True)
-    for xoff,y0,count,width,depth in [(24,106.1,7,8.2,4.9),(21,186,7,6,5.1),
-                                      (45,106,9,12,4.5),(-16,81,4,2,12),
-                                      (-18,224,5,3.8,7.5),(-24,248,6,7,10)]:
-        for i in range(count):
-            for j in range(64):
-                y=y0+R(-depth,depth)
-                x=mid(y)+xoff+R(-width,width)
-                if any(hypot(x-px,y-py)<3.7 for px,py in palms): continue
-                if any(abs(x-px)<w*.55+1.23 and abs(y-py)<d*.55+1.23 for px,py,w,d in buildings): continue
-                palm(x,y,R(4.2,8.2),False)
-                break
-
-def scrub():
-    for x,y in palms:
-        for i in range(4):
-            a=R(-pi,pi)
-            d=R(.35,1.66)
-            px=x+d*cos(a)
-            py=y+d*sin(a)
-            if abs(px-mid(py))>=10.6:
-                plant(px,py,R(.22,.67),i>1)
-    for sign in (-1,1):
-        for j in range(114):
-            y=R(-12,330)
-            x=R(10.84,19.18)
-            for i in range(rng.randint(2,6)):
-                t=y+R(-1.64,1.64)
-                dx=x+R(-.87,.87)
-                if dx<10.65: continue
-                reed=i>0 or rng.random()>.55
-                plant(mid(t)+sign*dx,t,R(.092,.37) if reed else R(.22,.77),reed)
-
-def generate():
-    rng.seed(1103)
-    verts.clear()
-    inds.clear()
-    palms.clear()
-    buildings.clear()
-    for group in (village,gardens,scrub):
-        start=len(inds)
-        group()
-        print(group.__name__,(len(inds)-start)//3,'triangles')
-    V=np.asarray(verts,dtype='<f4')
-    I=np.asarray(inds,dtype='<u4')
-    assert len(V)>0 and V.shape[1]==12 and np.isfinite(V).all()
-    assert np.max(np.abs(np.linalg.norm(V[:,3:6],axis=1)-1))<1e-4
-    assert np.max(I)<len(V) and len(I)%3==0
-    print(len(palms),'palms,',len(buildings),'buildings,',len(V),'vertices,',len(I)//3,'triangles')
-    with Path(__file__).with_suffix('.bin').open('wb') as f:
-        f.write(struct.pack('<II',len(V),len(I)))
-        f.write(V.tobytes())
-        f.write(I.tobytes())
-if __name__=='__main__':
-    generate()

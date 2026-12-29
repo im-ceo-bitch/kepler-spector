@@ -13,7 +13,7 @@ TEXTURES = {
     'field':'repeatLinear', 'shade':'nearestClamp', 'logo':'clampLinear',
     'signTex':'clampLinear', 'env':'clampLinear', 'stone':'repeatLinear'
 }
-UNIFORMS = ['eye', 'forwardV', 'rightV', 'upV', 'car', 'state']
+UNIFORMS = ['eye', 'forwardV', 'rightV', 'upV', 'car', 'state', 'chassis']
 
 def body(path):
     src = (ROOT/path).read_text(encoding='utf8')
@@ -89,7 +89,7 @@ def generate():
 #include <metal_stdlib>
 using namespace metal;
 
-// The host binds six 16-byte vectors, in this order, to both pipeline stages.
+// The host binds seven 16-byte vectors, in this order, to both pipeline stages.
 struct U {
     float4 eye;
     float4 forwardV;
@@ -97,6 +97,7 @@ struct U {
     float4 upV;
     float4 car;
     float4 state;
+    float4 chassis;
 };
 
 struct DriveVaryings {
@@ -127,7 +128,7 @@ vertex DriveVaryings driveVertex(
     float2 uv(p[10],p[11]);
     float4 eye = uniforms.eye, forwardV = uniforms.forwardV;
     float4 rightV = uniforms.rightV, upV = uniforms.upV;
-    float4 car = uniforms.car, state = uniforms.state;
+    float4 car = uniforms.car, state = uniforms.state, chassis = uniforms.chassis;
     float4 clip;
     float3 P,N,C;
     float2 T;
@@ -142,9 +143,11 @@ vertex DriveVaryings driveVertex(
 fragment float4 driveFragment(
     DriveVaryings input [[stage_in]],
     constant U &uniforms [[buffer(1)]],
+    constant float4 *actorShadow [[buffer(2)]],
 """ + ',\n'.join(f'    texture2d<float> {tex} [[texture({i})]]' for i,tex in enumerate(TEXTURES)) + """)
 {
-    float4 eye = uniforms.eye, car = uniforms.car, state = uniforms.state;
+    float4 eye = uniforms.eye, car = uniforms.car, state = uniforms.state, chassis = uniforms.chassis;
+    float4 forwardV = uniforms.forwardV;
     float3 P = input.P, N = input.N, C = input.C;
     float2 T = input.T;
     int K = input.K;

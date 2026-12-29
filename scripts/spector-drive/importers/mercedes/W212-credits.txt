@@ -1,0 +1,15 @@
+Mercedes E Class W212 — Peter_D (better_peter)
+https://sketchfab.com/better_peter
+Original https://sketchfab.com/3d-models/mercedes-e-class-w212-119c5e10733142b197aa53b86f6aeb04
+License CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+Source via Objaverse 1.0 (Allen Institute for AI) https://objaverse.allenai.org/objaverse-1.0/
+Collection licensed under ODC-By 1.0 https://opendatacommons.org/licenses/by/1-0/
+Downloaded file https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-132/119c5e10733142b197aa53b86f6aeb04.glb
+SPECTOR Drive adaptation. World transform and wheel pivots aligned. Repainted body, converted sRGB textures to vertex colours, simplified geometry by material, assigned live front projectors and rear LED stacks, split indicators, retained wheel and brake groups, removed an extra brake disc, added wheel liners, door seams and front and rear SPECTOR plate UVs. Contact occlusion baked and geometry packed. The original non-driving animations are omitted.
+The license covers the creator's work. No endorsement by Mercedes-Benz, no rights to manufacturer trademarks implied.
+Source GLB SHA-256 8ed00a65ea18726c512ab2b24c9149fb497bc8ff176f418a341c1d7f1b2fad0e
+Rebuild an intermediate mercedes.bin using Python 3.12 with numpy, scipy, Pillow, meshoptimizer==0.2.30a0, from the unaltered GLB.
+python w212.py Mercedes-E-W212.glb mercedes.bin
+c++ -O3 -std=c++17 -fopenmp contact.cpp -o contact
+./contact mercedes.bin
+Run contact once only. Omit -fopenmp if the local compiler lacks OpenMP.

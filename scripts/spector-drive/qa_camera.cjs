@@ -5,7 +5,7 @@
 const fs=require('node:fs'),assert=require('node:assert/strict');
 process.chdir(__dirname);
 const text=fs.readFileSync('play.html','utf8').split('<script>')[1].split('const $=')[0];
-const b=fs.readFileSync('car.bin'),p=new Float32Array(b.buffer,b.byteOffset+8,b.readUInt32LE(0)*12);
+const b=fs.readFileSync(process.argv[2]==='--envelope'?0:'car.bin'),p=new Float32Array(b.buffer,b.byteOffset+8,b.readUInt32LE(0)*12);
 const [initial,drive,uniforms]=new Function(text+'return [initial,drive,uniforms]')();
 function bounds(s,ratio){
  const {eye,forwardV:f,rightV:r,upV:u,car:c}=uniforms(s,ratio,false);

@@ -1,0 +1,80 @@
+actual route 22 passes, 0 contacts, 132.77 s, peak 0.5203, max delta 0.0375, RMS -20.35 dBFS, traffic -32.76 dBFS, peak traffic block 0.070
+case 0 traffic RMS L 0.0449 R 0.0163, far 0.01019, peak 0.1621, max delta 0.0077
+case 1 traffic RMS L 0.0177 R 0.0469, far 0.00937, peak 0.1512, max delta 0.0073
+case 2 traffic RMS L 0.0505 R 0.0213, far 0.00027, peak 0.1653, max delta 0.0129
+dense turnover peak 0.2751, max delta 0.0219
+oncoming test tone cycles in each 370 ms window: approach 34, recede 25
+Stationary start, invalid times and commands, slot bounds, 250 ms catch-up cap PASS
+Identical 66 s replay across 30/60/120 Hz and irregular frame cadence PASS
+Full clearance, no repeat score, no right-side, contact or oncoming pass PASS
+following: 241.63s, 3637m, 0 clean passes, 0 contacts, AI 88 left/105 right, 114 oncoming PASS
+pass and release: 132.23s, 3637m, 19 clean passes, 0 contacts, AI 40 left/58 right, 84 oncoming PASS
+alternate lanes: 154.05s, 3642m, 9 clean passes, 0 contacts, AI 43 left/52 right, 91 oncoming PASS
+Stopped: 55 AI vehicles moved past the stationary player. stopped queue: 175.01s, 70m, 0 clean passes, 0 contacts, AI 83 left/92 right, 46 oncoming PASS
+24 mixed-control runs: 554856 ticks, 3161 distant replacements, 5 resolved contacts, no overlapping test bodies PASS
+D2 at 48.3 km/h, RPM 5529 -> 3736
+D3 at 80.6 km/h, RPM 5625 -> 4077
+D4 at 119.9 km/h, RPM 5667 -> 4396
+0-100 km/h 8.858 s. Finish 95.375 s, 3636.53 m, 147.9 km/h.
+80.01 km/h, coast after 2 s 73.65 km/h, full brake 2.642 s / 29.86 m.
+Kickdown D4 -> D3, 2783 -> 3997 RPM.
+1.25 s steering from 70 km/h, settled displacement 3.600 m.
+30/60/120 Hz and variable cadence, identical 12 s replay.
+480000 mixed-pedal and steering steps within bounds.
+DriveDynamics PASS
+
+road 289474 triangles, lower bound for obstacle lateral offset 8.866 m
+PASS: both edges of the sealed driving surface throughout the route
+canyon 390228 triangles, lower bound for obstacle lateral offset 12.924 m
+PASS: tall sandstone landmark by the village
+oasis 187776 triangles, lower bound for obstacle lateral offset 9.241 m
+PASS: 16 distinct route panoramas, wrapped gutters, zenith and road inverse depth
+
+Swift 6 Linux, portable DriveMotion tests only. UIKit, Metal and physical device tests pending.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.87 (0.87) seconds
+
+DriveMotion + DriveAudio replay. Columns: elapsed seconds, longitudinal coordinate, speed, lane offset, passes, contacts.
+  0.00 s      0.0 m     0.0 km/h  lane 5.40   passes 0   contacts 0
+  5.00 s     48.9 m    67.8 km/h  lane 5.40   passes 0   contacts 0
+ 10.00 s    170.5 m   107.2 km/h  lane 1.80   passes 0   contacts 0
+ 11.20 s    206.5 m   115.6 km/h  lane 1.80   passes 1   contacts 0
+ 15.00 s    336.7 m   133.8 km/h  lane 1.80   passes 1   contacts 0
+ 20.00 s    478.1 m    70.1 km/h  lane 5.40   passes 1   contacts 0
+ 25.00 s    564.0 m    65.1 km/h  lane 1.80   passes 1   contacts 0
+ 30.00 s    655.2 m    77.7 km/h  lane 1.80   passes 1   contacts 0
+ 35.00 s    756.2 m    74.9 km/h  lane 1.80   passes 1   contacts 0
+ 40.00 s    880.1 m    89.5 km/h  lane 2.63   passes 1   contacts 0
+ 41.62 s    918.0 m    80.6 km/h  lane 1.83   passes 2   contacts 0
+ 45.00 s    988.8 m    71.6 km/h  lane 1.80   passes 2   contacts 0
+ 50.00 s   1083.3 m    65.7 km/h  lane 1.80   passes 2   contacts 0
+ 51.05 s   1102.3 m    65.1 km/h  lane 1.80   passes 3   contacts 0
+ 55.00 s   1184.9 m    90.8 km/h  lane 1.80   passes 3   contacts 0
+ 56.45 s   1223.6 m   101.7 km/h  lane 1.80   passes 4   contacts 0
+ 60.00 s   1335.5 m   123.4 km/h  lane 1.80   passes 4   contacts 0
+ 65.00 s   1516.1 m   128.5 km/h  lane 1.80   passes 4   contacts 0
+ 70.00 s   1665.8 m    95.0 km/h  lane 1.80   passes 4   contacts 0
+ 75.00 s   1788.7 m    79.8 km/h  lane 2.41   passes 4   contacts 0
+ 76.43 s   1817.7 m    70.4 km/h  lane 1.83   passes 5   contacts 0
+ 80.00 s   1879.3 m    60.3 km/h  lane 1.80   passes 5   contacts 0
+ 85.00 s   1963.7 m    68.7 km/h  lane 1.38   passes 5   contacts 0
+ 90.00 s   2059.4 m    66.7 km/h  lane 1.80   passes 5   contacts 0
+ 95.00 s   2167.4 m    88.1 km/h  lane 1.80   passes 5   contacts 0
+ 95.52 s   2179.5 m    84.9 km/h  lane 1.80   passes 6   contacts 0
+100.00 s   2272.1 m    70.5 km/h  lane 1.80   passes 6   contacts 0
+102.40 s   2317.8 m    67.9 km/h  lane 1.80   passes 7   contacts 0
+105.00 s   2366.7 m    67.8 km/h  lane 1.80   passes 7   contacts 0
+110.00 s   2462.2 m    71.0 km/h  lane 1.80   passes 7   contacts 0
+110.13 s   2464.8 m    71.1 km/h  lane 1.80   passes 8   contacts 0
+115.00 s   2576.6 m   100.8 km/h  lane 1.80   passes 8   contacts 0
+116.53 s   2621.8 m   111.8 km/h  lane 1.80   passes 9   contacts 0
+120.00 s   2737.5 m   129.7 km/h  lane 1.80   passes 9   contacts 0
+125.00 s   2906.0 m    94.3 km/h  lane 1.80   passes 9   contacts 0
+130.00 s   3027.8 m    84.1 km/h  lane 1.80   passes 9   contacts 0
+132.95 s   3093.8 m    80.8 km/h  lane 1.80   passes 10   contacts 0
+135.00 s   3138.4 m    80.9 km/h  lane 1.80   passes 10   contacts 0
+139.07 s   3246.1 m   111.1 km/h  lane 1.80   passes 11   contacts 0
+140.00 s   3275.7 m   117.5 km/h  lane 1.80   passes 11   contacts 0
+142.03 s   3341.9 m   109.3 km/h  lane 1.80   passes 12   contacts 0
+145.00 s   3419.7 m    82.2 km/h  lane 1.80   passes 12   contacts 0
+150.00 s   3520.3 m    68.8 km/h  lane 1.80   passes 12   contacts 0
+FINISH true 3600.0 154.31667 12 0 47 58

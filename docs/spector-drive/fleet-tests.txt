@@ -1,0 +1,71 @@
+606 keys in each of 3 languages + explicit Swift lookup
+Generated 3 extension sources, 67 application sources, 20 test sources, 7 resource groups
+PASS: verified 74 immutable Spector atlas resources in the app target.
+PASS: drive resource hashes, mesh indices and Metal source membership.
+PASS: six bundled Rust simulations, graph pins, restricted guidance and application-only resources.
+PASS: 276 Xcode references, 64 linked Swift source files, 606 localization keys × 3, asset catalog, icon dimensions, privacy manifest, scheme, credential checks.
+LIMITATION: This does not compile or execute Swift; run xcodebuild test on macOS.
+PASS syntax Spector/Features/SpectorDriveMotion.swift
+PASS syntax Spector/Features/SpectorDriveGame.swift
+PASS syntax Spector/Features/SpectorDriveRenderer.swift
+PASS syntax Spector/Features/SpectorDriveView.swift
+PASS syntax Spector/Features/SpectorDriveSound.swift
+PASS syntax SpectorTests/DriveRenderTests.swift
+PASS syntax SpectorTests/SpectorDrivePolicyTests.swift
+PASS syntax SpectorTests/DriveMotionTests.swift
+PASS slot 1: 139636 vertices, 170936 triangles, 2620 translucent triangles
+PASS slot 2: 163325 vertices, 169074 triangles, 8276 translucent triangles
+PASS slot 3: 201770 vertices, 179250 triangles, 740 translucent triangles
+PASS truncation, bounds, index corruption, normals, materials and glass ordering
+SpectorDrive.metal 24398 bytes
+SLOT 2
+OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1 llvmpipe (LLVM 19.1.7, 256 bits)
+0 indicators L / R 181 182
+180 indicators L / R 68 67
+PASS: low and high beam, brake lamps, independent left/right indicators and hazards, front and rear.
+PASS: GLES 3 raster checks, 17 poses x 163325 vertices incl. wheel contact, Ackermann steering, brakes, suspension and normals.
+PASS: GLSL-to-Metal source parity, no native Metal runtime in this test.
+SLOT 3
+OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1 llvmpipe (LLVM 19.1.7, 256 bits)
+0 indicators L / R 104 104
+180 indicators L / R 160 161
+PASS: low and high beam, brake lamps, independent left/right indicators and hazards, front and rear.
+PASS: GLES 3 raster checks, 17 poses x 201770 vertices incl. wheel contact, Ackermann steering, brakes, suspension and normals.
+PASS: GLSL-to-Metal source parity, no native Metal runtime in this test.
+SLOT 1
+OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1 llvmpipe (LLVM 19.1.7, 256 bits)
+0 indicators L / R 116 116
+180 indicators L / R 94 94
+PASS: low and high beam, brake lamps, independent left/right indicators and hazards, front and rear.
+PASS: GLES 3 raster checks, 17 poses x 139636 vertices incl. wheel contact, Ackermann steering, brakes, suspension and normals.
+PASS: GLSL-to-Metal source parity, no native Metal runtime in this test.
+SLOT 0
+OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1 llvmpipe (LLVM 19.1.7, 256 bits)
+0 indicators L / R 44 44
+180 indicators L / R 57 57
+PASS: low and high beam, brake lamps, independent left/right indicators and hazards, front and rear.
+PASS: GLES 3 raster checks, 17 poses x 123079 vertices incl. wheel contact, Ackermann steering, brakes, suspension and normals.
+PASS: GLSL-to-Metal source parity, no native Metal runtime in this test.
+road 123872 triangles, lower bound for obstacle lateral offset 9.02 m
+PASS: both edges of the sealed driving surface throughout the route
+canyon 279334 triangles, lower bound for obstacle lateral offset 10.806 m
+PASS: tall sandstone landmark by the village
+oasis lowest overhang at shoulder 5.438 m
+oasis 117730 triangles, lower bound for obstacle lateral offset 8.795 m
+PASS: five distinct route panoramas, wrapped gutters, zenith and road inverse depth
+Vehicle 1 hull 626
+PASS: 2628 projections, including 4 camera angles and max-steering transitions. Minimum frame margin 2.09%.
+Vehicle 2 hull 2006
+PASS: 2628 projections, including 4 camera angles and max-steering transitions. Minimum frame margin 0.67%.
+Vehicle 3 hull 2229
+PASS: 2628 projections, including 4 camera angles and max-steering transitions. Minimum frame margin 7.50%.
+D2 at 48.3 km/h, RPM 5529 -> 3736
+D3 at 80.6 km/h, RPM 5625 -> 4077
+D4 at 119.9 km/h, RPM 5667 -> 4396
+0-100 km/h 8.858 s. Finish 13.267 s, 280.37 m, 126.5 km/h.
+80.01 km/h, coast after 2 s 73.65 km/h, full brake 2.642 s / 29.86 m.
+Kickdown D4 -> D3, 2783 -> 3997 RPM.
+1.25 s steering from 70 km/h, settled displacement 3.545 m.
+30/60/120 Hz and variable cadence, identical 12 s replay.
+480000 mixed-pedal and steering steps within bounds.
+DriveDynamics PASS

@@ -1,0 +1,271 @@
+SPECTOR Drive 1.0 · Этап 6 · Локальные проверки
+
+База kepler-spector 6f3f62a92efaded83accbfd235d82980ef10bd0c.
+Хост Linux x86_64. Отдельные тестовые стенды на Swift 6.0.3 и C.
+Из XCTest на хосте выполнено 26 тестов в четырёх группах (7 + 10 + 3 + 6).
+Вне iOS использованы тестовые замены интерфейсов SwiftUI, аудиосессии,
+команд Metal и системных событий. Сравнение 4690 кадров относится к расчёту
+камеры и показаний приборов. Изображения проверены отдельно средствами GLES.
+Регрессионные проверки ядра пассажирского приложения выполнены на неизменённых
+модулях исходного проекта отдельно от полноэкранной игры.
+Разные сценарии трафика используют разные последовательности управления.
+Повторный вывод сводки XCTest внутри той же группы не считается вторым прогоном.
+
+Ограничения. Здесь нет результата компиляции в Xcode, исполнения на Apple GPU,
+проверки звука в наушниках, жестов на экране телефона или измерения FPS на iOS.
+Для проверки в Xcode из корня установленного проекта выполните
+DRIVE_VISUAL_TESTS=1 bash scripts/spector-drive/verify_on_mac.sh
+
+Камера, управление, бюджет кадра, подготовка сцены и звук
+
+93800 projection components, max error 0.0 hud frames 4690 passes 12 peak 139 contacts 0
+PASS cancellation, vehicle switch, cover, resume, restart, HUD and lifecycle
+Test Suite 'All tests' started at 2026-12-29 16:13:58.651
+Test Suite 'ux.xctest' started at 2026-12-29 16:13:58.654
+Test Suite 'DriveDeckTests' started at 2026-12-29 16:13:58.654
+Test Case 'DriveDeckTests.testPhoneInsetsAndDrivingArea' started at 2026-12-29 16:13:58.654
+Test Case 'DriveDeckTests.testPhoneInsetsAndDrivingArea' passed (0.003 seconds)
+Test Case 'DriveDeckTests.testProgressAndUnits' started at 2026-12-29 16:13:58.657
+Test Case 'DriveDeckTests.testProgressAndUnits' passed (0.001 seconds)
+Test Case 'DriveDeckTests.testFramePolicy' started at 2026-12-29 16:13:58.658
+Test Case 'DriveDeckTests.testFramePolicy' passed (0.001 seconds)
+Test Case 'DriveDeckTests.testAccessibleDemandAndExactRelease' started at 2026-12-29 16:13:58.659
+Test Case 'DriveDeckTests.testAccessibleDemandAndExactRelease' passed (0.0 seconds)
+Test Case 'DriveDeckTests.testSelectionCancelAndPlaybackEpoch' started at 2026-12-29 16:13:58.659
+Test Case 'DriveDeckTests.testSelectionCancelAndPlaybackEpoch' passed (0.006 seconds)
+Test Case 'DriveDeckTests.testCoveredSceneIgnoresLateButtons' started at 2026-12-29 16:13:58.666
+Test Case 'DriveDeckTests.testCoveredSceneIgnoresLateButtons' passed (0.001 seconds)
+Test Case 'DriveDeckTests.testReleaseAtZeroAllowsThrottle' started at 2026-12-29 16:13:58.667
+Test Case 'DriveDeckTests.testReleaseAtZeroAllowsThrottle' passed (0.0 seconds)
+Test Suite 'DriveDeckTests' passed at 2026-12-29 16:13:58.668
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.013 (0.013) seconds
+Test Suite 'ux.xctest' passed at 2026-12-29 16:13:58.668
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.013 (0.013) seconds
+Test Suite 'All tests' passed at 2026-12-29 16:13:58.668
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.013 (0.013) seconds
+Test Suite 'All tests' started at 2026-12-29 16:14:10.884
+Test Suite 'qa6.xctest' started at 2026-12-29 16:14:10.887
+Test Suite 'DriveMotionTests' started at 2026-12-29 16:14:10.887
+Test Case 'DriveMotionTests.testBrakeWinsAndWheelStops' started at 2026-12-29 16:14:10.887
+Test Case 'DriveMotionTests.testBrakeWinsAndWheelStops' passed (0.003 seconds)
+Test Case 'DriveMotionTests.testControlsAndSignals' started at 2026-12-29 16:14:10.891
+Test Case 'DriveMotionTests.testControlsAndSignals' passed (0.003 seconds)
+Test Case 'DriveMotionTests.testLightPriorityAndFlashReturn' started at 2026-12-29 16:14:10.893
+Test Case 'DriveMotionTests.testLightPriorityAndFlashReturn' passed (0.0 seconds)
+Test Case 'DriveMotionTests.testFinishAndCameraData' started at 2026-12-29 16:14:10.894
+Test Case 'DriveMotionTests.testFinishAndCameraData' passed (0.284 seconds)
+Test Case 'DriveMotionTests.testUniformsAndFixedStep' started at 2026-12-29 16:14:11.178
+Test Case 'DriveMotionTests.testUniformsAndFixedStep' passed (0.008 seconds)
+Test Case 'DriveMotionTests.testConcurrentInputsAndCancellation' started at 2026-12-29 16:14:11.186
+Test Case 'DriveMotionTests.testConcurrentInputsAndCancellation' passed (0.001 seconds)
+Test Case 'DriveMotionTests.testTouchTravel' started at 2026-12-29 16:14:11.187
+Test Case 'DriveMotionTests.testTouchTravel' passed (0.0 seconds)
+Test Case 'DriveMotionTests.testTrafficReplay' started at 2026-12-29 16:14:11.188
+Test Case 'DriveMotionTests.testTrafficReplay' passed (0.061 seconds)
+Test Case 'DriveMotionTests.testPortraitCompositionAndCameraChanges' started at 2026-12-29 16:14:11.248
+Test Case 'DriveMotionTests.testPortraitCompositionAndCameraChanges' passed (0.008 seconds)
+Test Case 'DriveMotionTests.testReducedMotionLocksLensWithoutChangingPhysics' started at 2026-12-29 16:14:11.256
+Test Case 'DriveMotionTests.testReducedMotionLocksLensWithoutChangingPhysics' passed (0.022 seconds)
+Test Suite 'DriveMotionTests' passed at 2026-12-29 16:14:11.278
+	 Executed 10 tests, with 0 failures (0 unexpected) in 0.39 (0.39) seconds
+Test Suite 'qa6.xctest' passed at 2026-12-29 16:14:11.278
+	 Executed 10 tests, with 0 failures (0 unexpected) in 0.39 (0.39) seconds
+Test Suite 'All tests' passed at 2026-12-29 16:14:11.278
+	 Executed 10 tests, with 0 failures (0 unexpected) in 0.39 (0.39) seconds
+Test Suite 'All tests' started at 2026-12-29 16:14:15.060
+Test Suite 'metal.xctest' started at 2026-12-29 16:14:15.067
+Test Suite 'DriveRenderTests' started at 2026-12-29 16:14:15.067
+Test Case 'DriveRenderTests.resolution' started at 2026-12-29 16:14:15.067
+Test Case 'DriveRenderTests.resolution' passed (0.002 seconds)
+Test Case 'DriveRenderTests.thermal' started at 2026-12-29 16:14:15.069
+Test Case 'DriveRenderTests.thermal' passed (0.0 seconds)
+Test Case 'DriveRenderTests.gate' started at 2026-12-29 16:14:15.069
+Test Case 'DriveRenderTests.gate' passed (0.0 seconds)
+Test Suite 'DriveRenderTests' passed at 2026-12-29 16:14:15.069
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.002 (0.002) seconds
+Test Suite 'metal.xctest' passed at 2026-12-29 16:14:15.069
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.002 (0.002) seconds
+Test Suite 'All tests' passed at 2026-12-29 16:14:15.070
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.002 (0.002) seconds
+CPU path: camry ready, selected and encoded
+CPU path: mercedes ready, selected and encoded
+CPU path: rover ready, selected and encoded
+CPU path: comfort ready, selected and encoded
+CPU frames, admission and cancellation PASS. Metal replaced for Linux host.
+CPU path: camry ready, selected and encoded
+CPU path: mercedes ready, selected and encoded
+CPU path: rover ready, selected and encoded
+CPU path: comfort ready, selected and encoded
+CPU frames, admission and cancellation PASS. Metal replaced for Linux host.
+PASS Swift AV mock, real C mixer: cancel during blocked activation, restart, first horn, rollback after failure, ambient reuse, deinit
+PASS mixer: invalid banks, concurrent controls, variable buffers, silence after retirement
+PASS mixer: invalid banks, concurrent controls, variable buffers, silence after retirement
+PASS mixer: invalid banks, concurrent controls, variable buffers, silence after retirement
+
+Правила показа и закрытия игры в заказе
+
+Test Suite 'All tests' started at 2026-12-29 16:12:58.457
+Test Suite 'policy.xctest' started at 2026-12-29 16:12:58.483
+Test Suite 'SpectorDrivePolicyTests' started at 2026-12-29 16:12:58.483
+Test Case 'SpectorDrivePolicyTests.testOnlyPassengerWaitingPhasesPermitDrive' started at 2026-12-29 16:12:58.483
+Test Case 'SpectorDrivePolicyTests.testOnlyPassengerWaitingPhasesPermitDrive' passed (0.004 seconds)
+Test Case 'SpectorDrivePolicyTests.testLaunchBoundToCurrentOrderAndConnection' started at 2026-12-29 16:12:58.488
+Test Case 'SpectorDrivePolicyTests.testLaunchBoundToCurrentOrderAndConnection' passed (0.001 seconds)
+Test Case 'SpectorDrivePolicyTests.testOnlyMatchingLiveActivityReturnsToOrder' started at 2026-12-29 16:12:58.488
+Test Case 'SpectorDrivePolicyTests.testOnlyMatchingLiveActivityReturnsToOrder' passed (0.003 seconds)
+Test Case 'SpectorDrivePolicyTests.testEstimatesNeverImplyArrivalOrPersistWhileStale' started at 2026-12-29 16:12:58.492
+Test Case 'SpectorDrivePolicyTests.testEstimatesNeverImplyArrivalOrPersistWhileStale' passed (0.004 seconds)
+Test Case 'SpectorDrivePolicyTests.testFallbackDoesNotPollOverFreshStatus' started at 2026-12-29 16:12:58.497
+Test Case 'SpectorDrivePolicyTests.testFallbackDoesNotPollOverFreshStatus' passed (0.002 seconds)
+Test Case 'SpectorDrivePolicyTests.testSameDemoBookingFromSearchToArrival' started at 2026-12-29 16:12:58.498
+Test Case 'SpectorDrivePolicyTests.testSameDemoBookingFromSearchToArrival' passed (0.007 seconds)
+Test Suite 'SpectorDrivePolicyTests' passed at 2026-12-29 16:12:58.506
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.021 (0.021) seconds
+Test Suite 'policy.xctest' passed at 2026-12-29 16:12:58.507
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.021 (0.021) seconds
+Test Suite 'All tests' passed at 2026-12-29 16:12:58.507
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.021 (0.021) seconds
+
+Физика, трафик, модели и микшер
+
+D2 at 48.3 km/h, RPM 5529 -> 3736
+D3 at 80.6 km/h, RPM 5625 -> 4077
+D4 at 119.9 km/h, RPM 5667 -> 4396
+0-100 km/h 8.858 s. Finish 95.375 s, 3636.53 m, 147.9 km/h.
+80.01 km/h, coast after 2 s 73.65 km/h, full brake 2.642 s / 29.86 m.
+Kickdown D4 -> D3, 2783 -> 3997 RPM.
+1.25 s steering from 70 km/h, settled displacement 3.600 m.
+30/60/120 Hz and variable cadence, identical 12 s replay.
+480000 mixed-pedal and steering steps within bounds.
+DriveDynamics PASS
+Stationary start, invalid times and commands, slot bounds, 250 ms catch-up cap PASS
+Identical 66 s replay across 30/60/120 Hz and irregular frame cadence PASS
+Full clearance, no repeat score, no right-side, contact or oncoming pass PASS
+following: 241.63s, 3637m, 0 clean passes, 0 contacts, AI 88 left/105 right, 114 oncoming PASS
+pass and release: 132.23s, 3637m, 19 clean passes, 0 contacts, AI 40 left/58 right, 84 oncoming PASS
+alternate lanes: 154.05s, 3642m, 9 clean passes, 0 contacts, AI 43 left/52 right, 91 oncoming PASS
+Stopped: 55 AI vehicles moved past the stationary player. stopped queue: 175.01s, 70m, 0 clean passes, 0 contacts, AI 83 left/92 right, 46 oncoming PASS
+24 mixed-control runs: 554856 ticks, 3161 distant replacements, 5 resolved contacts, no overlapping test bodies PASS
+PASS slot 1: 139636 vertices, 170936 triangles, 2620 translucent triangles
+PASS slot 2: 163325 vertices, 169074 triangles, 8276 translucent triangles
+PASS slot 3: 201770 vertices, 179250 triangles, 740 translucent triangles
+PASS truncation, bounds, index corruption, normals, materials and glass ordering
+PASS mixer: invalid banks, concurrent controls, variable buffers, silence after retirement
+actual route 22 passes, 0 contacts, 132.77 s, peak 0.5203, max delta 0.0375, RMS -20.35 dBFS, traffic -32.76 dBFS, peak traffic block 0.070
+case 0 traffic RMS L 0.0449 R 0.0163, far 0.01019, peak 0.1621, max delta 0.0077
+case 1 traffic RMS L 0.0177 R 0.0469, far 0.00937, peak 0.1512, max delta 0.0073
+case 2 traffic RMS L 0.0505 R 0.0213, far 0.00027, peak 0.1653, max delta 0.0129
+dense turnover peak 0.2751, max delta 0.0219
+oncoming test tone cycles in each 370 ms window: approach 34, recede 25
+
+Геометрия и свет четырёх машин в программном рендерере
+
+SLOT 0
+OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1 llvmpipe (LLVM 19.1.7, 256 bits)
+0 indicators L / R 44 44
+180 indicators L / R 57 57
+PASS: low and high beam, brake lamps, independent left/right indicators and hazards, front and rear.
+PASS: GLES 3 raster checks, 17 poses x 123079 vertices incl. wheel contact, Ackermann steering, brakes, suspension and normals.
+PASS: GLSL-to-Metal source parity, no native Metal runtime in this test.
+SLOT 1
+OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1 llvmpipe (LLVM 19.1.7, 256 bits)
+0 indicators L / R 116 116
+180 indicators L / R 94 94
+PASS: low and high beam, brake lamps, independent left/right indicators and hazards, front and rear.
+PASS: GLES 3 raster checks, 17 poses x 139636 vertices incl. wheel contact, Ackermann steering, brakes, suspension and normals.
+PASS: GLSL-to-Metal source parity, no native Metal runtime in this test.
+SLOT 2
+OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1 llvmpipe (LLVM 19.1.7, 256 bits)
+0 indicators L / R 181 182
+180 indicators L / R 68 67
+PASS: low and high beam, brake lamps, independent left/right indicators and hazards, front and rear.
+PASS: GLES 3 raster checks, 17 poses x 163325 vertices incl. wheel contact, Ackermann steering, brakes, suspension and normals.
+PASS: GLSL-to-Metal source parity, no native Metal runtime in this test.
+SLOT 3
+OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1 llvmpipe (LLVM 19.1.7, 256 bits)
+0 indicators L / R 104 104
+180 indicators L / R 160 161
+PASS: low and high beam, brake lamps, independent left/right indicators and hazards, front and rear.
+PASS: GLES 3 raster checks, 17 poses x 201770 vertices incl. wheel contact, Ackermann steering, brakes, suspension and normals.
+PASS: GLSL-to-Metal source parity, no native Metal runtime in this test.
+
+Ядро пассажирского приложения, навигация и стили
+
+Swift version 6.0.3 (swift-6.0.3-RELEASE)
+Target: x86_64-unknown-linux-gnu
+PASS: 340 Swift assertions for home, shortcuts, local plans, route, booking, recovery, lifecycle, telemetry, ETA, links and activity policy
+uz-tashkent scenarios 3 frames 1869 eligible preview 1602 route changes 1
+uz-tashkent consent, expiry, precision, clock, resume, cap and journal roundtrip PASS
+sa-riyadh-ruh scenarios 3 frames 2590 eligible preview 2297 route changes 1
+sa-riyadh-ruh consent, expiry, precision, clock, resume, cap and journal roundtrip PASS
+uz-tashkent relation:13068899 doors 1 nearby 3 PASS
+sa-riyadh-ruh way:330086856 doors 2 nearby 0 PASS
+sa-national n1933393717 doors 0 nearby 0 PASS
+16 localized light/dark styles PASS
+
+
+Проверка установки на чистом снимке репозитория
+
+Пробный архив был применён локально кодом из spector-ios-unpack.yml.
+Проверены совпадение распакованных файлов, повторная генерация проекта
+и словарей, целостность ресурсов и повторяемость контрольного заезда.
+Загрузка в GitHub, подпись и публикация сборки не выполнялись.
+Сценарий --tour в TrafficReplay.swift с форматом экрана 0.462085308.
+Время заезда 154,32 с, 12 обгонов, 0 касаний. Аудио и телеметрия
+побайтно совпали с контрольным заездом этапа 5.
+
+Validated spector-ios-update-drive-1.0.zip: 118 files
+Removed spector-ios-update-drive-1.0.zip
+PASS: actual workflow unpacked and staged. Files identical: 118 Changed paths: 118
+ scripts/spector-drive/verify_on_mac.sh             |   98 ++
+ scripts/validate_project.py                        |   84 ++
+ 118 files changed, 15721 insertions(+), 13 deletions(-)
+Generated 3 extension sources, 68 application sources, 21 test sources, 7 resource groups
+631 keys in each of 3 languages + explicit Swift lookup
+PASS: verified 74 immutable Spector atlas resources in the app target.
+PASS: separate Debug demo, target membership, shader source consistency.
+PASS: drive resource hashes, mesh indices and Metal source membership.
+PASS: six bundled Rust simulations, graph pins, restricted guidance and application-only resources.
+PASS: 283 Xcode references, 65 linked Swift source files, 631 localization keys × 3, asset catalog, icon dimensions, privacy manifest, scheme, credential checks.
+LIMITATION: This does not compile or execute Swift; run xcodebuild test on macOS.
+car.bin: OK
+road.bin: OK
+canyon.bin: OK
+oasis.bin: OK
+noise.rgba: OK
+shade.rg: OK
+logo.rgba: OK
+sign.rgba: OK
+reflection.rgba: OK
+stone.rgba: OK
+horn.wav: OK
+comfort.sdb: OK
+fleet.sdf: OK
+traffic.bin: OK
+road.runs: OK
+canyon.runs: OK
+oasis.runs: OK
+SpectorDrive.metal 35236 bytes
+0 9277 vertices 14228 triangles
+1 8454 vertices 14245 triangles
+2 9420 vertices 14205 triangles
+3 9339 vertices 14088 triangles
+4 2489 vertices 3033 triangles
+5 2233 vertices 3219 triangles
+6 2954 vertices 3700 triangles
+7 2667 vertices 3192 triangles
+bytes 3086968 deflate 765086
+road 289474 triangles, lower bound for obstacle lateral offset 8.866 m
+PASS: both edges of the sealed driving surface throughout the route
+canyon 390228 triangles, lower bound for obstacle lateral offset 12.924 m
+PASS: tall sandstone landmark by the village
+oasis 187776 triangles, lower bound for obstacle lateral offset 9.241 m
+PASS: 16 distinct route panoramas, wrapped gutters, zenith and road inverse depth
+Upper side profile | columns 199-1368 | threshold 3/255 | median 1.25 px | P95 4.94 px | max 8.24 px
+Upper side profile | columns 199-1368 | threshold 5/255 | median 1.12 px | P95 3.47 px | max 9.00 px
+Upper side profile | columns 199-1368 | threshold 8/255 | median 0.99 px | P95 3.18 px | max 9.17 px
+Upper side profile | columns 199-1368 | threshold 11/255 | median 0.88 px | P95 3.16 px | max 10.00 px
+PASS: reference tyre centres and ground line, upper silhouette regression.
+FINISH true 3600.0 154.31667 12 0 47 58
+PASS: replay telemetry and raw stereo audio match.
+PASS: clean extraction, generation, verification and replay.

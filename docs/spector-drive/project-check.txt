@@ -1,5 +1,7 @@
+601 keys in each of 3 languages + explicit Swift lookup
+Generated 3 extension sources, 67 application sources, 20 test sources, 7 resource groups
 PASS: verified 74 immutable Spector atlas resources in the app target.
 PASS: drive resource hashes, mesh indices and Metal source membership.
 PASS: six bundled Rust simulations, graph pins, restricted guidance and application-only resources.
-PASS: 268 Xcode references, 63 linked Swift source files, 592 localization keys × 3, asset catalog, icon dimensions, privacy manifest, scheme, credential checks.
+PASS: 276 Xcode references, 64 linked Swift source files, 601 localization keys × 3, asset catalog, icon dimensions, privacy manifest, scheme, credential checks.
 LIMITATION: This does not compile or execute Swift; run xcodebuild test on macOS.

@@ -159,6 +159,7 @@ function uniforms(s,ratio,brake){
   forwardV:[sin(u)*cos(r),cos(u)*cos(r),-sin(r),0],
   rightV:[cos(u),-sin(u),0,t],upV:[sin(u)*sin(r),cos(u)*sin(r),cos(r),t/ratio],
   car:[x,s.y,cos(b),sin(b)],
+  chassis:[0,0,0,1],
   state:[cos(s.spin),sin(s.spin),+brake,s.blink<.41?(s.hazards?2:s.turn):0]
  };
 }
@@ -213,7 +214,13 @@ async function init(){
    [[3,0],[3,12],[3,24],[1,36],[2,40]].forEach(([n,offset],j)=>{
     gl.vertexAttribPointer(j,n,gl.FLOAT,false,48,offset);gl.enableVertexAttribArray(j);
    });
-   meshes.push([vao,ni]);
+   let cut=ni;
+   if(name==='car'){
+    const stream=new Uint32Array(data.buffer,data.byteOffset+8+nv*48,ni);
+    const floats=new Float32Array(data.buffer,data.byteOffset+8,nv*12);
+    while(cut>0&&[12,13,14,17,18].includes(floats[stream[cut-1]*12+9]))cut-=3;
+   }
+   meshes.push([vao,cut,ni]);
   }else{
    const rg=name==='shade',repeat=name==='field'||name==='stone',k=samplers.indexOf(name);
    const tx=gl.TEXTURE_2D;
@@ -239,6 +246,16 @@ async function init(){
   const u=uniforms(s,iw/ih,brake);
   for(const [key,ref] of locations)gl.uniform4fv(ref,u[key]);
   for(const [vao,n] of meshes){gl.bindVertexArray(vao);gl.drawElements(gl.TRIANGLES,n,gl.UNSIGNED_INT,0)}
+  const [body,solid,total]=meshes[0];
+  if(total>solid){
+   gl.bindVertexArray(body);
+   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+   gl.depthMask(false);gl.enable(gl.CULL_FACE);
+   for(const side of [gl.FRONT,gl.BACK]){
+    gl.cullFace(side);gl.drawElements(gl.TRIANGLES,total-solid,gl.UNSIGNED_INT,solid*4);
+   }
+   gl.disable(gl.CULL_FACE);gl.depthMask(true);gl.disable(gl.BLEND);
+  }
   return u.state[3];
  };
 }

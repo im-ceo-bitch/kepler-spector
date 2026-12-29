@@ -75,48 +75,89 @@ print(f'PASS: verified {len(members)} immutable Spector atlas resources in the a
 edge('phase:app:resources','build:navigation')
 edge('build:navigation','file:SpectorNavigation')
 edge('phase:widget:resources','build:navigation',False)
-# Offline point-to-point planning belongs solely to the passenger app.
-edge('phase:app:resources','build:routing')
-edge('build:routing','file:SpectorRouting')
-edge('phase:widget:resources','build:routing',False)
-routing=root/'Spector/Resources/SpectorRouting'
-cities={r['id']:r for r in json.loads((root/'Spector/Resources/SpectorAtlas/atlas.json').read_text())['regions'] if r.get('graph_sha256')}
-assert set(cities)=={'uz-tashkent','sa-riyadh-ruh'}
-assert {f.name for f in routing.iterdir() if f.name!='.DS_Store'}=={'SHA256SUMS',*(city+'.sgr' for city in cities)}
-assert all(f.is_file() and not f.is_symlink() for f in routing.iterdir())
-route_hashes=[]
-for city,row in sorted(cities.items()):
-    graph=(routing/(city+'.sgr')).read_bytes()
-    assert 128<len(graph)<90*1024*1024 and graph[:8]==b'SPCTRT01'
-    assert graph[8:40].hex()==row['graph_sha256'] and graph[40:72].hex()==row['archive_sha256']
-    assert graph[72:88].rstrip(bytes(1)).decode()==city
-    digest=hashlib.sha256(graph).hexdigest()
-    assert f'"{city}": "{digest}"' in (root/'Spector/Core/AtlasRouting.swift').read_text()
-    route_hashes.append(digest+'  '+city+'.sgr')
-assert (routing/'SHA256SUMS').read_text().splitlines()==route_hashes
-del graph
-print('PASS: two offline route graphs bound to the app, city releases, and pinned digests.')
 edge('phase:app:resources','build:drive')
 edge('phase:widget:resources','build:drive',False)
 edge('build:drive','file:SpectorDrive')
 edge('phase:app:sources','build:driveShader')
 edge('phase:widget:sources','build:driveShader',False)
 edge('build:driveShader','file:SpectorDrive.metal')
+drive_demo = root/'Spector.xcodeproj/xcshareddata/xcschemes/SpectorDriveDemo.xcscheme'
+launch=ET.parse(drive_demo).getroot().find('LaunchAction')
+assert launch is not None and launch.attrib['buildConfiguration']=='Debug'
+assert [a.get('argument') for a in launch.iter('CommandLineArgument') if a.get('isEnabled')=='YES']==['-isolatedUITest']
+for name in ('Spector','SpectorVisualQA'):
+    xml=(drive_demo.parent/(name+'.xcscheme')).read_text()
+    assert '-isolatedUITest' not in xml
+entry=(root/'Spector/App/SpectorApp.swift').read_text()
+assert any('"-isolatedUITest"' in block and 'DemoRideService()' in block for block in re.findall(r'#if DEBUG(.*?)#endif',entry,re.S))
+for swift in (root/'Spector/Features').glob('*Drive*.swift'):
+    ref='build:'+swift.relative_to(root).as_posix()
+    edge('phase:app:sources',ref)
+    edge('phase:widget:sources',ref,False)
+for suite,directory in [('tests','SpectorTests'),('ui','SpectorUITests')]:
+    for swift in (root/directory).glob('*Drive*Tests.swift'):
+        ref='build:'+swift.relative_to(root).as_posix()
+        edge('phase:'+suite+':sources',ref)
+        edge('phase:app:sources',ref,False)
+assert (root/'Spector/Features/SpectorDrive.metal').read_bytes()==(root/'scripts/spector-drive/SpectorDrive.metal').read_bytes()
+print('PASS: separate Debug demo, target membership, shader source consistency.')
 drive=root/'Spector/Resources/SpectorDrive'
+import sys
+sys.path.insert(0, str(root/'scripts/spector-drive'))
+from asset_layout import unpack as drive_unpack
+sys.path.pop(0)
+edge('phase:app:sources','build:driveAudio')
+edge('phase:widget:sources','build:driveAudio',False)
+edge('build:driveAudio','file:DriveAudio.c')
+assert project.count('SWIFT_OBJC_BRIDGING_HEADER = "Spector/Features/DriveBridge.h"') == 2
 drive_hashes=(drive/'SHA256SUMS').read_text().splitlines()
-expected={'car.bin','road.bin','canyon.bin','oasis.bin','noise.rgba','shade.rg','logo.rgba','sign.rgba','reflection.rgba','stone.rgba','horn.wav'}
+expected={'car.bin','road.bin','canyon.bin','oasis.bin','noise.rgba','shade.rg','logo.rgba','sign.rgba','reflection.rgba','stone.rgba','horn.wav','comfort.sdb','fleet.sdf','traffic.bin','canyon.runs','road.runs','oasis.runs'}
 assert len(drive_hashes)==len(expected)
+assert {p.name for p in drive.iterdir() if p.name!='.DS_Store'}==expected|{'SHA256SUMS'}
+assert all(p.is_file() and not p.is_symlink() for p in drive.iterdir())
 for row in drive_hashes:
     digest,name=row.split('  ')
     expected.remove(name)
     data=(drive/name).read_bytes()
     assert hashlib.sha256(data).hexdigest()==digest,name
-    if name.endswith('.bin'):
+    if name.endswith('.bin') and name!='traffic.bin':
+        data=drive_unpack(name,data)
+    if name=='fleet.sdf':
+        assert data[:4]==b'SDF1'
+        end=28
+        for slot in range(3):
+            vertices,indices=struct.unpack_from('<II',data,4+8*slot)
+            assert vertices>=3 and indices>0 and indices%3==0
+            assert 8+48*vertices+4*indices<=32*1024*1024
+            end+=18*vertices+4*indices
+        assert len(data)==end
+    if name in ('noise.rgba','stone.rgba'):
+        assert len(data)==640*640*4
+    if name=='comfort.sdb':
+        assert len(data)==245252 and data[:4]==b'SD01'
+    if name=='shade.rg':
+        assert len(data)==1024*8192
+    if name=='traffic.bin':
+        pos=0
+        for idx in range(8):
+            v,i=struct.unpack_from('<II',data,pos)
+            assert v>0 and i>0 and i%3==0
+            pos+=8+48*v
+            assert max(n[0] for n in struct.iter_unpack('<I',data[pos:pos+4*i]))<v
+            pos+=4*i
+        assert len(data)==pos
+    if name.endswith('.bin') and name!='traffic.bin':
         v,i=struct.unpack_from('<II',data)
         assert i%3==0 and v>0 and i>0 and len(data)==8+v*48+i*4
         assert max(j[0] for j in struct.iter_unpack('<I',data[8+v*48:]))<v
+        if name!='car.bin':
+            sections=(drive/(name[:-4]+'.runs')).read_bytes()
+            assert len(sections)==4+12*struct.unpack_from('<I',sections)[0]
+            runs=list(struct.iter_unpack('<ffI',sections[4:]))
+            assert 0<len(runs)<=128 and sum(run[2] for run in runs)==i
+            assert all(lo<=hi and count>0 and count%3==0 for lo,hi,count in runs)
 assert not expected
-assert (drive/'reflection.rgba').stat().st_size==1024*2560*4
+assert (drive/'reflection.rgba').stat().st_size==512*4096*4
 print('PASS: drive resource hashes, mesh indices and Metal source membership.')
 nav=root/'Spector/Resources/SpectorNavigation'
 assert {f.name for f in nav.iterdir() if f.name!='.DS_Store'}=={'SHA256SUMS','scenarios.json'}

@@ -11,7 +11,7 @@ with tempfile.TemporaryDirectory() as folder:
     probes=Path(folder)/'probes.json'
     subprocess.run(['node','qa_camera.cjs','--frames',str(probes)],check=True)
     for i,u in enumerate(json.loads(probes.read_text())):
-        im=render(u['forwardV'][:3],u['eye'][:3],u['upV'][:3],2*degrees(atan(u['rightV'][3])),u['car'],u['state'])
+        im=render(u['forwardV'][:3],u['eye'][:3],u['upV'][:3],2*degrees(atan(u['rightV'][3])),u['car'],u['state'],chassis=u['chassis'])
         im.save(f'qa-web-{i}.png')
         assert im.getcolors(1000) is None
         print(f'PASS: GL frame {i}, wheel rotation and lamps {u["state"]}')

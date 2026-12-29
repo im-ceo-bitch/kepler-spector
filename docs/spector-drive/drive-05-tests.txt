@@ -1,0 +1,139 @@
+Stage 05, Linux • Swift 6, C and software OpenGL ES 3 only. No Apple runtime.
+The session harness substitutes notification wrappers and AVAudioEngine for the Linux host. The camera and telemetry equations are the production sources.
+
+390 844 minKey 44.0 deck 0.79739336492891 first 269.348
+320 568 minKey 44.0 deck 0.7922535211267606 first 195.656
+375 667 minKey 44.0 deck 0.8185907046476761 first 222.089
+375 812 minKey 44.0 deck 0.7931034482758621 first 260.804
+414 896 minKey 45.666666666666664 deck 0.8035714285714286 first 283.232
+393 852 minKey 44.0 deck 0.7981220657276995 first 271.48400000000004
+402 874 minKey 44.0 deck 0.8009153318077803 first 277.358
+430 932 minKey 47.666666666666664 deck 0.8111587982832618 first 292.84400000000005
+440 956 minKey 49.0 deck 0.8158995815899581 first 299.252
+93800 projection components, max error 0.0 hud frames 4690 passes 12 peak 139 contacts 0
+PASS cancellation, vehicle switch, cover, resume, restart, HUD and lifecycle
+Test Suite 'All tests' started at 2026-12-29 15:48:56.437
+Test Suite 'cam.xctest' started at 2026-12-29 15:48:56.444
+Test Suite 'DriveMotionTests' started at 2026-12-29 15:48:56.444
+Test Case 'DriveMotionTests.testBrakeWinsAndWheelStops' started at 2026-12-29 15:48:56.444
+Test Case 'DriveMotionTests.testBrakeWinsAndWheelStops' passed (0.007 seconds)
+Test Case 'DriveMotionTests.testControlsAndSignals' started at 2026-12-29 15:48:56.451
+Test Case 'DriveMotionTests.testControlsAndSignals' passed (0.004 seconds)
+Test Case 'DriveMotionTests.testLightPriorityAndFlashReturn' started at 2026-12-29 15:48:56.455
+Test Case 'DriveMotionTests.testLightPriorityAndFlashReturn' passed (0.001 seconds)
+Test Case 'DriveMotionTests.testFinishAndCameraData' started at 2026-12-29 15:48:56.456
+Test Case 'DriveMotionTests.testFinishAndCameraData' passed (0.51 seconds)
+Test Case 'DriveMotionTests.testUniformsAndFixedStep' started at 2026-12-29 15:48:56.966
+Test Case 'DriveMotionTests.testUniformsAndFixedStep' passed (0.071 seconds)
+Test Case 'DriveMotionTests.testTrafficReplay' started at 2026-12-29 15:48:57.037
+Test Case 'DriveMotionTests.testTrafficReplay' passed (0.095 seconds)
+Test Case 'DriveMotionTests.testPortraitCompositionAndCameraChanges' started at 2026-12-29 15:48:57.132
+Test Case 'DriveMotionTests.testPortraitCompositionAndCameraChanges' passed (0.007 seconds)
+Test Case 'DriveMotionTests.testReducedMotionLocksLensWithoutChangingPhysics' started at 2026-12-29 15:48:57.140
+Test Case 'DriveMotionTests.testReducedMotionLocksLensWithoutChangingPhysics' passed (0.011 seconds)
+Test Suite 'DriveMotionTests' passed at 2026-12-29 15:48:57.151
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.707 (0.707) seconds
+Test Suite 'cam.xctest' passed at 2026-12-29 15:48:57.151
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.707 (0.707) seconds
+Test Suite 'All tests' passed at 2026-12-29 15:48:57.151
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.707 (0.707) seconds
+CPU path: camry ready, selected and encoded
+CPU path: mercedes ready, selected and encoded
+CPU path: rover ready, selected and encoded
+CPU path: comfort ready, selected and encoded
+CPU frames, admission and cancellation PASS. Metal replaced for Linux host.
+SpectorDrive.metal 35226 bytes
+PASS: HUD localized strings, incl. dynamic controls
+
+Test Suite 'All tests' started at 2026-12-29 15:48:06.373
+Test Suite 'layouttests.xctest' started at 2026-12-29 15:48:06.376
+Test Suite 'DriveDeckTests' started at 2026-12-29 15:48:06.376
+Test Case 'DriveDeckTests.testPhoneInsetsAndDrivingArea' started at 2026-12-29 15:48:06.376
+Test Case 'DriveDeckTests.testPhoneInsetsAndDrivingArea' passed (0.002 seconds)
+Test Case 'DriveDeckTests.testProgressAndUnits' started at 2026-12-29 15:48:06.378
+Test Case 'DriveDeckTests.testProgressAndUnits' passed (0.0 seconds)
+Test Case 'DriveDeckTests.testFramePolicy' started at 2026-12-29 15:48:06.378
+Test Case 'DriveDeckTests.testFramePolicy' passed (0.002 seconds)
+Test Suite 'DriveDeckTests' passed at 2026-12-29 15:48:06.380
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.004 (0.004) seconds
+Test Suite 'layouttests.xctest' passed at 2026-12-29 15:48:06.380
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.004 (0.004) seconds
+Test Suite 'All tests' passed at 2026-12-29 15:48:06.380
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.004 (0.004) seconds
+
+  0.00 s      0.0 m     0.0 km/h  lane 5.40   passes 0   contacts 0
+  5.00 s     48.9 m    67.8 km/h  lane 5.40   passes 0   contacts 0
+ 10.00 s    170.5 m   107.2 km/h  lane 1.80   passes 0   contacts 0
+ 11.20 s    206.5 m   115.6 km/h  lane 1.80   passes 1   contacts 0
+ 15.00 s    336.7 m   133.8 km/h  lane 1.80   passes 1   contacts 0
+ 20.00 s    478.1 m    70.1 km/h  lane 5.40   passes 1   contacts 0
+ 25.00 s    564.0 m    65.1 km/h  lane 1.80   passes 1   contacts 0
+ 30.00 s    655.2 m    77.7 km/h  lane 1.80   passes 1   contacts 0
+ 35.00 s    756.2 m    74.9 km/h  lane 1.80   passes 1   contacts 0
+ 40.00 s    880.1 m    89.5 km/h  lane 2.63   passes 1   contacts 0
+ 41.62 s    918.0 m    80.6 km/h  lane 1.83   passes 2   contacts 0
+ 45.00 s    988.8 m    71.6 km/h  lane 1.80   passes 2   contacts 0
+ 50.00 s   1083.3 m    65.7 km/h  lane 1.80   passes 2   contacts 0
+ 51.05 s   1102.3 m    65.1 km/h  lane 1.80   passes 3   contacts 0
+ 55.00 s   1184.9 m    90.8 km/h  lane 1.80   passes 3   contacts 0
+ 56.45 s   1223.6 m   101.7 km/h  lane 1.80   passes 4   contacts 0
+ 60.00 s   1335.5 m   123.4 km/h  lane 1.80   passes 4   contacts 0
+ 65.00 s   1516.1 m   128.5 km/h  lane 1.80   passes 4   contacts 0
+ 70.00 s   1665.8 m    95.0 km/h  lane 1.80   passes 4   contacts 0
+ 75.00 s   1788.7 m    79.8 km/h  lane 2.41   passes 4   contacts 0
+ 76.43 s   1817.7 m    70.4 km/h  lane 1.83   passes 5   contacts 0
+ 80.00 s   1879.3 m    60.3 km/h  lane 1.80   passes 5   contacts 0
+ 85.00 s   1963.7 m    68.7 km/h  lane 1.38   passes 5   contacts 0
+ 90.00 s   2059.4 m    66.7 km/h  lane 1.80   passes 5   contacts 0
+ 95.00 s   2167.4 m    88.1 km/h  lane 1.80   passes 5   contacts 0
+ 95.52 s   2179.5 m    84.9 km/h  lane 1.80   passes 6   contacts 0
+100.00 s   2272.1 m    70.5 km/h  lane 1.80   passes 6   contacts 0
+102.40 s   2317.8 m    67.9 km/h  lane 1.80   passes 7   contacts 0
+105.00 s   2366.7 m    67.8 km/h  lane 1.80   passes 7   contacts 0
+110.00 s   2462.2 m    71.0 km/h  lane 1.80   passes 7   contacts 0
+110.13 s   2464.8 m    71.1 km/h  lane 1.80   passes 8   contacts 0
+115.00 s   2576.6 m   100.8 km/h  lane 1.80   passes 8   contacts 0
+116.53 s   2621.8 m   111.8 km/h  lane 1.80   passes 9   contacts 0
+120.00 s   2737.5 m   129.7 km/h  lane 1.80   passes 9   contacts 0
+125.00 s   2906.0 m    94.3 km/h  lane 1.80   passes 9   contacts 0
+130.00 s   3027.8 m    84.1 km/h  lane 1.80   passes 9   contacts 0
+132.95 s   3093.8 m    80.8 km/h  lane 1.80   passes 10   contacts 0
+135.00 s   3138.4 m    80.9 km/h  lane 1.80   passes 10   contacts 0
+139.07 s   3246.1 m   111.1 km/h  lane 1.80   passes 11   contacts 0
+140.00 s   3275.7 m   117.5 km/h  lane 1.80   passes 11   contacts 0
+142.03 s   3341.9 m   109.3 km/h  lane 1.80   passes 12   contacts 0
+145.00 s   3419.7 m    82.2 km/h  lane 1.80   passes 12   contacts 0
+150.00 s   3520.3 m    68.8 km/h  lane 1.80   passes 12   contacts 0
+FINISH true 3600.0 154.31667 12 0 47 58
+
+Vehicle slot 0
+OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1 llvmpipe (LLVM 19.1.7, 256 bits)
+0 indicators L / R 44 44
+180 indicators L / R 57 57
+PASS: low and high beam, brake lamps, independent left/right indicators and hazards, front and rear.
+PASS: GLES 3 raster checks, 17 poses x 123079 vertices incl. wheel contact, Ackermann steering, brakes, suspension and normals.
+PASS: GLSL-to-Metal source parity, no native Metal runtime in this test.
+
+Vehicle slot 1
+OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1 llvmpipe (LLVM 19.1.7, 256 bits)
+0 indicators L / R 116 116
+180 indicators L / R 94 94
+PASS: low and high beam, brake lamps, independent left/right indicators and hazards, front and rear.
+PASS: GLES 3 raster checks, 17 poses x 139636 vertices incl. wheel contact, Ackermann steering, brakes, suspension and normals.
+PASS: GLSL-to-Metal source parity, no native Metal runtime in this test.
+
+Vehicle slot 2
+OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1 llvmpipe (LLVM 19.1.7, 256 bits)
+0 indicators L / R 181 182
+180 indicators L / R 68 67
+PASS: low and high beam, brake lamps, independent left/right indicators and hazards, front and rear.
+PASS: GLES 3 raster checks, 17 poses x 163325 vertices incl. wheel contact, Ackermann steering, brakes, suspension and normals.
+PASS: GLSL-to-Metal source parity, no native Metal runtime in this test.
+
+Vehicle slot 3
+OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1 llvmpipe (LLVM 19.1.7, 256 bits)
+0 indicators L / R 104 104
+180 indicators L / R 160 161
+PASS: low and high beam, brake lamps, independent left/right indicators and hazards, front and rear.
+PASS: GLES 3 raster checks, 17 poses x 201770 vertices incl. wheel contact, Ackermann steering, brakes, suspension and normals.
+PASS: GLSL-to-Metal source parity, no native Metal runtime in this test.
