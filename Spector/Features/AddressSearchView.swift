@@ -23,6 +23,10 @@ struct AddressSearchView: View {
     @State private var searchState: AddressSearchState = .waiting
     @State private var retry = 0
     @State private var pinPicker = false
+    @State private var atlasOpen = false
+    @State private var atlasScope: AtlasPassengerScope?
+    @State private var atlasSeed: AtlasStop?
+
     @State private var pinSource: RidePlace?
     @State private var pinFix: CLLocation?
     @State private var pendingPin: RidePlace?
@@ -114,8 +118,8 @@ struct AddressSearchView: View {
                     .accessibilityIdentifier("address.close")
                 }
             }
-            .task(id: "\(trimmedQuery)-\(retry)-\(copyLocale.identifier)-\(pinPicker)") {
-                if !pinPicker { await search() }
+            .task(id: "\(trimmedQuery)-\(retry)-\(copyLocale.identifier)-\(pinPicker)-\(atlasOpen)") {
+                if !pinPicker && !atlasOpen && atlasSeed == nil { await search() }
             }
             .onChange(of: query) { _, _ in
                 abandonLocationRequest()
@@ -189,28 +193,18 @@ struct AddressSearchView: View {
                 }
             }
             .onDisappear { abandonLocationRequest(); searchFocused = false }
-            .sheet(isPresented: $pinPicker, onDismiss: {
-                pinSource = nil
-                pinFix = nil
-                guard let point = pendingPin else { return }
-                pendingPin = nil
-                select(point)
-            }) {
-                Group {
-                    if let connection = store.connection {
-                        SpectorPinPicker(connection: connection, service: store.mapService, pickup: target == .pickup,
-                                         start: pinSource?.point ?? startPoint, source: pinSource, initialFix: pinFix,
-                                         selectingStop: target != .saved,
-                                         enabled: !store.hasExpiredPairing && !store.connectionChangePending && store.ready) { point in
-                            pendingPin = point; pinPicker = false
-                        }
-                    } else {
-                        MapPinPicker(start: startPoint) { point in
-                            pendingPin = point; pinPicker = false
-                        }
-                    }
+            .fullScreenCover(isPresented: $atlasOpen, onDismiss: returnFromAtlas) {
+                if let scope = atlasScope {
+                    SpectorAtlasBrowser(preferred: scope.release.manifest.region_policy?.region_id,
+                        ridePicker: AtlasRidePick(scope: scope, pickup: target == .pickup) { stop in
+                            guard atlasOpen, scope == atlasScope, scope.accepts(stop) else { return }
+                            atlasSeed = stop
+                            atlasOpen = false
+                        })
                 }
-                .presentationBackground(Color.spectorSurface)
+            }
+            .sheet(isPresented: $pinPicker, onDismiss: finishPin) {
+                pinContent.presentationBackground(Color.spectorSurface)
             }
             .alert(SpectorCopy.text("common.error", locale: copyLocale), isPresented: Binding(
                 get: { selectionError != nil },
@@ -284,6 +278,60 @@ struct AddressSearchView: View {
         Divider().padding(.leading, 70).accessibilityHidden(true)
     }
 
+    private var acceptsAtlasPin: Bool {
+        guard let scope = atlasScope, let seed = atlasSeed else { return false }
+        return scope.accepts(seed) && scope.current(store.connection,
+            ready: store.canEditTripOptions && store.passengerMapReady && !committed)
+    }
+
+    private func returnFromAtlas() {
+        guard atlasSeed != nil else { atlasScope = nil; return }
+        guard acceptsAtlasPin, !pinPicker else {
+            atlasScope = nil
+            atlasSeed = nil
+            selectionError = .invalidPoint
+            return
+        }
+        // Supply only a camera position. The server resolves the address,
+        // road side, permitted access and any directed stop from scratch.
+        openPin(from: nil)
+    }
+
+    private func finishPin() {
+        defer {
+            pinSource = nil
+            pinFix = nil
+            atlasSeed = nil
+            atlasScope = nil
+            pendingPin = nil
+        }
+        guard let point = pendingPin else { return }
+        guard atlasSeed == nil || acceptsAtlasPin else { selectionError = .invalidPoint; return }
+        select(point)
+    }
+
+    @ViewBuilder private var pinContent: some View {
+        if atlasSeed != nil && !acceptsAtlasPin {
+            VStack(spacing: 12) {
+                Text(verbatim: SpectorCopy.text("booking.invalidPoint", locale: copyLocale))
+                Button(SpectorCopy.text("common.close", locale: copyLocale)) { pinPicker = false }
+            }.padding()
+        } else if let connection = store.connection {
+            SpectorPinPicker(connection: connection, service: store.mapService, pickup: target == .pickup,
+                             start: atlasSeed?.point ?? pinSource?.point ?? startPoint,
+                             source: pinSource, initialFix: pinFix, selectingStop: target != .saved,
+                             enabled: !store.hasExpiredPairing && !store.connectionChangePending && store.ready) { point in
+                pendingPin = point
+                pinPicker = false
+            }
+        } else {
+            MapPinPicker(start: startPoint) { point in
+                pendingPin = point
+                pinPicker = false
+            }
+        }
+    }
+
     private func openPin(from place: RidePlace?, fix: CLLocation? = nil) {
         guard !pinPicker, !committed else { return }
         abandonLocationRequest()
@@ -298,7 +346,7 @@ struct AddressSearchView: View {
         pinPicker = true
     }
 
-    private var chooseOnMap: some View {
+    @ViewBuilder private var chooseOnMap: some View {
         Button {
             let source: RidePlace?
             switch target {
@@ -312,6 +360,22 @@ struct AddressSearchView: View {
         }
         .buttonStyle(SpectorPressStyle())
         .accessibilityIdentifier("address.mapPick")
+        if !airportMode, target == .pickup || target == .destination, let connection = store.connection {
+            rowDivider
+            Button {
+                guard !committed, !pinPicker, !atlasOpen else { return }
+                abandonLocationRequest()
+                searchFocused = false
+                atlasScope = AtlasPassengerScope(connection)
+                atlasSeed = nil
+                atlasOpen = true
+            } label: {
+                SpectorPlaceRow(icon: "globe.asia.australia", title: SpectorCopy.text("journey.browse", locale: copyLocale))
+            }
+            .buttonStyle(SpectorPressStyle())
+            .disabled(!store.canEditTripOptions || !store.passengerMapReady)
+            .accessibilityIdentifier("address.atlas")
+        }
     }
 
     private var shortcuts: some View {

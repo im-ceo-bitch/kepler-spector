@@ -75,6 +75,27 @@ print(f'PASS: verified {len(members)} immutable Spector atlas resources in the a
 edge('phase:app:resources','build:navigation')
 edge('build:navigation','file:SpectorNavigation')
 edge('phase:widget:resources','build:navigation',False)
+# Offline point-to-point planning belongs solely to the passenger app.
+edge('phase:app:resources','build:routing')
+edge('build:routing','file:SpectorRouting')
+edge('phase:widget:resources','build:routing',False)
+routing=root/'Spector/Resources/SpectorRouting'
+cities={r['id']:r for r in json.loads((root/'Spector/Resources/SpectorAtlas/atlas.json').read_text())['regions'] if r.get('graph_sha256')}
+assert set(cities)=={'uz-tashkent','sa-riyadh-ruh'}
+assert {f.name for f in routing.iterdir() if f.name!='.DS_Store'}=={'SHA256SUMS',*(city+'.sgr' for city in cities)}
+assert all(f.is_file() and not f.is_symlink() for f in routing.iterdir())
+route_hashes=[]
+for city,row in sorted(cities.items()):
+    graph=(routing/(city+'.sgr')).read_bytes()
+    assert 128<len(graph)<90*1024*1024 and graph[:8]==b'SPCTRT01'
+    assert graph[8:40].hex()==row['graph_sha256'] and graph[40:72].hex()==row['archive_sha256']
+    assert graph[72:88].rstrip(bytes(1)).decode()==city
+    digest=hashlib.sha256(graph).hexdigest()
+    assert f'"{city}": "{digest}"' in (root/'Spector/Core/AtlasRouting.swift').read_text()
+    route_hashes.append(digest+'  '+city+'.sgr')
+assert (routing/'SHA256SUMS').read_text().splitlines()==route_hashes
+del graph
+print('PASS: two offline route graphs bound to the app, city releases, and pinned digests.')
 edge('phase:app:resources','build:drive')
 edge('phase:widget:resources','build:drive',False)
 edge('build:drive','file:SpectorDrive')

@@ -54,6 +54,12 @@ final class TripStore: ObservableObject {
         foreground && networkAvailable && !hasExpiredPairing && !connectionChangePending
     }
 
+    /// An offline passenger may still see the confirmed stops. Live vehicle
+    /// data additionally requires a current status read and connectivity.
+    var passengerMapReady: Bool {
+        isConnected && ready && foreground && !recoveryFailed && !hasExpiredPairing && !connectionChangePending
+    }
+
     var recoveryWatch: UUID? {
         guard isConnected, !ready, ride == nil, canRead, !actionBusy else { return nil }
         return observationEpoch
@@ -118,8 +124,13 @@ final class TripStore: ObservableObject {
     /// The pickup line and the A–B line have different origins and purposes.
     /// A lost or expired frame removes the line as well as the marker.
     var visibleRoute: [GeoPoint] {
+        if isConnected {
+            guard passengerMapReady, ride?.phase.isTerminal != true else { return [] }
+            // Offline quote renewal is suspended. Preserve the stops, but
+            // never leave a pre-booking line on screen past its offer.
+            if ride == nil && !networkAvailable { return [] }
+        }
         guard let ride, ride.request.quote.planID != nil else { return route?.coordinates ?? [] }
-        guard !ride.phase.isTerminal else { return [] }
         if ride.phase == .searching { return route?.coordinates ?? [] }
         guard let activeLeg, activeLeg.matches(ride), eta != nil, visibleVehicle() != nil else { return [] }
         return activeLeg.geometry.map(\.point)
@@ -195,9 +206,12 @@ final class TripStore: ObservableObject {
     var telemetryDeadline: Date? {
         guard isConnected, let ride, !ride.phase.isTerminal else { return nil }
         if ride.request.quote.planID != nil {
-            guard let activeLeg, activeLeg.matches(ride) else { return nil }
-            if let expiry = predictionDeadline, expiry != expiredArrival { return min(expiry, activeLeg.frame.validUntil) }
-            return activeLeg.frame.validUntil
+            guard let activeLeg, activeLeg.matches(ride), let confirmedAt else { return nil }
+            // A new position may arrive while an older status read is still
+            // pending. The position cannot extend that status's lifetime.
+            let deadline = min(activeLeg.frame.validUntil, confirmedAt.addingTimeInterval(RideStatusFreshness.maximumAge))
+            if let expiry = predictionDeadline, expiry != expiredArrival { return min(expiry, deadline) }
+            return deadline
         }
         return ride.telemetry?.validUntil
     }
@@ -207,7 +221,7 @@ final class TripStore: ObservableObject {
             let remaining = deadline.timeIntervalSinceNow
             if remaining <= 0 {
                 if let frame = activeLeg?.frame {
-                    if frame.validUntil <= Date() { activeLeg = nil }
+                    if frame.validUntil <= Date() || statusFreshness() != .current { activeLeg = nil }
                     else { expiredArrival = deadline }
                 }
                 decision = nil
@@ -890,10 +904,10 @@ final class TripStore: ObservableObject {
     /// The map, focus button and position timestamp all refer to the same
     /// server sample. A session check alone does not establish a live fix.
     func visibleVehicle(at now: Date = Date()) -> VehicleObservation? {
-        guard ready, canRead, let connection, statusFreshness(at: now) == .current,
+        guard passengerMapReady, networkAvailable, let connection, statusFreshness(at: now) == .current,
               let ride else { return nil }
         if ride.request.quote.planID != nil {
-            guard canRead, let activeLeg, activeLeg.matches(ride), connection.release.contains(activeLeg.frame.point)
+            guard let activeLeg, activeLeg.matches(ride), connection.release.contains(activeLeg.frame.point)
             else { return nil }
             return VehicleObservation(ride: ride, epoch: vehicleEpoch, now: now, frame: activeLeg.frame,
                                       planID: activeLeg.plan_id, positionID: activeLeg.position_id,
@@ -927,9 +941,16 @@ final class TripStore: ObservableObject {
     }
 
     func centerOnDraft() {
-        let stops = isConnected && !pickupConfirmed ? [draft.destination?.point].compactMap { $0 } : draft.places.map(\.point)
+        let journey = ride?.request.draft ?? draft
+        let stops = isConnected && ride == nil && !pickupConfirmed
+            ? [journey.destination?.point].compactMap { $0 } : journey.places.map(\.point)
         let line = visibleRoute
-        var points = (line.isEmpty ? stops : line).filter(\.isValid)
+        // A pickup leg can end far from the destination. The manual overview
+        // includes both confirmed endpoints even when the leg is live.
+        var points = line.filter(\.isValid)
+        if isConnected || points.isEmpty {
+            points.append(contentsOf: stops.filter { $0.isValid && connection?.release.contains($0) != false })
+        }
         if let vehicle = visibleVehicle() { points.append(vehicle.point) }
         if points.isEmpty, let connection { points = [connection.release.center] }
         guard let first = points.first else { return }

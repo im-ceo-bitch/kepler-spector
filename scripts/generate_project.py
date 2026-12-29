@@ -55,6 +55,8 @@ atlas=file('SpectorAtlas','Spector/Resources/SpectorAtlas','folder')
 resources.append(atlas);resbuild.append(build('atlas',atlas))
 navigation=file('SpectorNavigation','Spector/Resources/SpectorNavigation','folder')
 resources.append(navigation);resbuild.append(build('navigation',navigation))
+routing=file('SpectorRouting','Spector/Resources/SpectorRouting','folder')
+resources.append(routing);resbuild.append(build('routing',routing))
 drive=file('SpectorDrive','Spector/Resources/SpectorDrive','folder')
 resources.append(drive);resbuild.append(build('drive',drive))
 for name in ['Localizable.strings','InfoPlist.strings']:

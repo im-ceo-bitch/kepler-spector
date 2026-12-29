@@ -14,6 +14,7 @@ struct SpectorAtlasBrowser: View {
     var compact = false
     var preferred: String? = nil
     var initialHit: AtlasHit? = nil
+    var ridePicker: AtlasRidePick? = nil
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
     @State private var catalog: AtlasCatalog?
@@ -30,6 +31,7 @@ struct SpectorAtlasBrowser: View {
         Group {
             if let catalog, let region = catalog.regions.first(where: { $0.id == current }) {
                 AtlasScene(catalog: catalog, region: region, compact: compact, hit: starting ? initialHit : nil,
+                           ridePicker: ridePicker,
                            change: { id in starting = false; current = id },
                            present: { hit in launchHit = hit; open = true },
                            done: { dismiss() })
@@ -51,7 +53,10 @@ struct SpectorAtlasBrowser: View {
                 guard let root = AtlasCatalog.resourceDirectory else { throw AtlasFailure.unavailable }
                 let result = try AtlasCatalog(root: root)
                 let fallback = locale.language.languageCode?.identifier == "ar" ? "sa-riyadh-ruh" : "uz-tashkent"
-                current = result.regions.first { $0.id == preferred }?.id ?? fallback
+                let home = ridePicker.flatMap { pick in
+                    result.regions.first { !$0.overview && $0.contains(pick.scope.release.center) }?.id
+                }
+                current = result.regions.first { $0.id == preferred }?.id ?? home ?? fallback
                 catalog = result
             } catch { failed = true }
         }
@@ -64,6 +69,7 @@ private struct AtlasScene: View {
     let region: AtlasCatalog.Region
     let compact: Bool
     let hit: AtlasHit?
+    let ridePicker: AtlasRidePick?
     let change: (String) -> Void
     let present: (AtlasHit?) -> Void
     let done: () -> Void
@@ -89,28 +95,91 @@ private struct AtlasScene: View {
     @State private var reporting = false
     @State private var previewing = false
     @State private var capturing = false
+    @State private var journey = AtlasJourney()
+    @State private var mapSize: CGSize = .zero
+    @State private var planner = Bundle.main.resourceURL.map {
+        AtlasRouting(directory: $0.appendingPathComponent("SpectorRouting", isDirectory: true))
+    }
 
     private func copy(_ key: String) -> String { SpectorCopy.text(key, locale: locale) }
     private var dark: Bool { night ?? (scheme == .dark) }
     private var language: String { labelLanguage ?? region.language(for: locale.language.languageCode?.identifier ?? "en") }
     private var styleKey: String { language + (dark ? "-night" : "-day") + retry.uuidString }
     private var marker: [SpectorMapMarker] {
-        guard let selected = selection else { return [] }
-        return [.init(point: door?.point ?? selected.place.point, title: selected.place.title, kind: .destination)]
+        if let selected = selection {
+            return [.init(point: door?.point ?? selected.place.point, title: selected.place.title,
+                          kind: ridePicker?.pickup == true ? .pickup : .destination)]
+        }
+        var markers = [SpectorMapMarker]()
+        if let a = journey.start { markers.append(.init(point: a.point, title: a.title, kind: .pickup)) }
+        if let b = journey.end { markers.append(.init(point: b.point, title: b.title, kind: .destination)) }
+        return markers
+    }
+
+    @ViewBuilder private var details: some View {
+        if let selection {
+            AtlasCardView(selection: selection, door: door, onDoor: { selected in
+                door = selected
+                focus(selected?.point ?? selection.place.point, zoom: 18.8)
+            }, onPlace: { inspect($0) }, onReport: { reporting = true }, onClose: {
+                clear()
+                fitJourney()
+            })
+            .frame(maxHeight: 290)
+            if let stop = AtlasStop(selection, door: door, region: region) {
+                AtlasStopActions(stop: stop, picker: ridePicker) { side in
+                    clear()
+                    journey.set(side, stop)
+                    if journey.start == nil || journey.end == nil { focus(stop.point, zoom: 15) }
+                }.disabled(loading || failed)
+            }
+        } else if !region.overview && ridePicker == nil {
+            AtlasJourneyPanel(journey: journey, canSearch: index != nil,
+                search: { lookup?.cancel(); searching = true },
+                prefer: { clear(); journey.prefer($0) }, swap: { clear(); journey.reverse() },
+                clear: { clear(); journey = AtlasJourney() },
+                fit: fitJourney, retry: { journey.refresh() })
+        } else {
+            Text(verbatim: copy(region.overview ? "journey.overview" :
+                (ridePicker?.pickup == true ? "journey.pickStart" : "journey.pickEnd")))
+                .font(.footnote).foregroundStyle(.secondary).padding(12)
+        }
+    }
+
+    private func fitJourney() {
+        guard selection == nil, let frame = journey.frame(width: Double(mapSize.width),
+            height: Double(mapSize.height)) else { return }
+        focus(frame.center, zoom: max(Double(region.minzoom), frame.zoom))
+    }
+
+    private func calculate() async {
+        guard journey.pending, let a = journey.start, let b = journey.end else { return }
+        let id = journey.revision
+        do {
+            guard let planner else { throw AtlasRoutingError.unavailable }
+            let plan = try await planner.plan(region: region, from: a.point, to: b.point, priority: journey.priority)
+            try Task.checkCancellation()
+            if journey.finish(.success(plan), for: id) { fitJourney() }
+        } catch {
+            if !Task.isCancelled { journey.finish(.failure(error), for: id) }
+        }
     }
 
     var body: some View {
         VStack(spacing: 0) {
             header
             mapCanvas
-            if !compact, let selection {
-                AtlasCardView(selection: selection, door: door, onDoor: { selected in
-                    door = selected
-                    focus(selected?.point ?? selection.place.point, zoom: 18.8)
-                }, onPlace: { inspect($0) }, onReport: { reporting = true }, onClose: clear)
-                .frame(maxHeight: 290)
-            }
+                .background {
+                    GeometryReader { proxy in
+                        Color.clear.onChange(of: proxy.size, initial: true) { _, size in
+                            mapSize = size
+                            if !compact { fitJourney() }
+                        }
+                    }
+                }
+            if !compact { details }
         }
+        .task(id: journey.revision) { await calculate() }
         .background(Color.spectorSurface)
         .task(id: styleKey) { await load() }
         .onDisappear { lookup?.cancel() }
@@ -175,7 +244,7 @@ private struct AtlasScene: View {
                     } label: { Image(systemName: "arrow.triangle.turn.up.right.diamond") }
                     .accessibilityLabel(copy("nav.tools")).accessibilityIdentifier("nav.tools")
                 }
-                Button { searching = true } label: { Image(systemName: "magnifyingglass") }
+                Button { lookup?.cancel(); searching = true } label: { Image(systemName: "magnifyingglass") }
                     .disabled(index == nil).accessibilityLabel(copy("atlas.search")).accessibilityIdentifier("atlas.search")
                 Menu {
                     ForEach(region.locales, id: \.self) { code in
@@ -206,12 +275,26 @@ private struct AtlasScene: View {
                     Button(copy("common.retry")) { retry = UUID() }
                 }.padding().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let style, let camera {
-                SpectorNativeMap(styleURL: style, camera: camera, markers: marker, onViewport: { point, scale in
+                let attempt = retry
+                SpectorNativeMap(styleURL: style, camera: camera, markers: marker,
+                                 route: selection == nil ? (journey.route?.path ?? []) : [], onViewport: { point, scale in
+                    guard attempt == retry, self.style == style, !failed else { return }
                     if region.contains(point) { lastCenter = point; zoom = scale }
                 }, atlasRegion: region, onAtlasTap: { tap in
+                    guard attempt == retry, self.style == style, !failed, !loading else { return }
                     if compact { present(tap) } else { handle(tap) }
-                }, onStatus: { ok in loading = false; failed = !ok })
-                    .id(style.absoluteString + retry.uuidString)
+                }, onStatus: { ok in
+                    guard attempt == retry, self.style == style, !failed else { return }
+                    loading = false
+                    failed = !ok
+                })
+                    .id(style.absoluteString + attempt.uuidString)
+                    .task {
+                        do { try await Task.sleep(for: .seconds(25)) } catch { return }
+                        guard !Task.isCancelled, loading, attempt == retry, self.style == style else { return }
+                        loading = false
+                        failed = true
+                    }
                 Button { about = true } label: {
                     Text(verbatim: region.overview ? "© OpenStreetMap" : "© OpenStreetMap · Overture")
                         .font(.caption2).padding(.horizontal, 8).padding(.vertical, 5)
@@ -230,7 +313,7 @@ private struct AtlasScene: View {
         camera = .init(center: point, zoom: self.zoom, revision: UUID())
     }
     private func load() async {
-        failed = false; loading = true
+        failed = false; loading = true; style = nil
         do {
             let next = try AtlasIndex(catalog: catalog, region: region)
             try await next.validate()

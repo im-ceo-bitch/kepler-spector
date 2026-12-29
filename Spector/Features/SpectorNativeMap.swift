@@ -298,6 +298,7 @@ struct SpectorNativeMap: UIViewRepresentable {
             styleLoaded = true
             updateInsets(mapView)
             updateOverlays(mapView)
+            if rendered && !moving { publishViewport(mapView) }
         }
         func mapViewDidFinishRenderingMap(_ mapView: MLNMapView, fullyRendered: Bool) {
             guard active, !failed, fullyRendered, !rendered else { return }
@@ -332,7 +333,7 @@ struct SpectorNativeMap: UIViewRepresentable {
         func mapView(_ mapView: MLNMapView, regionDidChangeAnimated animated: Bool) {
             guard active, !failed else { return }
             moving = false
-            parent.pinMonitor?.setSettled(rendered, for: mapView)
+            parent.pinMonitor?.setSettled(rendered && styleLoaded, for: mapView)
             publishViewport(mapView)
         }
 
@@ -342,11 +343,12 @@ struct SpectorNativeMap: UIViewRepresentable {
             let revision = movement
             DispatchQueue.main.async { [weak self, weak mapView] in
                 guard let self, let mapView, self.active, !self.failed, !self.moving,
+                      self.styleLoaded, self.rendered,
                       self.movement == revision else { return }
                 let point = GeoPoint(mapView.centerCoordinate)
                 let zoom = mapView.zoomLevel
                 guard point.isValid, zoom.isFinite else { return }
-                self.parent.pinMonitor?.setSettled(self.rendered, for: mapView)
+                self.parent.pinMonitor?.setSettled(true, for: mapView)
                 if self.previousCenter != point || self.previousZoom != zoom {
                     self.previousCenter = point
                     self.previousZoom = zoom
@@ -357,7 +359,7 @@ struct SpectorNativeMap: UIViewRepresentable {
                     self.reportedMoving = false
                     self.parent.onMoving(false)
                 }
-                if self.rendered && !self.ready {
+                if !self.ready {
                     self.ready = true
                     self.parent.onStatus(true)
                 }
@@ -438,32 +440,40 @@ struct SpectorMapSurface: View {
     @State private var preservedCamera: SpectorMapCamera?
     private var styleURL: URL { release.style(language: locale.language.languageCode?.identifier ?? "en", dark: colorScheme == .dark) }
 
-    var body: some View {
+    private var renderer: some View {
         let rendererAttempt = attempt
         let rendererStyle = styleURL
+        let showOverlays = loaded == true
+        return SpectorNativeMap(styleURL: rendererStyle, camera: preservedCamera ?? camera,
+                                markers: showOverlays ? markers : [], route: showOverlays ? route : [],
+                                vehicle: showOverlays ? vehicle : nil,
+                                viewportInsets: viewportInsets, pinMonitor: pinMonitor, onCenter: { point in
+            guard attempt == rendererAttempt, styleURL == rendererStyle, loaded != false, point.isValid else { return }
+            if visibleCenter != point { visibleCenter = point }
+            onCenter(point)
+        }, onMoving: { moving in
+            guard attempt == rendererAttempt, styleURL == rendererStyle, loaded == true else { return }
+            onMoving(moving)
+        }, onViewport: { point, zoom in
+            guard attempt == rendererAttempt, styleURL == rendererStyle, loaded != false,
+                  point.isValid, zoom.isFinite else { return }
+            lastViewport = .init(center: point, zoom: release.displayZoom(zoom), revision: UUID())
+            onVisibleRegion(point, zoom)
+        }, vehicleTitle: SpectorCopy.text("active.vehicle", locale: locale), reduceMotion: reduceMotion) { value in
+            guard attempt == rendererAttempt, styleURL == rendererStyle, loaded != false else { return }
+            if loaded != value { loaded = value; onAvailability(value) }
+        }
+        .id("\(release.version)-\(rendererAttempt)")
+        .accessibilityHidden(loaded != true)
+        .allowsHitTesting(loaded == true)
+    }
+
+    var body: some View {
         ZStack(alignment: .top) {
             Color.spectorSurface
-            SpectorNativeMap(styleURL: rendererStyle, camera: preservedCamera ?? camera,
-                             markers: markers, route: route, vehicle: loaded == false ? nil : vehicle,
-                             viewportInsets: viewportInsets, pinMonitor: pinMonitor, onCenter: { point in
-                guard attempt == rendererAttempt, styleURL == rendererStyle, point.isValid else { return }
-                if visibleCenter != point { visibleCenter = point }; onCenter(point)
-            }, onMoving: { moving in
-                guard attempt == rendererAttempt, styleURL == rendererStyle else { return }
-                onMoving(moving)
-            }, onViewport: { point, zoom in
-                guard attempt == rendererAttempt, styleURL == rendererStyle, point.isValid, zoom.isFinite else { return }
-                lastViewport = .init(center: point, zoom: release.displayZoom(zoom), revision: UUID())
-                onVisibleRegion(point, zoom)
-            }, vehicleTitle: SpectorCopy.text("active.vehicle", locale: locale), reduceMotion: reduceMotion) { value in
-                guard attempt == rendererAttempt, styleURL == rendererStyle else { return }
-                guard loaded != false else { return }
-                if loaded != value { loaded = value; onAvailability(value) }
-            }
-            .id("\(release.version)-\(attempt)")
-            .opacity(loaded == false ? 0 : 1)
-            .accessibilityHidden(loaded != true)
-            .allowsHitTesting(loaded == true)
+            // A timeout also tears down the renderer and its pin monitor.
+            // Late native callbacks cannot revive a failed attempt.
+            if loaded != false { renderer }
             if loaded != true {
                 Color.spectorSurface.accessibilityHidden(true)
                 VStack(spacing: 12) {
@@ -570,29 +580,55 @@ struct ConnectedPassengerMap: View {
     let release: SpectorMapRelease
     let viewportInsets: UIEdgeInsets
     @Environment(\.locale) private var locale
+    @State private var expiredLocation: Date?
+
+    private var passengerFix: CLLocation? {
+        guard store.passengerMapReady, let fix = location.freshLocation(),
+              fix.timestamp != expiredLocation, release.contains(GeoPoint(fix.coordinate)) else { return nil }
+        return fix
+    }
+
+    private func endpoint(_ place: RidePlace, role: String, kind: SpectorMapMarker.Kind) -> SpectorMapMarker {
+        let label = SpectorCopy.text(role, locale: locale)
+        let name = place.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return .init(point: place.point, title: name.isEmpty ? label : "\(label) · \(name)", kind: kind)
+    }
+
     private var markers: [SpectorMapMarker] {
+        guard store.passengerMapReady else { return [] }
+        let journey = store.ride?.request.draft ?? store.draft
         var values: [SpectorMapMarker] = []
-        if store.pickupConfirmed {
-            values.append(.init(point: store.draft.pickup.point, title: SpectorCopy.text("map.pickup", locale: locale)))
+        if (store.ride != nil || store.pickupConfirmed), release.contains(journey.pickup.point) {
+            values.append(endpoint(journey.pickup, role: "map.pickup", kind: .pickup))
         }
-        if let destination = store.draft.destination {
-            values.append(.init(point: destination.point, title: SpectorCopy.text("map.destination", locale: locale), kind: .destination))
+        if let destination = journey.destination, release.contains(destination.point) {
+            values.append(endpoint(destination, role: "map.destination", kind: .destination))
         }
-        if let fix = location.freshLocation(), release.contains(GeoPoint(fix.coordinate)) {
+        if let fix = passengerFix {
             values.append(.init(point: GeoPoint(fix.coordinate), title: SpectorCopy.text("location.title", locale: locale), kind: .location))
         }
         return values
     }
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 15)) { _ in
-            SpectorMapSurface(release: release, camera: viewport.nativeCamera, markers: markers,
-                              route: store.visibleRoute, vehicle: store.visibleVehicle(),
-                              viewportInsets: viewportInsets, onVisibleRegion: { point, zoom in
-                let reference = viewport.nativeCamera
-                let moved = abs(point.latitude - reference.center.latitude) > 0.0001 ||
-                    abs(point.longitude - reference.center.longitude) > 0.0001 || abs(zoom - reference.zoom) > 0.05
-                if moved && !viewport.nativeMoved { viewport.nativeMoved = true }
-            })
+        let stamp = passengerFix?.timestamp
+        SpectorMapSurface(release: release, camera: viewport.nativeCamera, markers: markers,
+                          route: store.visibleRoute, vehicle: store.visibleVehicle(),
+                          viewportInsets: viewportInsets, onVisibleRegion: { point, zoom in
+            guard store.passengerMapReady else { return }
+            let reference = viewport.nativeCamera
+            let moved = abs(point.latitude - reference.center.latitude) > 0.0001 ||
+                abs(point.longitude - reference.center.longitude) > 0.0001 || abs(zoom - reference.zoom) > 0.05
+            if moved && !viewport.nativeMoved { viewport.nativeMoved = true }
+        })
+        .task(id: stamp) {
+            // A one-shot fix expires independently of the vehicle and quote.
+            // No polling, camera changes or extra location requests.
+            guard let stamp else { return }
+            let deadline = stamp.addingTimeInterval(LocationProvider.maximumFixAge)
+            do { try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow))) }
+            catch { return }
+            guard !Task.isCancelled, location.location?.timestamp == stamp else { return }
+            expiredLocation = stamp
         }
     }
 }

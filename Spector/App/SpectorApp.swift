@@ -100,12 +100,17 @@ private struct PassengerWelcome: View {
     @ObservedObject var bootstrap: PassengerBootstrap
     @Environment(\.locale) private var locale
     @State private var showingConnect = false
+    @State private var planning = false
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
                 SpectorBrand()
                 Spacer()
+                Button { planning = true } label: {
+                    Label(SpectorCopy.text("journey.open", locale: locale), systemImage: "map")
+                        .font(.subheadline.weight(.semibold))
+                }.accessibilityIdentifier("launch.planRoute")
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
@@ -132,6 +137,7 @@ private struct PassengerWelcome: View {
         }
         .background(Color.spectorSurface)
         .accessibilityIdentifier("launch.unpaired")
+        .fullScreenCover(isPresented: $planning) { SpectorAtlasBrowser() }
         .sheet(isPresented: $showingConnect) {
             PassengerConnectSheet(bootstrap: bootstrap)
                 .presentationDetents([.large])
