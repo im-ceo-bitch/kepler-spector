@@ -121,8 +121,29 @@ map_build=add('build:maplibre','{isa = PBXBuildFile; productRef = '+map_product+
 pack_inputs = ['$(SRCROOT)/scripts/'+name for name in ('stage_maps11.py','road_pack11.py')]
 pack_inputs += ['$(SRCROOT)/Spector/Resources/'+name for name in ('SpectorAtlas','SpectorRouting','SpectorVision')]
 pack_outputs = ['$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/'+name for name in ('SpectorAtlas','SpectorRouting')]
+resources_root = ROOT / 'Spector/Resources'
+preview = (resources_root / 'SpectorVision/stand.json').is_file()
+input_files = ['$(SRCROOT)/Spector/Resources/SpectorVision/stand.json'] if preview else []
+output_files = []
+for group in ('SpectorAtlas', 'SpectorRouting'):
+ folder = resources_root / group
+ for entry in sorted(folder.rglob('*')):
+  if entry.name == '.DS_Store':
+   continue
+  name = entry.relative_to(folder)
+  input_files.append(f'$(SRCROOT)/Spector/Resources/{group}/{name.as_posix()}')
+  if not preview:
+   if group == 'SpectorAtlas' and name.as_posix() == 'uz-tashkent/map.mbtiles':
+    name = name.with_suffix('.sdz')
+   elif group == 'SpectorRouting' and name.suffix == '.sgr':
+    name = name.with_suffix('.sgrz')
+  output_files.append(f'$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/{group}/{name.as_posix()}')
+for name, entries in [('MapStagingInputs', input_files), ('MapStagingOutputs', output_files)]:
+ (ROOT / f'Spector.xcodeproj/{name}.xcfilelist').write_text('\n'.join(entries) + '\n')
 maps_phase = add('phase:app:maps','{isa = PBXShellScriptBuildPhase; buildActionMask = 2147483647; files = ( ); '+
     'inputPaths = '+lst([q(x) for x in pack_inputs])+'; outputPaths = '+lst([q(x) for x in pack_outputs])+
+    '; inputFileListPaths = '+lst([q('$(SRCROOT)/Spector.xcodeproj/MapStagingInputs.xcfilelist')])+
+    '; outputFileListPaths = '+lst([q('$(SRCROOT)/Spector.xcodeproj/MapStagingOutputs.xcfilelist')])+
     '; name = "Prepare Spector map resources"; runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; '+
     'showEnvVarsInLog = 0; shellScript = '+q('exec /usr/bin/python3 -I -B "$SRCROOT/scripts/stage_maps11.py"')+'; }')
 app_phases=[phase('app:sources','PBXSourcesBuildPhase',appbuild),phase('app:frameworks','PBXFrameworksBuildPhase',[map_build]),phase('app:resources','PBXResourcesBuildPhase',resbuild),maps_phase,embed_phase]
