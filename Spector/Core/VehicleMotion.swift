@@ -26,19 +26,26 @@ struct PassengerFrame: Decodable, Equatable, Sendable {
 
     struct Arrival: Decodable, Equatable, Sendable {
         let estimated_arrival_at_ms, valid_until_ms: Int64
+        var basis: String? = nil
     }
 
     struct DisplayInterval: Decodable, Equatable, Sendable {
         let from_ms, to_ms: Int64
         let geometry: [Coordinate]
         let cumulative_m: [Double]
+        var geometry_complete: Bool? = nil
+        var geometry_point_count: Int? = nil
+
+        var declaresGeometry: Bool { geometry_complete != nil || geometry_point_count != nil }
 
         fileprivate func isValid(contains: (GeoPoint) -> Bool) -> Bool {
             guard from_ms > 0, to_ms > from_ms, (500...10_000).contains(to_ms - from_ms),
+                  !declaresGeometry || (geometry_complete == true && geometry_point_count == geometry.count),
                   (2...256).contains(geometry.count), geometry.count == cumulative_m.count,
                   cumulative_m.first == 0, let length = cumulative_m.last,
                   length <= 45 * Double(to_ms - from_ms) / 1_000,
-                  geometry.allSatisfy({ $0.point.isValid && contains($0.point) }) else { return false }
+                  geometry.allSatisfy({ $0.point.isValid && abs($0.lat) <= 85.051129 && contains($0.point) })
+            else { return false }
             for i in 1..<geometry.count {
                 let distance = geometry[i - 1].metres(to: geometry[i])
                 let step = cumulative_m[i] - cumulative_m[i - 1]
@@ -70,7 +77,8 @@ struct PassengerFrame: Decodable, Equatable, Sendable {
             var length = 0.0
             var previous: DisplayInterval?
             for part in intervals {
-                guard part.isValid(contains: contains), let lastMetres = part.cumulative_m.last else { return false }
+                guard part.declaresGeometry == first.declaresGeometry,
+                      part.isValid(contains: contains), let lastMetres = part.cumulative_m.last else { return false }
                 if let previous {
                     guard previous.to_ms == part.from_ms, let end = previous.geometry.last,
                           let start = part.geometry.first, end.point.represents(start.point) else { return false }
@@ -98,7 +106,7 @@ struct PassengerFrame: Decodable, Equatable, Sendable {
     let arrival: Arrival?
     let playback: DisplayChain?
 
-    fileprivate static func date(_ milliseconds: Int64) -> Date {
+    static func date(_ milliseconds: Int64) -> Date {
         Date(timeIntervalSince1970: Double(milliseconds) / 1_000)
     }
     var point: GeoPoint { observed.coordinate.point }
@@ -109,9 +117,27 @@ struct PassengerFrame: Decodable, Equatable, Sendable {
         observed.accuracy_m <= 15 && ["acquired", "matched", "below_resolution"].contains(matching)
     }
 
+    func covers(_ point: GeoPoint) -> Bool {
+        observed.covers(.init(lat: point.latitude, lon: point.longitude))
+    }
+
+    /// History and the remaining road are independent of the current fix.
+    /// Never join intervals from two cursors or two protocol generations.
+    func canReplay(after prior: PassengerFrame, declared: Bool, now: Date,
+                   contains: (GeoPoint) -> Bool) -> Bool {
+        guard let playback, canMatch, matching == "matched", prior.canMatch,
+              now < prior.validUntil, now < Self.date(playback.start_before_ms),
+              let first = playback.intervals.first, first.declaresGeometry == declared,
+              first.from_ms == prior.observed.recorded_at_ms, let start = first.geometry.first,
+              prior.observed.covers(start) else { return false }
+        return playback.isValid(endingAt: observed, contains: contains)
+    }
+
     func arrival(at now: Date) -> Date? {
         guard canMatch, recordedAt <= now, now < validUntil, let arrival,
-              now < Self.date(arrival.valid_until_ms), now < Self.date(arrival.estimated_arrival_at_ms)
+              arrival.valid_until_ms <= min(observed.valid_until_ms, arrival.estimated_arrival_at_ms),
+              now < Self.date(arrival.valid_until_ms),
+              Self.date(arrival.estimated_arrival_at_ms).timeIntervalSince(recordedAt) <= 86_400
         else { return nil }
         return Self.date(arrival.estimated_arrival_at_ms)
     }
@@ -136,6 +162,52 @@ struct PassengerFrame: Decodable, Equatable, Sendable {
     }
 }
 
+// Keep decode work bounded before allocating any series. A hole invalidates
+// the entire series, including its two adjacent points.
+extension KeyedDecodingContainer {
+    func frameSeries<Element: Decodable>(_ type: Element.Type, forKey key: Key,
+                                         limit: Int) throws -> [Element] {
+        var wire = try nestedUnkeyedContainer(forKey: key)
+        guard (wire.count ?? 0) <= limit else { throw RideError.invalidRoute }
+        var result: [Element] = []
+        result.reserveCapacity(wire.count ?? 0)
+        while !wire.isAtEnd {
+            guard result.count < limit else { throw RideError.invalidRoute }
+            if result.count & 255 == 0 { try Task.checkCancellation() }
+            result.append(try wire.decode(type))
+        }
+        return result
+    }
+}
+
+extension PassengerFrame.DisplayInterval {
+    private enum Keys: CodingKey {
+        case from_ms, to_ms, geometry, cumulative_m, geometry_complete, geometry_point_count
+    }
+
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: Keys.self)
+        from_ms = try fields.decode(Int64.self, forKey: .from_ms)
+        to_ms = try fields.decode(Int64.self, forKey: .to_ms)
+        if fields.contains(.geometry_complete) || fields.contains(.geometry_point_count) {
+            geometry_complete = try fields.decode(Bool.self, forKey: .geometry_complete)
+            geometry_point_count = try fields.decode(Int.self, forKey: .geometry_point_count)
+        }
+        geometry = try fields.frameSeries(PassengerFrame.Coordinate.self, forKey: .geometry, limit: 256)
+        cumulative_m = try fields.frameSeries(Double.self, forKey: .cumulative_m, limit: 256)
+    }
+}
+
+extension PassengerFrame.DisplayChain {
+    private enum Keys: CodingKey { case start_before_ms, intervals }
+
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: Keys.self)
+        start_before_ms = try fields.decode(Int64.self, forKey: .start_before_ms)
+        intervals = try fields.frameSeries(PassengerFrame.DisplayInterval.self, forKey: .intervals, limit: 8)
+    }
+}
+
 /// A single measured position. This type has no reference to the passenger,
 /// driver credentials, prices, countdown, or destination.
 struct VehicleObservation: Equatable, Sendable {
@@ -153,7 +225,7 @@ struct VehicleObservation: Equatable, Sendable {
     fileprivate let confirmed: Confirmed?
 
     init?(ride: Ride, epoch: UUID, now: Date) {
-        guard let revision = ride.serverRevision, revision > 0,
+        guard ride.request.quote.planID == nil, let revision = ride.serverRevision, revision > 0,
               ride.phase == .assigned || ride.phase == .arrived || ride.phase == .inProgress,
               let fix = ride.telemetry, fix.recordedAt >= (ride.phaseChangedAt ?? ride.createdAt),
               let coordinate = fix.freshPoint(at: now) else { return nil }
@@ -169,6 +241,7 @@ struct VehicleObservation: Equatable, Sendable {
     init?(ride: Ride, epoch: UUID, now: Date, frame: PassengerFrame, planID: String,
           positionID: String, previousPositionID: String?) {
         guard let revision = ride.serverRevision, revision > 0, !planID.isEmpty, !positionID.isEmpty,
+              ride.request.quote.planID.map({ $0 == planID }) ?? true,
               ride.phase == .assigned || ride.phase == .inProgress || ride.phase == .arrived,
               frame.recordedAt >= (ride.phaseChangedAt ?? ride.createdAt),
               (try? frame.validated(now: now, contains: { $0.isValid })) != nil else { return nil }

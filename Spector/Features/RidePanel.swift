@@ -68,6 +68,10 @@ struct RidePanel: View {
                     .accessibilityAddTraits(.isHeader)
                 if let route = store.displayRouteMetrics {
                     RouteMetrics(route: route)
+                    if store.isConnected && !compact {
+                        Text(verbatim: SpectorCopy.text("traffic.quote", locale: copyLocale))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 } else if store.routeLoading {
                     Text(verbatim: SpectorCopy.text("booking.routeLoading", locale: copyLocale))
                         .font(.caption).foregroundStyle(.secondary)
@@ -119,7 +123,7 @@ struct RidePanel: View {
                                 .frame(width: 44, height: 44).background(Color.spectorSurface, in: Circle())
                         }
                         .buttonStyle(SpectorPressStyle())
-                        .disabled(!store.pickupConfirmed)
+                        .disabled(!store.pickupConfirmed || store.destinationNeedsReview)
                         .accessibilityLabel(Text(verbatim: SpectorCopy.text("booking.reverseRoute", locale: copyLocale)))
                         .accessibilityIdentifier("booking.reverse")
                     }

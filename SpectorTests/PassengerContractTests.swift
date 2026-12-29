@@ -79,6 +79,41 @@ final class PassengerContractTests: XCTestCase {
         XCTAssertTrue(PassengerSearchResult(places: [], metadata: nil).noticeKeys.isEmpty)
     }
 
+    @MainActor
+    func testExactPassengerFieldsUseRegionalGrammarAndNeverSendEmptyFilters() throws {
+        let origin = try PassengerOrigin("https://passenger.invalid")
+        let version = String(repeating: "a", count: 64)
+        let policy = Data(#"{"region_id":"uz-tashkent","locales":["uz-Latn","ru","en"],"country_iso":"UZ"}"#.utf8)
+        var manifest = SpectorMapRelease.Manifest(schema_version: 2, graph_sha256: version, gazetteer_sha256: version,
+            bounds: [69.1, 41.1, 69.6, 41.5], min_zoom: 6, max_zoom: 16, source: .init(attribution: "Fixture"))
+        manifest.region_policy = try JSONDecoder().decode(SpectorMapRelease.Manifest.Region.self, from: policy)
+        let release = SpectorMapRelease(version: version, manifest: manifest, tilejson: origin.endpoint("/tiles"),
+            style_ar: origin.endpoint("/ar"), style_en: origin.endpoint("/en"), labels_available: false)
+        let body = try MobileMapService.SearchBody.exact(.init(street: "  Tuzel 1 mavzesi ", buildingNumber: "٣٧a"),
+                                                         near: release.center, language: "ru", release: release)
+        let data = try JSONEncoder().encode(body)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(json["structured_address"] as? [String: String], ["street": "Tuzel 1 mavzesi", "building_number": "٣٧a"])
+        XCTAssertEqual(json["query"] as? String, "")
+        XCTAssertEqual(json["language"] as? String, "ru")
+        XCTAssertEqual(json["fuzzy"] as? Bool, false)
+        XCTAssertThrowsError(try MobileMapService.SearchBody.exact(.init(buildingNumber: "37/1"),
+                                                                   near: release.center, language: "ru", release: release))
+        XCTAssertThrowsError(try MobileMapService.SearchBody.exact(.init(), near: release.center, language: "en", release: release))
+    }
+
+    func testAddressPresentationDoesNotRepeatAnAddressLabelOrHideMissingFields() throws {
+        let data = Data(#"{"city":"Tashkent","street":"Fidoiylar","building_number":"29","full":"  "}"#.utf8)
+        let address = try JSONDecoder().decode(MobileMapService.SearchResult.Hit.Address.self, from: data)
+        XCTAssertTrue(address.detail(label: "29, Fidoiylar, Tashkent", language: "ru").isEmpty)
+        let subtitle = address.detail(label: "Cafe", language: "ru")
+        XCTAssertTrue(subtitle.hasPrefix("\u{2068}Tashkent\u{2069}"))
+        XCTAssertTrue(subtitle.hasSuffix("\u{2068}29\u{2069}"))
+        XCTAssertTrue(address.matches(.init(street: "Fidoiylar", buildingNumber: "۲۹")))
+        XCTAssertFalse(address.matches(.init(street: "Fidoiylar", buildingNumber: "29A")))
+        XCTAssertFalse(address.matches(.init(district: "Missing District", buildingNumber: "29")))
+    }
+
     func testSessionCodeAndClassMapping() {
         XCTAssertTrue(PassengerConnection.validCode(String(repeating: "a", count: 64)))
         XCTAssertFalse(PassengerConnection.validCode(String(repeating: "z", count: 64)))

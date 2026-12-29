@@ -22,7 +22,40 @@ struct AtlasRoutingChecks {
     }
 
     static func main() async throws {
+        // A route with a missing bend still has two valid endpoints. Never
+        // let that chord masquerade as the longer road announced by Spector.
+        let shape = [point(46.700, 24.7), point(46.700, 24.701), point(46.701, 24.701)]
+        let road = metres(shape[0], shape[1]) + metres(shape[1], shape[2])
+        precondition(SpectorRoadGeometry.accepts(shape, metres: road))
+        precondition(!SpectorRoadGeometry.accepts(shape, complete: false))
+        precondition(!SpectorRoadGeometry.accepts(shape, pointCount: shape.count + 1))
+        precondition(SpectorRoadGeometry.accepts(shape, complete: true, pointCount: shape.count))
+        precondition(!SpectorRoadGeometry.accepts([shape[0], shape[2]], metres: road))
+        precondition(!SpectorRoadGeometry.accepts([shape[0], point(.nan, 24.7), shape[2]]))
+        precondition(!SpectorRoadGeometry.accepts(shape, inside: { $0 != shape[1] }))
+        precondition(!SpectorRoadGeometry.accepts([shape[0], shape[0]]))
+        precondition(!SpectorRoadGeometry.accepts([]))
+        precondition(!SpectorRoadGeometry.accepts(shape, metres: .infinity))
+        let dense = (0..<50_000).map { point(46.7 + Double($0) / 1e7, 24.7) }
+        precondition(SpectorRoadGeometry.accepts(dense, metres: metres(dense.first!, dense.last!)))
+        precondition(!SpectorRoadGeometry.accepts(dense + [shape[0]]))
+        print("PASS: incomplete bend, invalid points, bounds, degenerate line, full 50000-vertex path")
         let args = CommandLine.arguments
+        let display = URL(fileURLWithPath: args.count > 4 ? args[4] : "Spector/Resources/SpectorVision/display.json")
+        let json = try JSONSerialization.jsonObject(with: Data(contentsOf: display))
+        guard let root = json as? [String: Any], let routeThemes = root["route"] as? [String: Any] else {
+            throw AtlasFailure.style
+        }
+        for dark in [false, true] {
+            let paint = SpectorRoadPaint(dark: dark)
+            let values: [String: Any] = [
+                "border": String(format: "#%06x", paint.border), "line": String(format: "#%06x", paint.line),
+                "outerWidth": paint.outerWidth, "width": paint.width
+            ]
+            guard let theme = routeThemes[dark ? "night" : "day"] as? NSDictionary,
+                  theme.isEqual(to: values) else { throw AtlasFailure.style }
+        }
+        print("PASS: both route palettes and zoom curves match display.json")
         let catalog = try AtlasCatalog(root: URL(fileURLWithPath: args[1], isDirectory: true))
         let dir = URL(fileURLWithPath: args[2], isDirectory: true)
         let planner = AtlasRouting(directory: dir)

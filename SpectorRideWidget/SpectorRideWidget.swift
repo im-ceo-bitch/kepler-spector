@@ -98,7 +98,7 @@ private struct RideDisplay {
         } else {
             fare = state.fare
         }
-        if timed, !context.isStale, let eta = state.eta, eta > now {
+        if timed, stage != .stale, let eta = state.eta, eta > now {
             dateRange = now...eta
         } else {
             dateRange = nil
@@ -226,12 +226,20 @@ private struct RideStatus: View {
             if let range = model.dateRange {
                 HStack(spacing: 5) {
                     Text(verbatim: model.copy(model.stage == .assigned ? "activity.pickup" : "activity.arrival"))
+                    if !Calendar.current.isDateInToday(range.upperBound) {
+                        Text(range.upperBound, format: .dateTime.day().month(.abbreviated))
+                    }
                     Text(range.upperBound, style: .time).monospacedDigit()
                 }
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.white.opacity(0.82))
                 .lineLimit(1).minimumScaleFactor(0.78)
                 .accessibilityElement(children: .combine)
+            }
+            if model.dateRange == nil && (model.stage == .assigned || model.stage == .inProgress) {
+                Text(verbatim: model.copy(model.stage == .assigned ? "active.etaPickupPending" : "active.etaTripPending"))
+                    .font(.subheadline).foregroundStyle(.white.opacity(0.82))
+                    .lineLimit(2).minimumScaleFactor(0.8)
             }
             if let milestone = model.stage.milestone {
                 HStack(spacing: 4) {
@@ -287,6 +295,8 @@ private struct CompactState: View {
                     .multilineTextAlignment(.center)
                     .frame(width: 46)
                     .foregroundStyle(.white)
+                    .accessibilityLabel(Text(verbatim: model.copy(model.stage == .assigned ? "activity.pickup" : "activity.arrival")))
+                    .accessibilityValue(Text(range.upperBound, style: .time))
             }
             PhaseSymbol(model: model)
                 .frame(width: 22, height: 22)

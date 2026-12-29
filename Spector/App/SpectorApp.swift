@@ -45,7 +45,7 @@ final class PassengerBootstrap: ObservableObject {
         }
     }
 
-    func connect(_ connection: PassengerConnection) throws {
+    func connect(_ connection: PassengerConnection, taxi: AtlasTaxiIntent?) throws {
         guard case .unpaired = state else { throw RideError.conflict }
         // Recheck the Keychain rather than overwrite a session created while this
         // view was waiting for the server. No session secrets in the bundle.
@@ -55,6 +55,10 @@ final class PassengerBootstrap: ObservableObject {
         }
         try PassengerKeychain.save(connection)
         reload()
+        if let taxi, case .passenger(let store) = state,
+           store.connection?.localScope == connection.localScope {
+            store.stageAfterPairing(taxi)
+        }
     }
 }
 
@@ -63,6 +67,7 @@ final class PassengerBootstrap: ObservableObject {
 struct SpectorApp: App {
     @StateObject private var preferences = AppPreferences()
     @StateObject private var bootstrap = PassengerBootstrap()
+    @State private var localMap = false
     @StateObject private var location = LocationProvider()
 
     var body: some Scene {
@@ -78,7 +83,10 @@ struct SpectorApp: App {
                         Image(systemName: "lock.shield").font(.largeTitle)
                         Text(verbatim: preferences.localized("backend.secureUnavailable")).multilineTextAlignment(.center)
                         SpectorPrimaryButton(title: "common.retry") { bootstrap.reload() }
+                        Button(preferences.localized("offline.explore")) { localMap = true }
+                            .frame(minHeight: 44)
                     }.padding(24)
+                        .fullScreenCover(isPresented: $localMap) { SpectorAtlasBrowser() }
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
@@ -99,47 +107,31 @@ struct SpectorApp: App {
 private struct PassengerWelcome: View {
     @ObservedObject var bootstrap: PassengerBootstrap
     @Environment(\.locale) private var locale
-    @State private var showingConnect = false
-    @State private var planning = false
+    private struct PairingRequest: Identifiable {
+        let id = UUID()
+        let taxi: AtlasTaxiIntent?
+    }
+    @State private var request: PairingRequest?
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
                 SpectorBrand()
-                Spacer()
-                Button { planning = true } label: {
-                    Label(SpectorCopy.text("journey.open", locale: locale), systemImage: "map")
-                        .font(.subheadline.weight(.semibold))
-                }.accessibilityIdentifier("launch.planRoute")
+                Spacer(minLength: 8)
+                Button { request = .init(taxi: nil) } label: {
+                    Label(SpectorCopy.text("backend.connect", locale: locale), systemImage: "person.crop.circle")
+                        .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                        .frame(minHeight: 44)
+                }.accessibilityIdentifier("launch.connect")
+            }.padding(.horizontal, 16)
+            SpectorAtlasBrowser(launch: true) { intent in
+                request = .init(taxi: intent)
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
-            .background(Color.spectorSurface)
-            if let origin = try? PassengerOrigin(PassengerBootstrap.defaultOrigin) {
-                SpectorMapPreview(origin: origin, initialZoom: 14)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                Text(verbatim: SpectorCopy.text("map.spectorUnavailable", locale: locale))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            VStack(alignment: .leading, spacing: 12) {
-                Text(verbatim: SpectorCopy.text("launch.title", locale: locale))
-                    .font(.title2.weight(.semibold))
-                Text(verbatim: SpectorCopy.text("launch.detail", locale: locale))
-                    .font(.subheadline).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                SpectorPrimaryButton(title: "backend.connect") { showingConnect = true }
-                    .accessibilityIdentifier("launch.connect")
-            }
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.spectorSurface)
         }
         .background(Color.spectorSurface)
         .accessibilityIdentifier("launch.unpaired")
-        .fullScreenCover(isPresented: $planning) { SpectorAtlasBrowser() }
-        .sheet(isPresented: $showingConnect) {
-            PassengerConnectSheet(bootstrap: bootstrap)
+        .sheet(item: $request) { item in
+            PassengerConnectSheet(bootstrap: bootstrap, taxi: item.taxi)
                 .presentationDetents([.large])
         }
     }
@@ -148,6 +140,7 @@ private struct PassengerWelcome: View {
 @MainActor
 private struct PassengerConnectSheet: View {
     @ObservedObject var bootstrap: PassengerBootstrap
+    let taxi: AtlasTaxiIntent?
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
     @State private var address = PassengerBootstrap.defaultOrigin
@@ -165,11 +158,17 @@ private struct PassengerConnectSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    if let taxi {
+                        TaxiIntentSummary(intent: taxi)
+                        TripInlineNotice(title: "taxi.pair", symbol: "person.crop.circle")
+                            .accessibilityIdentifier("taxi.pair")
+                    }
                     Text(verbatim: SpectorCopy.text("launch.pairingDetail", locale: locale))
                         .font(.subheadline).foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(verbatim: SpectorCopy.text("backend.origin", locale: locale)).font(.footnote)
                         TextField("https://", text: $address)
+                            .environment(\.layoutDirection, .leftToRight)
                             .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                             .textFieldStyle(.roundedBorder)
                             .accessibilityIdentifier("launch.origin")
@@ -177,6 +176,7 @@ private struct PassengerConnectSheet: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(verbatim: SpectorCopy.text("backend.code", locale: locale)).font(.footnote)
                         SecureField(SpectorCopy.text("backend.code", locale: locale), text: $code)
+                            .environment(\.layoutDirection, .leftToRight)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                             .textFieldStyle(.roundedBorder)
                             .accessibilityIdentifier("launch.code")
@@ -199,7 +199,10 @@ private struct PassengerConnectSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(SpectorCopy.text("common.close", locale: locale)) { dismiss() }
+                    Button(SpectorCopy.text("common.close", locale: locale)) {
+                        task?.cancel()
+                        dismiss()
+                    }.accessibilityIdentifier("launch.close")
                 }
             }
             .onDisappear { task?.cancel(); code = "" }
@@ -213,7 +216,7 @@ private struct PassengerConnectSheet: View {
         do {
             let connection = try await PassengerConnection.pair(origin: origin, code: code)
             try Task.checkCancellation()
-            try bootstrap.connect(connection)
+            try bootstrap.connect(connection, taxi: taxi)
             dismiss()
         } catch {
             if !Task.isCancelled { errorKey = TripStore.key(for: error) }

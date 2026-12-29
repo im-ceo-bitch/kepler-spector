@@ -48,7 +48,7 @@ struct NativeRidePresentation<Content: View>: View {
                     let height = proxy.size.height
                     Color.clear
                         // Do not feed every intermediate drag frame back into
-                        // MapKit. Update its viewport after geometry settles.
+                        // MapLibre. Update its viewport after geometry settles.
                         .task(id: Int(height.rounded())) {
                             do {
                                 try await Task.sleep(nanoseconds: 180_000_000)

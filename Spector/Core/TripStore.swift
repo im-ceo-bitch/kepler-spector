@@ -1,6 +1,5 @@
 import CoreLocation
 import SwiftUI
-import MapKit
 import Combine
 
 /// Map gestures only invalidate the native map, never the booking sheet.
@@ -8,7 +7,6 @@ import Combine
 final class RideViewport: ObservableObject {
     @Published var nativeCamera = SpectorMapCamera(center: RidePlace.olaya.point, zoom: 12, revision: UUID())
     @Published var nativeMoved = false
-    @Published var camera: MapCameraPosition = .region(.init(center: RidePlace.olaya.point.coordinate, latitudinalMeters: 8_000, longitudinalMeters: 8_000))
 }
 
 @MainActor
@@ -30,7 +28,6 @@ final class TripStore: ObservableObject {
     @Published private(set) var routeUnavailable = false
     @Published var errorKey: String?
     let viewport = RideViewport()
-    private(set) var routeLine: MKPolyline?
     @Published private(set) var ready = false
     @Published private(set) var recoveryFailed = false
     @Published private(set) var recovering = false
@@ -45,6 +42,7 @@ final class TripStore: ObservableObject {
     private var recoveryToken: UUID?
     private var statusToken: UUID?
     private var etaEpoch = UUID()
+    private var etaObserver: UUID?
     private var vehicleEpoch = UUID()
     private var pickupCameraRideID: UUID?
     private var statusFailures = 0
@@ -70,14 +68,16 @@ final class TripStore: ObservableObject {
         return observationEpoch
     }
 
-    private func invalidateReads() {
+    private func invalidateReads(keepActivity: Bool = false) {
         observationEpoch = UUID()
         vehicleEpoch = UUID()
         statusToken = nil
+        etaObserver = nil
         etaEpoch = UUID()
         activeLeg = nil
-        expiredArrival = nil
-        decision = nil
+        // In the background ActivityKit keeps the last verified clock until
+        // its original deadline. No polling, GPS or extension of that date.
+        if !keepActivity { arrivals.observe(nil, at: Date()) }
         if recoveryToken != nil {
             recoveryToken = nil
             started = false
@@ -104,7 +104,7 @@ final class TripStore: ObservableObject {
     func setForeground(_ active: Bool) {
         guard isConnected, foreground != active else { return }
         foreground = active
-        invalidateReads()
+        invalidateReads(keepActivity: !active)
         if active {
             checkPairingExpiry()
             statusFailures = 0
@@ -118,8 +118,25 @@ final class TripStore: ObservableObject {
     }
     @Published private(set) var decision: PassengerETA?
     @Published private(set) var activeLeg: PassengerLeg?
-    private var expiredArrival: Date?
-    var predictionDeadline: Date? { activeLeg?.frame.arrivalDeadline }
+    @Published private var arrivals = PassengerArrivalMonitor()
+
+    private func updateArrival(at now: Date) {
+        guard let connection, let ride, canRead, statusFreshness(at: now) == .current else {
+            arrivals.observe(nil, at: now)
+            return
+        }
+        let candidate = PassengerArrival(ride: ride, leg: activeLeg, decision: decision,
+                                         at: now, contains: connection.release.contains)
+        var result = arrivals
+        result.observe(candidate, at: now)
+        if arrivals != result { arrivals = result }
+    }
+
+    var passengerArrival: PassengerArrival? {
+        let now = Date()
+        guard let ride, statusFreshness(at: now) == .current else { return nil }
+        return arrivals.current(for: ride, at: now)
+    }
 
     /// The pickup line and the A–B line have different origins and purposes.
     /// A lost or expired frame removes the line as well as the marker.
@@ -130,9 +147,17 @@ final class TripStore: ObservableObject {
             // never leave a pre-booking line on screen past its offer.
             if ride == nil && !networkAvailable { return [] }
         }
-        guard let ride, ride.request.quote.planID != nil else { return route?.coordinates ?? [] }
+        guard let ride, isConnected else { return route?.coordinates ?? [] }
         if ride.phase == .searching { return route?.coordinates ?? [] }
-        guard let activeLeg, activeLeg.matches(ride), eta != nil, visibleVehicle() != nil else { return [] }
+        if ride.request.quote.planID == nil {
+            // The legacy preview is A–B only. It never describes the car's approach.
+            return ride.phase == .inProgress && statusFreshness() == .current ? (route?.coordinates ?? []) : []
+        }
+        // A short check of an abrupt time change must not flicker the
+        // validated road line. Its own authorization still expires exactly.
+        let now = Date()
+        guard let activeLeg, activeLeg.matches(ride), activeLeg.frame.arrival(at: now) != nil,
+              visibleVehicle(at: now) != nil else { return [] }
         return activeLeg.geometry.map(\.point)
     }
 
@@ -145,6 +170,17 @@ final class TripStore: ObservableObject {
     func observeETA(id: UUID) async {
         guard let mobileService else { return }
         let epoch = observationEpoch
+        // A full-screen cover can cancel the underlying view's task. Both
+        // views can subscribe, but only one ever owns the HTTP polling loop.
+        while etaObserver != nil {
+            guard !Task.isCancelled, statusWatch == epoch, observedRideID == id else { return }
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+        }
+        guard !Task.isCancelled, statusWatch == epoch, observedRideID == id else { return }
+        let owner = UUID()
+        etaObserver = owner
+        defer { if etaObserver == owner { etaObserver = nil } }
+
         var misses = 0
         while !Task.isCancelled, epoch == observationEpoch, canRead, observedRideID == id, let current = ride {
             if current.request.quote.planID != nil {
@@ -165,6 +201,7 @@ final class TripStore: ObservableObject {
                             activeLeg = nil
                             vehicleEpoch = UUID()
                         }
+                        updateArrival(at: Date())
                     }
                 }
                 do { try await Task.sleep(for: .seconds([2, 2, 4, 8][misses])) } catch { return }
@@ -182,6 +219,7 @@ final class TripStore: ObservableObject {
                     // The display policy only uses a forecast on the GPS
                     // snapshot. A negative decision can still suppress it.
                     decision = result
+                    updateArrival(at: Date())
                 }
             }
             do { try await Task.sleep(for: .seconds(8)) } catch { return }
@@ -190,41 +228,46 @@ final class TripStore: ObservableObject {
 
     var eta: Date? {
         guard let ride else { return nil }
-        if isConnected {
-            let now = Date()
-            guard statusFreshness(at: now) == .current else { return nil }
-            if ride.request.quote.planID != nil {
-                guard canRead, let activeLeg, activeLeg.matches(ride) else { return nil }
-                return activeLeg.frame.arrival(at: now)
-            }
-            return ride.remoteArrival(decision: decision, at: now)
-        }
+        if isConnected { return passengerArrival?.estimate }
         return ride.estimatedArrival(demo: isDemo, duration: route?.durationSeconds)
     }
-    // Wake the map and countdown at actual GPS expiry even if a status read
-    // is still waiting for the network. No additional location request is made.
+
+    // Wake both the marker and the ETA, even if status is waiting on HTTP.
+    // A shorter prediction must not discard a still-authorized position.
     var telemetryDeadline: Date? {
-        guard isConnected, let ride, !ride.phase.isTerminal else { return nil }
+        guard isConnected, let ride, !ride.phase.isTerminal, let confirmedAt else { return nil }
+        let fix: Date
         if ride.request.quote.planID != nil {
-            guard let activeLeg, activeLeg.matches(ride), let confirmedAt else { return nil }
-            // A new position may arrive while an older status read is still
-            // pending. The position cannot extend that status's lifetime.
-            let deadline = min(activeLeg.frame.validUntil, confirmedAt.addingTimeInterval(RideStatusFreshness.maximumAge))
-            if let expiry = predictionDeadline, expiry != expiredArrival { return min(expiry, deadline) }
-            return deadline
+            guard let activeLeg, activeLeg.matches(ride) else { return nil }
+            fix = activeLeg.frame.validUntil
+        } else {
+            guard let telemetry = ride.telemetry else { return nil }
+            fix = telemetry.validUntil
         }
-        return ride.telemetry?.validUntil
+        let status = confirmedAt.addingTimeInterval(RideStatusFreshness.maximumAge)
+        let expiry = min(fix, status)
+        if let deadline = arrivals.displayed?.deadline { return min(deadline, expiry) }
+        // Withheld estimates may still have a visible directed road.
+        if let deadline = activeLeg?.frame.arrivalDeadline, deadline != expiredRoad {
+            return min(deadline, expiry)
+        }
+        return expiry
     }
+    private var expiredRoad: Date?
 
     func monitorTelemetry(until deadline: Date) async {
         while !Task.isCancelled, telemetryDeadline == deadline {
             let remaining = deadline.timeIntervalSinceNow
             if remaining <= 0 {
+                let now = Date()
                 if let frame = activeLeg?.frame {
-                    if frame.validUntil <= Date() || statusFreshness() != .current { activeLeg = nil }
-                    else { expiredArrival = deadline }
+                    if frame.validUntil <= now || statusFreshness(at: now) != .current { activeLeg = nil }
+                    else { expiredRoad = deadline }
                 }
-                decision = nil
+                // Publish even when no estimate was displayed. The vehicle or
+                // road may just have expired. Never erase a negative decision
+                // here, as that could revive the old GPS-bound prediction.
+                arrivals.observe(nil, at: now)
                 return
             }
             do { try await Task.sleep(for: .seconds(min(remaining, RideTelemetry.maximumAge))) }
@@ -232,7 +275,6 @@ final class TripStore: ObservableObject {
         }
     }
 
-    @Published var satellite = false
     @Published private(set) var savedPlaces: [RidePlace] = []
     @Published private(set) var localDataReadFailed = false
     @Published private(set) var localDataWriteFailed = false
@@ -319,6 +361,7 @@ final class TripStore: ObservableObject {
     private(set) var mapService: any PassengerMapService
     private(set) var connection: PassengerConnection?
     @Published private(set) var pickupConfirmed = true
+    @Published private(set) var destinationNeedsReview = false
     @Published private(set) var connectionChangePending = false
     @Published private(set) var pairingExpired = false
     var hasExpiredPairing: Bool { pairingExpired || (connection.map { $0.expires <= Date() } ?? false) }
@@ -354,9 +397,8 @@ final class TripStore: ObservableObject {
     var mayChangeConnection: Bool { !hasExpiredPairing && !connectionChangePending && ready && ride == nil && !actionBusy && pendingRequest == nil }
     var permitsDraft: Bool {
         guard let connection else { return true }
-        guard pickupConfirmed, draft.stops.isEmpty else { return false }
-        if !connection.maps06Enabled { return true }
-        return (try? PassengerJourney(draft, release: connection.release, directed: true)) != nil
+        guard pickupConfirmed, !destinationNeedsReview, draft.stops.isEmpty else { return false }
+        return (try? PassengerJourney(draft, release: connection.release, directed: connection.maps06Enabled, accessHash: connection.accessHash)) != nil
     }
     private let service: any RideService
     private var quoteTask: Task<Void, Never>?
@@ -364,6 +406,45 @@ final class TripStore: ObservableObject {
     private var generation = UUID()
     private var automaticRenewalUsed = false
     private var pendingRequest: BookingRequest?
+    private var afterPairing: AtlasTaxiIntent?
+
+    func stageAfterPairing(_ intent: AtlasTaxiIntent) {
+        guard isConnected, !ready, ride == nil else { return }
+        afterPairing = intent
+    }
+
+    /// Recovery of a previous order always takes precedence over a map intent.
+    func takeTaxiTransfer() -> AtlasTaxiTransfer? {
+        guard ready, !recovering, let intent = afterPairing else { return nil }
+        afterPairing = nil
+        return beginTaxiTransfer(intent)
+    }
+
+    private var canTransfer: Bool {
+        isHome && isConnected && canEditTripOptions && !unconfirmedBooking &&
+            pendingRequest == nil && pendingTerminalAcknowledgement == nil && draft.stops.isEmpty
+    }
+
+    func beginTaxiTransfer(_ intent: AtlasTaxiIntent) -> AtlasTaxiTransfer? {
+        guard canTransfer, let connection else { return nil }
+        return AtlasTaxiTransfer(intent: intent, connection: connection, draft: draft, confirmed: pickupConfirmed)
+    }
+
+    func acceptsTaxiTransfer(_ transfer: AtlasTaxiTransfer) -> Bool {
+        transfer.current(connection, draft: draft, confirmed: pickupConfirmed, editable: canTransfer)
+    }
+
+    func applyTaxiTransfer(_ transfer: AtlasTaxiTransfer) -> DraftEditError? {
+        guard canRead, acceptsTaxiTransfer(transfer) else { return .unavailable }
+        guard let next = try? transfer.reviewed(), let destination = next.destination else { return .invalidPoint }
+        pickupConfirmed = true
+        destinationNeedsReview = false
+        draft = next
+        remember(next.pickup)
+        remember(destination)
+        changedDraft()
+        return nil
+    }
     private var started = false
     private let shortcutArchive: ShortcutArchive
     private var shortcutWrite: Task<Void, Never>?
@@ -392,7 +473,7 @@ final class TripStore: ObservableObject {
             viewport.nativeCamera = .init(center: center, zoom: connection.release.displayZoom(12), revision: UUID())
         } else {
             self.service = service
-            mapService = AppleMapService()
+            mapService = LocalAtlasService()
         }
     }
     var isDemo: Bool { service is any DemoRideControlling }
@@ -445,7 +526,7 @@ final class TripStore: ObservableObject {
         if quoteErrorKey == "booking.noRoadTravel" && canEditTripOptions { return .blocked }
         // After reversal or recovery a previous pickup cannot be assumed
         // to be a valid directed dropoff. Ask for B instead of retrying fares.
-        if connection?.maps06Enabled == true, canEditTripOptions, pickupConfirmed,
+        if isConnected, canEditTripOptions, pickupConfirmed,
            draft.destination != nil, !permitsDraft { return .chooseDestination }
         return CheckoutAction.resolve(hasDestination: draft.destination != nil, pickupConfirmed: pickupConfirmed,
             connected: isConnected, busy: actionBusy, quoteLoading: quoteLoading,
@@ -506,9 +587,10 @@ final class TripStore: ObservableObject {
             let restored = try await restorer?.recoverActiveRide()
             guard stillValid() else { return }
             if let client = service as? MobileRideService, var refreshed = connection {
-                let version = await client.negotiatedMaps06
+                let (version, access) = await client.mapIdentity
                 guard stillValid() else { return }
-                if version != refreshed.maps06 {
+                if version != refreshed.maps06 || access != refreshed.accessHash {
+                    refreshed.accessHash = access
                     refreshed.maps06 = version
                     connection = refreshed
                     mapService = MobileMapService(connection: refreshed)
@@ -530,16 +612,21 @@ final class TripStore: ObservableObject {
             recoveryFailed = false
             unconfirmedBooking = false
             pendingRequest = nil
-            if let restored, !restored.phase.isTerminal {
+            // /active omits closed orders. If the journal led us to a new
+            // terminal revision while the app was away, show the outcome
+            // once before returning home, even if its map is no longer live.
+            if let restored, !restored.phase.isTerminal ||
+                (isConnected && !history.contains(where: { $0.id == restored.id && $0.serverRevision == restored.serverRevision })) {
                 resetDraftEstimates()
                 draft = restored.request.draft
                 pickupConfirmed = true
+                destinationNeedsReview = false
                 selectedFare = restored.request.quote.fare
                 payment = restored.request.payment
                 preferences = restored.request.preferences
                 applyRide(restored)
                 centerOnDraft()
-                if restored.request.quote.planID == nil && connection?.maps06Enabled != true {
+                if !restored.phase.isTerminal && restored.request.quote.planID == nil && connection?.maps06Enabled != true {
                     requestRoute(for: draft, generation: generation)
                 }
             } else {
@@ -587,8 +674,7 @@ final class TripStore: ObservableObject {
         guard ready, !hasExpiredPairing, !connectionChangePending, !recoveryFailed, !recovering, !actionBusy, isHome, connection?.release.contains(choice.place.point) != false else { return .unavailable }
         if let fare = choice.category?.fare, !supportedFares.contains(fare) { return .unavailable }
         if let connection, connection.maps06Enabled {
-            guard let stop = choice.place.directedStop else { return .invalidPoint }
-            do { try stop.validated(pickup: false, point: choice.place.point, release: connection.release) }
+            do { try choice.place.requireTaxiReview(pickup: false, release: connection.release) }
             catch { return .invalidPoint }
         } else if choice.place.directedStop != nil { return .invalidPoint }
         do { _ = try choice.resolve(in: draft, selected: selectedFare, pickupConfirmed: pickupConfirmed); return nil }
@@ -600,6 +686,7 @@ final class TripStore: ObservableObject {
         do {
             let next = try choice.resolve(in: draft, selected: selectedFare, pickupConfirmed: pickupConfirmed)
             selectedFare = next.fare
+            destinationNeedsReview = false
             draft = next.draft
             remember(choice.place)
             changedDraft()
@@ -653,8 +740,7 @@ final class TripStore: ObservableObject {
             guard stillValid() else { return }
             etaEpoch = UUID()
             activeLeg = nil
-            expiredArrival = nil
-            decision = nil
+            arrivals.observe(nil, at: Date())
             vehicleEpoch = UUID()
             statusFailures = min(5, statusFailures + 1)
             if !statusFailed { statusFailed = true }
@@ -676,9 +762,10 @@ final class TripStore: ObservableObject {
             savedPlaces = next
             return nil
         }
+        if let connection, !connection.maps06Enabled, place.directedStop != nil { return .invalidPoint }
         if let connection, connection.maps06Enabled, target == .pickup || target == .destination {
-            guard let stop = place.directedStop else { return .invalidPoint }
-            do { try stop.validated(pickup: target == .pickup, point: place.point, release: connection.release) }
+            if let hash = connection.accessHash, place.directedStop?.access_sha256 != hash { return .invalidPoint }
+            do { try place.requireTaxiReview(pickup: target == .pickup, release: connection.release) }
             catch { return .invalidPoint }
         }
         let edit: DraftAddressEdit
@@ -708,10 +795,19 @@ final class TripStore: ObservableObject {
     private func commit(_ edit: DraftAddressEdit, place: RidePlace? = nil) -> DraftEditError? {
         guard canEditTripOptions else { return .unavailable }
         do {
-            let candidate = try draft.editing(edit, place: place, pickupConfirmed: pickupConfirmed)
-            if candidate != draft {
-                // Former drop-off has not been checked as a pickup in this direction.
-                if edit == .reverse && isConnected { pickupConfirmed = false }
+            var candidate = try draft.editing(edit, place: place, pickupConfirmed: pickupConfirmed)
+            let reviewedAgain = edit == .destination && destinationNeedsReview
+            if candidate != draft || reviewedAgain {
+                if edit == .reverse && isConnected {
+                    // A confirmed side is bound to a role. Reopen the requested
+                    // coordinates and require fresh review of both directions.
+                    candidate.pickup = candidate.pickup.passengerPin
+                    candidate.destination = candidate.destination?.passengerPin
+                    pickupConfirmed = false
+                    destinationNeedsReview = true
+                } else if edit == .destination {
+                    destinationNeedsReview = false
+                }
                 draft = candidate
                 changedDraft()
             }
@@ -729,6 +825,7 @@ final class TripStore: ObservableObject {
     }
     func clearDestination() {
         guard !hasExpiredPairing, !connectionChangePending, !recoveryFailed, !recovering, ride == nil, !actionBusy else { return }
+        destinationNeedsReview = false
         draft.destination = nil
         draft.stops = []
         changedDraft()
@@ -747,8 +844,13 @@ final class TripStore: ObservableObject {
     @discardableResult
     func repeatTrip(_ previous: Ride) -> Bool {
         guard canRepeat(previous) else { return false }
-        draft = previous.request.draft
-        // A historic pickup must be explicitly confirmed again in paired mode.
+        var repeated = previous.request.draft
+        if isConnected {
+            repeated.pickup = repeated.pickup.passengerPin
+            repeated.destination = repeated.destination?.passengerPin
+        }
+        draft = repeated
+        destinationNeedsReview = isConnected
         pickupConfirmed = !isConnected
         selectedFare = previous.request.quote.fare
         changedDraft()
@@ -758,7 +860,7 @@ final class TripStore: ObservableObject {
 
     private func resetDraftEstimates() {
         quoteTask?.cancel(); routeTask?.cancel(); generation = UUID()
-        estimate = nil; standaloneRoute = nil; routeLine = nil; quoteLoading = false
+        estimate = nil; standaloneRoute = nil; quoteLoading = false
         quoteErrorKey = nil; routeLoading = false; routeUnavailable = false
     }
 
@@ -768,7 +870,7 @@ final class TripStore: ObservableObject {
         automaticRenewalUsed = false
         let currentGeneration = generation, input = draft
         centerOnDraft()
-        guard permitsDraft else { if input.destination != nil { quoteErrorKey = connection?.maps06Enabled == true && pickupConfirmed ? "pin.directedDropoff" : "backend.pickupRequired" }; return }
+        guard permitsDraft else { if input.destination != nil { quoteErrorKey = isConnected && pickupConfirmed ? "pin.directedDropoff" : "backend.pickupRequired" }; return }
         guard input.isValid else { if input.destination != nil { errorKey = "error.invalidRoute" }; return }
         if isConnected {
             guard networkAvailable else { quoteErrorKey = "sync.offline"; return }
@@ -829,15 +931,11 @@ final class TripStore: ObservableObject {
                 if self.isConnected && !JourneyEstimate.connects(summary.coordinates, draft: input) {
                     throw RideError.invalidRoute
                 }
-                if !self.isConnected && summary.coordinates.count > 1 {
-                    let coordinates = summary.coordinates.map(\.coordinate)
-                    self.routeLine = MKPolyline(coordinates: coordinates, count: coordinates.count)
-                }
                 self.standaloneRoute = summary; self.routeLoading = false
                 // An asynchronous route must not steal the camera from a user
                 // who started panning after editing the route.
                 let showingPickup = self.pickupCameraRideID != nil && self.pickupCameraRideID == self.ride?.id
-                if (self.isConnected ? !self.viewport.nativeMoved && !showingPickup : !self.viewport.camera.positionedByUser) {
+                if !self.viewport.nativeMoved && !showingPickup {
                     self.centerOnDraft()
                 }
             } catch {
@@ -927,6 +1025,18 @@ final class TripStore: ObservableObject {
         return true
     }
 
+    @discardableResult
+    func focusOnRideStop() -> Bool {
+        guard passengerMapReady, let connection, let ride, !ride.phase.isTerminal,
+              statusFreshness() == .current else { return false }
+        let trip = ride.request.draft
+        let target: GeoPoint? = ride.phase == .inProgress ? trip.destination?.point : trip.pickup.point
+        guard let target, connection.release.contains(target) else { return false }
+        viewport.nativeCamera = .init(center: target, zoom: connection.release.displayZoom(18), revision: UUID())
+        viewport.nativeMoved = true
+        return true
+    }
+
     /// Frame the meeting point once. Leave later pans and zooms untouched.
     /// The full A–B overview remains available via the existing route button.
     private func framePickupIfNeeded() {
@@ -956,28 +1066,26 @@ final class TripStore: ObservableObject {
         guard let first = points.first else { return }
         var lowLat = first.latitude, highLat = first.latitude, lowLon = first.longitude, highLon = first.longitude
         for p in points { lowLat = min(lowLat, p.latitude); highLat = max(highLat, p.latitude); lowLon = min(lowLon, p.longitude); highLon = max(highLon, p.longitude) }
-        let region = MKCoordinateRegion(center: .init(latitude: (lowLat + highLat) / 2, longitude: (lowLon + highLon) / 2), span: .init(latitudeDelta: max(0.018, (highLat-lowLat)*1.7), longitudeDelta: max(0.018, (highLon-lowLon)*1.7)))
-        if let connection {
-            let span = max(region.span.longitudeDelta, region.span.latitudeDelta)
-            let zoom = connection.release.displayZoom(min(16, max(4, log2(180 / span))))
-            viewport.nativeCamera = .init(center: GeoPoint(region.center), zoom: zoom, revision: UUID())
-            viewport.nativeMoved = false
-        } else { viewport.camera = .region(region) }
+        let span = max(0.018, max(highLat - lowLat, highLon - lowLon) * 1.7)
+        let zoom = min(16, max(4, log2(180 / span)))
+        let center = GeoPoint(latitude: (lowLat + highLat) / 2, longitude: (lowLon + highLon) / 2)
+        viewport.nativeCamera = .init(center: center, zoom: connection?.release.displayZoom(zoom) ?? zoom, revision: UUID())
+        viewport.nativeMoved = false
     }
     func focusOnLocation(_ location: CLLocation) {
         guard CLLocationCoordinate2DIsValid(location.coordinate) else { return }
-        if let connection {
-            let point = GeoPoint(location.coordinate)
-            guard connection.release.contains(point) else { errorKey = "map.outsideCoverage"; return }
-            viewport.nativeCamera = .init(center: point, zoom: connection.release.displayZoom(14), revision: UUID())
-            viewport.nativeMoved = false
-        } else { viewport.camera = .region(.init(center: location.coordinate, latitudinalMeters: 2200, longitudinalMeters: 2200)) }
+        let point = GeoPoint(location.coordinate)
+        guard connection?.release.contains(point) != false else { errorKey = "map.outsideCoverage"; return }
+        viewport.nativeCamera = .init(center: point, zoom: connection?.release.displayZoom(14) ?? 14, revision: UUID())
+        viewport.nativeMoved = false
     }
     func makeReview() -> BookingReview? {
         guard canBook, let quote = selectedQuote else { refreshIfExpired(); return nil }
         guard let batch = currentEstimate else { return nil }
+        var metrics = quote.quotedRouteMetrics ?? route
+        metrics?.detourReview = batch.route?.detourReview == true
         return BookingReview(draft: draft, quote: quote, payment: payment, preferences: preferences,
-                             route: quote.quotedRouteMetrics ?? route, estimateID: batch.id)
+                             route: metrics, estimateID: batch.id)
     }
 
     func reviewStatus(_ review: BookingReview, now: Date = Date()) -> BookingReviewStatus {
@@ -1099,8 +1207,11 @@ final class TripStore: ObservableObject {
         guard ride?.phase.isTerminal == true, !actionBusy else { return }
         invalidateReads()
         ride = nil
+        arrivals = PassengerArrivalMonitor()
+        decision = nil
         activityVerifiedAt = nil
         pickupConfirmed = !isConnected
+        destinationNeedsReview = false
         pendingRequest = nil
         confirmedAt = nil
         statusFailed = false
@@ -1123,12 +1234,20 @@ final class TripStore: ObservableObject {
             activityVerifiedAt = now
         }
         confirmedAt = now
-        defer { framePickupIfNeeded() }
+        defer {
+            if isConnected { updateArrival(at: now) }
+            framePickupIfNeeded()
+        }
         guard ride != value else { return }
         etaEpoch = UUID()
         activeLeg = nil
-        expiredArrival = nil
-        decision = nil
+        expiredRoad = nil
+        if ride?.id != value.id || ride?.serverRevision != value.serverRevision || ride?.phase != value.phase {
+            arrivals = PassengerArrivalMonitor()
+            decision = nil
+        } else if ride?.telemetry?.recordedAt != value.telemetry?.recordedAt {
+            decision = nil
+        }
         if ride == nil {
             if isConnected, let route = estimate?.route { standaloneRoute = route }
             estimate = nil

@@ -45,6 +45,7 @@ struct TripRouteRow: View {
     let icon: String
     var continues = false
     var editable = false
+    var showDirections = true
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var type
 
@@ -64,7 +65,11 @@ struct TripRouteRow: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(place == nil ? Color.secondary : Color.primary)
                     .fixedSize(horizontal: false, vertical: true)
-                if let place, !place.detail.isEmpty, place.detail != place.name {
+                if let place, let stop = place.directedStop {
+                    // Legacy detail strings can contain a side in the old
+                    // language. Never replay those as current instructions.
+                    if showDirections && stop.confirmable { TaxiStopEvidence(place: place) }
+                } else if let place, !place.detail.isEmpty, place.detail != place.name {
                     Text(verbatim: place.detail)
                         .font(.caption).foregroundStyle(.secondary)
                         .lineLimit(editable && !type.isAccessibilitySize ? 2 : nil)
@@ -98,10 +103,12 @@ struct TripRouteRow: View {
 
 struct TripReadOnlyRoute: View {
     let draft: TripDraft
+    var showDirections = false
     var body: some View {
         VStack(spacing: 0) {
             TripRouteRow(label: "address.pickup", place: draft.pickup, placeholder: "backend.pickupRequired",
-                         icon: "circle.inset.filled", continues: !draft.stops.isEmpty || draft.destination != nil)
+                         icon: "circle.inset.filled", continues: !draft.stops.isEmpty || draft.destination != nil,
+                         showDirections: showDirections)
             ForEach(Array(draft.stops.enumerated()), id: \.offset) { index, place in
                 TripRouteRow(label: "address.stop", place: place, placeholder: "address.stop",
                              icon: "\(index + 1).circle.fill",
@@ -109,7 +116,7 @@ struct TripReadOnlyRoute: View {
             }
             if let destination = draft.destination {
                 TripRouteRow(label: "address.destination", place: destination, placeholder: "address.chooseDestination",
-                             icon: "flag.fill")
+                             icon: "flag.fill", showDirections: showDirections)
             }
         }
     }

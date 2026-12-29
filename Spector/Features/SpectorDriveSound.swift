@@ -6,10 +6,9 @@ import Foundation
 private final class DriveMixStorage: @unchecked Sendable {
     let bus: OpaquePointer
 
-    init?() {
-        guard let url = Bundle.main.url(forResource: "comfort", withExtension: "sdb",
-                                        subdirectory: "SpectorDrive"),
-              let bank = try? Data(contentsOf: url, options: .mappedIfSafe),
+    init?(resources: URL) {
+        let url = resources.appendingPathComponent("comfort.sdb")
+        guard let bank = try? Data(contentsOf: url, options: .mappedIfSafe),
               let handle = bank.withUnsafeBytes({ (raw: UnsafeRawBufferPointer) in
                   sd_create(raw.baseAddress, raw.count)
               }) else { return nil }
@@ -59,8 +58,10 @@ private final class DriveSoundRun: @unchecked Sendable {
     private var engine: AVAudioEngine?
     private var activated = false
     private var previous: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
+    private let resources: URL
 
-    init(_ motion: DriveMotion) {
+    init(_ motion: DriveMotion, resources: URL) {
+        self.resources = resources
         last = motion
     }
 
@@ -85,7 +86,7 @@ private final class DriveSoundRun: @unchecked Sendable {
     private var isCancelled: Bool { lock.withLock { cancelled } }
 
     private func configure() -> Bool {
-        guard !isCancelled, let store = DriveMixStorage(),
+        guard !isCancelled, let store = DriveMixStorage(resources: resources),
               let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)
         else { return false }
         let session = AVAudioSession.sharedInstance()
@@ -178,15 +179,19 @@ private final class DriveSoundRun: @unchecked Sendable {
 
 @MainActor
 final class DriveSound {
+    private let resources: URL?
     private var run: DriveSoundRun?
     var isRunning: Bool { run?.isRunning == true }
+
+    init(resources: URL?) { self.resources = resources }
 
     /// Accept an explicit speaker, horn or resume request. A pending start
     /// remembers only the latest telemetry and one horn tap, never a backlog.
     func start(_ motion: DriveMotion) -> Bool {
         if isRunning { return true }
         stop()
-        let next = DriveSoundRun(motion)
+        guard let resources, resources.isFileURL else { return false }
+        let next = DriveSoundRun(motion, resources: resources)
         run = next
         next.begin()
         return true

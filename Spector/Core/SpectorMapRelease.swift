@@ -33,7 +33,11 @@ final class PassengerNoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Se
 struct SpectorMapRelease: Codable, Hashable, Sendable {
     struct Manifest: Codable, Hashable, Sendable {
         struct Source: Codable, Hashable, Sendable { let attribution: String; var region: String? = nil }
-        struct Region: Codable, Hashable, Sendable { let region_id: String; let locales: [String] }
+        struct Region: Codable, Hashable, Sendable {
+            let region_id: String
+            let locales: [String]
+            var country_iso: String? = nil
+        }
         var profile: String? = nil
         var region_policy: Region? = nil
         let schema_version: Int

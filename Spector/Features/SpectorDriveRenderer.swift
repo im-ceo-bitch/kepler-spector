@@ -133,6 +133,7 @@ final class DriveRenderer {
     }
 
     private final class Scene: @unchecked Sendable {
+        let resources: URL
         let sections: [[Section]]
         let otherDrivers: [Mesh]
         let queue: MTLCommandQueue
@@ -145,7 +146,8 @@ final class DriveRenderer {
         let textures: [MTLTexture]
         let status = DriveFrameGate()
 
-        init?(device: MTLDevice) {
+        init?(device: MTLDevice, resources: URL) {
+            self.resources = resources
             guard !Task.isCancelled,
                   let queue = device.makeCommandQueue(),
                   let library = device.makeDefaultLibrary(),
@@ -183,7 +185,7 @@ final class DriveRenderer {
             for name in ["road", "oasis", "canyon"] {
                 guard !Task.isCancelled else { return nil }
                 let part: Mesh? = autoreleasepool {
-                    guard let data = DriveRenderer.asset(name, "bin") else { return nil }
+                    guard let data = DriveRenderer.asset(name, "bin", in: resources) else { return nil }
                     return DriveRenderer.mesh(data, name: name, on: device)
                 }
                 guard let mesh = part else { return nil }
@@ -191,11 +193,11 @@ final class DriveRenderer {
             }
             var ranges: [[Section]] = []
             for (i, name) in ["road", "oasis", "canyon"].enumerated() {
-                guard let raw = DriveRenderer.asset(name, "runs"),
+                guard let raw = DriveRenderer.asset(name, "runs", in: resources),
                       let parsed = DriveRenderer.sections(raw, expected: meshes[i].count) else { return nil }
                 ranges.append(parsed)
             }
-            guard !Task.isCancelled, let rawTraffic = DriveRenderer.asset("traffic", "bin"),
+            guard !Task.isCancelled, let rawTraffic = DriveRenderer.asset("traffic", "bin", in: resources),
                   let traffic = DriveRenderer.trafficMeshes(rawTraffic, device: device) else { return nil }
             self.sections = ranges
             self.otherDrivers = traffic
@@ -218,13 +220,14 @@ final class DriveRenderer {
                   let blit = upload.makeBlitCommandEncoder() else { return nil }
             upload.label = "Drive texture upload"
             var textures: [MTLTexture] = []
-            let resources = [
+            let textureSpecs = [
                 ("noise", 640, 640), ("shade", 1024, 8192),
                 ("logo", 1640, 244), ("sign", 1024, 512),
                 ("reflection", 512, 4096), ("stone", 640, 640)
             ]
-            for (name, width, height) in resources {
-                guard !Task.isCancelled, let texture = DriveRenderer.texture(name, width, height, on: device, via: blit) else {
+            for (name, width, height) in textureSpecs {
+                guard !Task.isCancelled,
+                      let texture = DriveRenderer.texture(name, width, height, in: resources, on: device, via: blit) else {
                     blit.endEncoding()
                     return nil
                 }
@@ -249,9 +252,9 @@ final class DriveRenderer {
     /// Serial resource work bounds peak allocations when switching cars or
     /// closing and reopening the game quickly. Actor calls inherit cancellation.
     private actor Loader {
-        func scene(_ hardware: Hardware) -> Scene? {
+        func scene(_ hardware: Hardware, resources: URL) -> Scene? {
             guard !Task.isCancelled else { return nil }
-            return autoreleasepool { Scene(device: hardware.device) }
+            return autoreleasepool { Scene(device: hardware.device, resources: resources) }
         }
 
         func vehicle(in scene: Scene, model: DriveVehicle) -> Mesh? {
@@ -262,9 +265,9 @@ final class DriveRenderer {
                 // second model except while a replacement is being validated.
                 let decoded: Data?
                 if model == .comfort {
-                    decoded = DriveRenderer.asset("car", "bin")
+                    decoded = DriveRenderer.asset("car", "bin", in: scene.resources)
                 } else {
-                    guard let fleet = DriveRenderer.asset("fleet", "sdf") else { return nil }
+                    guard let fleet = DriveRenderer.asset("fleet", "sdf", in: scene.resources) else { return nil }
                     decoded = DriveRenderer.vehicleData(fleet, model: model)
                 }
                 guard let data = decoded, !Task.isCancelled else { return nil }
@@ -283,10 +286,11 @@ final class DriveRenderer {
 
     /// Compile pipelines, verify indices and stage uploads away from UIKit.
     /// Bind the view only after the requested vehicle has also been decoded.
-    static func prepare(in view: MTKView, model: DriveVehicle) async -> DriveRenderer? {
-        guard !Task.isCancelled,
+    static func prepare(in view: MTKView, model: DriveVehicle,
+                        resources: URL? = DriveAssets.defaultDirectory) async -> DriveRenderer? {
+        guard !Task.isCancelled, let resources, resources.isFileURL,
               let device = view.device ?? MTLCreateSystemDefaultDevice(),
-              let scene = await loader.scene(Hardware(device: device)),
+              let scene = await loader.scene(Hardware(device: device), resources: resources),
               !Task.isCancelled else { return nil }
         let renderer = DriveRenderer(scene: scene)
         guard await renderer.select(model), !Task.isCancelled else { return nil }
@@ -316,9 +320,10 @@ final class DriveRenderer {
         return true
     }
 
-    nonisolated static func asset(_ name: String, _ ext: String) -> Data? {
-        guard let url = Bundle.main.url(forResource: name, withExtension: ext,
-                                        subdirectory: "SpectorDrive") else { return nil }
+    nonisolated static func asset(_ name: String, _ ext: String,
+                                  in resources: URL? = DriveAssets.defaultDirectory) -> Data? {
+        guard let resources, resources.isFileURL, !name.contains("/"), !ext.contains("/") else { return nil }
+        let url = resources.appendingPathComponent(name + "." + ext)
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
         guard ext == "bin", name != "traffic" else { return data }
         guard data.count >= 12, data.count <= 32 * 1024 * 1024 else { return nil }
@@ -419,12 +424,12 @@ final class DriveRenderer {
         }
     }
 
-    private nonisolated static func texture(_ name: String, _ width: Int, _ height: Int,
+    private nonisolated static func texture(_ name: String, _ width: Int, _ height: Int, in directory: URL,
                                 on device: MTLDevice, via blit: MTLBlitCommandEncoder) -> MTLTexture? {
         let shadow = name == "shade"
         let rowBytes = width * (shadow ? 1 : 4)
         let pitch = (rowBytes + 255) & ~255
-        guard let data = asset(name, shadow ? "rg" : "rgba"),
+        guard let data = asset(name, shadow ? "rg" : "rgba", in: directory),
               data.count == rowBytes * height,
               let staging = device.makeBuffer(length: pitch * height,
                                               options: .storageModeShared) else { return nil }

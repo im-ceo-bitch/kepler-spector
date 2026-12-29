@@ -1,6 +1,5 @@
 import Combine
 import CoreLocation
-import MapKit
 import Foundation
 
 extension GeoPoint {
@@ -96,56 +95,48 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
 }
 
 @MainActor
-final class AppleMapService: PassengerMapService {
-    func search(_ query: String, nearby point: GeoPoint, language: String = "en", airport: Bool = false) async throws -> PassengerSearchResult {
-        let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery = airport && query.isEmpty ? "airport" : query
-        request.region = MKCoordinateRegion(center: point.coordinate, latitudinalMeters: 80_000, longitudinalMeters: 80_000)
-        let search = MKLocalSearch(request: request)
-        let response = try await withTaskCancellationHandler {
-            try await search.start()
-        } onCancel: {
-            Task { @MainActor in search.cancel() }
-        }
-        try Task.checkCancellation()
-        let places: [RidePlace] = response.mapItems.compactMap { item in
-            let point = GeoPoint(item.placemark.coordinate)
-            guard point.isValid else { return nil }
-            let detail = [item.placemark.subLocality, item.placemark.locality, item.placemark.country].compactMap { $0 }.joined(separator: ", ")
-            return RidePlace(name: item.name ?? item.placemark.title ?? SpectorCopy.text("location.title", language: language), detail: detail, point: point)
-        }
+final class LocalAtlasService: PassengerMapService {
+    private func localRegion(_ point: GeoPoint) throws -> (AtlasCatalog, AtlasCatalog.Region) {
+        guard let root = AtlasCatalog.resourceDirectory else { throw RideError.serviceUnavailable }
+        let catalog = try AtlasCatalog(root: root)
+        guard let region = catalog.regions.first(where: { !$0.overview && $0.contains(point) })
+        else { throw RideError.serviceUnavailable }
+        return (catalog, region)
+    }
+
+    func search(_ query: String, nearby point: GeoPoint, language: String, airport: Bool) async throws -> PassengerSearchResult {
+        let (catalog, region) = try localRegion(point)
+        let index = try AtlasIndex(catalog: catalog, region: region)
+        let hits = try await index.search(query)
+        let places = hits.map { RidePlace(name: $0.title, detail: $0.address ?? "", point: $0.point) }
         return PassengerSearchResult(places: places, metadata: nil)
     }
     func reverse(_ point: GeoPoint, language: String) async throws -> RidePlace {
-        RidePlace(name: String(format: "%.5f, %.5f", point.latitude, point.longitude), point: point)
+        _ = try localRegion(point)
+        return RidePlace(name: String(format: "%.5f, %.5f", point.latitude, point.longitude), point: point)
     }
     func pickupOptions(_ point: GeoPoint, siteID: String?) async throws -> PickupOptions {
-        throw RideError.serviceUnavailable // Road evidence is available only in the paired service.
+        throw RideError.serviceUnavailable
     }
     func route(for draft: TripDraft) async throws -> RouteSummary {
-        guard draft.isValid else { throw RideError.invalidRoute }
-        let points = draft.places
-        var all: [GeoPoint] = []
-        var distance: Double = 0, duration: Double = 0
-        for (source, target) in zip(points, points.dropFirst()) {
-            try Task.checkCancellation()
-            let request = MKDirections.Request()
-            request.source = MKMapItem(placemark: MKPlacemark(coordinate: source.point.coordinate))
-            request.destination = MKMapItem(placemark: MKPlacemark(coordinate: target.point.coordinate))
-            request.transportType = .automobile
-            let directions = MKDirections(request: request)
-            let response = try await withTaskCancellationHandler {
-                try await directions.calculate()
-            } onCancel: {
-                Task { @MainActor in directions.cancel() }
+        guard draft.isValid, let root = Bundle.main.resourceURL else { throw RideError.invalidRoute }
+        let (_, region) = try localRegion(draft.pickup.point)
+        let router = AtlasRouting(directory: root.appendingPathComponent("SpectorRouting", isDirectory: true))
+        var path = [GeoPoint]()
+        var metres = 0.0
+        var seconds = 0.0
+        for (a, b) in zip(draft.places, draft.places.dropFirst()) {
+            let leg = try await router.plan(region: region, from: a.point, to: b.point)
+            guard !leg.path.isEmpty else { throw RideError.noRoadTravel }
+            if path.isEmpty { path = leg.path }
+            else {
+                // Two independent curb snaps may be on different carriageways.
+                guard path.last == leg.path.first else { throw RideError.noRoadTravel }
+                path.append(contentsOf: leg.path.dropFirst())
             }
-            try Task.checkCancellation()
-            guard let leg = response.routes.first else { throw RideError.serviceUnavailable }
-            var coordinates = Array(repeating: CLLocationCoordinate2D(), count: leg.polyline.pointCount)
-            leg.polyline.getCoordinates(&coordinates, range: NSRange(location: 0, length: leg.polyline.pointCount))
-            all.append(contentsOf: coordinates.map(GeoPoint.init))
-            distance += leg.distance; duration += leg.expectedTravelTime
+            metres += leg.metres
+            seconds += leg.seconds
         }
-        return RouteSummary(coordinates: all, distanceMeters: distance, durationSeconds: duration)
+        return RouteSummary(coordinates: path, distanceMeters: metres, durationSeconds: seconds)
     }
 }

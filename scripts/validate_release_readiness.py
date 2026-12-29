@@ -25,8 +25,11 @@ def main():
         raise SystemExit("Usage: python3 scripts/validate_release_readiness.py /path/to/spector-backend-main")
     check("Spector/Design/DesignSystem.swift", "#if compiler(>=6.2)", "#available(iOS 26.0, *)")
     check("Spector/Features/SpectorNativeMap.swift", "coordinator.active = false", "uiView.delegate = nil",
-          "attempt == rendererAttempt", "styleURL == rendererStyle", 'release.style(language: locale.language.languageCode?.identifier ?? "en", dark: colorScheme == .dark)', ".onChange(of: styleURL)", "mapMoving = moving",
-          "if moving { clear() } else { settle() }", ".task(id: work?.id)", "monitor.isSettled(at: $0)",
+          "attempt == rendererAttempt", "styleURL == rendererStyle", 'release.passengerStyle(language: language, dark: dark, driving: appearance.driving)', ".onChange(of: styleKey)", "mapMoving = moving",
+          "if fittingPreview == nil || fittingPreview != selection.preview?.id { clear() }",
+          "if center?.represents(point) != true { clear(); center = point }",
+          "selection.invalidate()", "guard usable, let center else { return }",
+          "selection.settle(at: center", ".task(id: work?.id)", "monitor.isSettled(at: $0)",
           "LocationProvider.isFresh(fix", "&& !expiredFix", "initialFix?.timestamp",
           "accessibilityHidden(loaded != true)")
     check("Spector/Features/SpectorNativeMap.swift", "guard coordinator.active else", "coordinator.stopVehicle(uiView)",

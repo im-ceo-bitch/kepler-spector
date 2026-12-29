@@ -5,11 +5,11 @@ import XCTest
 final class DriveVisualTests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
-    @MainActor func testEnglishDrive() { exercise("en") }
-    @MainActor func testRussianDrive() { exercise("ru") }
-    @MainActor func testArabicDrive() { exercise("ar") }
+    @MainActor func testEnglishDrive() throws { try exercise("en") }
+    @MainActor func testRussianDrive() throws { try exercise("ru") }
+    @MainActor func testArabicDrive() throws { try exercise("ar") }
 
-    @MainActor private func exercise(_ language: String) {
+    @MainActor private func exercise(_ language: String) throws {
         let app = XCUIApplication()
         app.launchArguments = ["-appearance", "dark", "-language", language, "-AppleLanguages", "(en)",
                                "-AppleLocale", "en_US", "-isolatedUITest"]
@@ -28,7 +28,28 @@ final class DriveVisualTests: XCTestCase {
         let brake = app.descendants(matching: .any)["drive.brake"]
         let left = app.descendants(matching: .any)["drive.left"]
         let right = app.descendants(matching: .any)["drive.right"]
-        XCTAssertTrue(gas.waitForExistence(timeout: 40))
+        let ready = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier IN %@", ["drive.gas", "drive.download", "drive.retry"] as NSArray)
+        ).firstMatch
+        XCTAssertTrue(ready.waitForExistence(timeout: 40))
+        XCTAssertFalse(app.buttons["drive.retry"].exists, "Failed to load the signed game pack")
+        if app.buttons["drive.download"].exists {
+            // A clean optional installation must stay offline until explicit
+            // consent. Check that the order is still reachable and never tap
+            // Download or treat the offer as a successful Metal render.
+            XCTAssertFalse(gas.exists)
+            XCTAssertFalse(app.descendants(matching: .any)["drive.transfer"].exists)
+            let back = app.buttons["drive.return"]
+            XCTAssertTrue(back.waitForExistence(timeout: 5))
+            XCTAssertTrue(back.isHittable)
+            capture(app, language + "-optional")
+            back.tap()
+            let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: back)
+            XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 8), .completed)
+            XCTAssertTrue(app.buttons["active.drive"].waitForExistence(timeout: 8))
+            throw XCTSkip("Optional Drive pack is not installed. Verified return to the order without downloading.")
+        }
+        XCTAssertTrue(gas.exists)
         for item in [gas, brake, right, left, app.buttons["drive.close"]] {
             XCTAssertTrue(item.isHittable)
             XCTAssertGreaterThanOrEqual(min(item.frame.height,item.frame.width), 43.5)

@@ -1,7 +1,7 @@
 import XCTest
 
-/// These journeys use bundled places and local demo offers. Neither MapKit's
-/// network results nor a location permission prompt is required to continue.
+/// These journeys use bundled places and local demo offers. Neither remote
+/// search results nor a location permission prompt is required to continue.
 final class HomeVisualTests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 

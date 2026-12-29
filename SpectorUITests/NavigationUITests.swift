@@ -5,11 +5,8 @@ final class NavigationUITests: XCTestCase {
     func testSimulationControlsBeforePairing() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-isolatedUnpairedUITest"]
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-language", "en", "-isolatedUnpairedUITest"]
         app.launch()
-        let enter = app.buttons["atlas.open"]
-        XCTAssertTrue(enter.waitForExistence(timeout: 15))
-        enter.tap()
         let tools = app.buttons["nav.tools"]
         XCTAssertTrue(tools.waitForExistence(timeout: 12))
         let search = app.buttons["atlas.search"]

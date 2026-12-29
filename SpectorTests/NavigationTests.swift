@@ -7,6 +7,42 @@ final class NavigationTests: XCTestCase {
         try AtlasCatalog(root: XCTUnwrap(AtlasCatalog.resourceDirectory)).regions
     }
 
+    func testLocalCarGuidanceFromAppBundle() async throws {
+        let root = try XCTUnwrap(AtlasCatalog.resourceDirectory)
+        let catalog = try AtlasCatalog(root: root)
+        let planner = AtlasRouting(directory: root.deletingLastPathComponent()
+            .appendingPathComponent("SpectorRouting", isDirectory: true))
+        let area = try XCTUnwrap(catalog.regions.first { $0.id == "sa-riyadh-ruh" })
+        let point = GeoPoint(latitude: 24.69065, longitude: 46.67533)
+        let goal = GeoPoint(latitude: 24.9628409, longitude: 46.7005984)
+        var trip = AtlasDriveSession(region: area, destination: goal, priority: .time)
+        let stamp = Date(timeIntervalSince1970: 1_800_000_000)
+        trip.consume(.init(point: point, timestamp: stamp, accuracy: 5, speed: 0, course: -1), now: stamp)
+        let request = try XCTUnwrap(trip.request)
+        let route = try await request.calculate(planner: planner, catalog: catalog, region: area, language: "ar")
+        XCTAssertEqual(route.plan.source, .localCar)
+        XCTAssertEqual(route.plan.metres, 40_230.619, accuracy: 0.01)
+        XCTAssertEqual(route.plan.segments.count, route.plan.path.count - 1)
+        XCTAssertEqual(route.directions.steps.last?.kind, .arrive)
+        trip.complete(request.id, result: .success(route), now: stamp)
+        let start = try XCTUnwrap(route.plan.path.first)
+        let next = stamp.addingTimeInterval(1)
+        trip.consume(.init(point: start, timestamp: next, accuracy: 5, speed: 0, course: -1), now: next)
+        XCTAssertEqual(trip.state, .tracking)
+        let step = try XCTUnwrap(trip.next)
+        for code in ["ar", "ru", "en"] {
+            let words = AtlasGuideText(locale: Locale(identifier: code))
+            XCTAssertFalse(words.instruction(step, in: 300).contains("{"))
+            XCTAssertTrue(words.voice.hasPrefix(code))
+        }
+        trip.expire(now: next.addingTimeInterval(9))
+        XCTAssertNil(trip.next)
+        XCTAssertNil(trip.speech)
+        trip.suspend()
+        trip.complete(request.id, result: .success(route), now: next)
+        XCTAssertEqual(trip.state, .paused)
+    }
+
     func testPinnedSimulationsWithholdUncertainDirections() throws {
         for region in try regions() {
             if region.overview {

@@ -21,7 +21,8 @@ assert "ride.phase.isTerminal" in archive and "ride.serverRevision" in archive
 assert "previous.accepts(record)" in archive
 assert "origin.url.absoluteString" in client and "sessionID.uuidString" in client and "SHA256.hash" in client
 assert "connection.localScope" in bootstrap and "connection.localScope" in service
-assert 'appending(path: "demo"' in bootstrap
+assert 'TripStore(service: DemoRideService(), shortcuts: .init(file: nil))' in bootstrap
+assert 'DemoRideService()' not in bootstrap.split('#endif',1)[-1]
 recovery = service.split("func recoverActiveRide()", 1)[1].split("func quotes(for", 1)[0]
 assert "if let prior = try journal.record()" in recovery
 unknown = recovery.split("guard let id = prior.rideID else {", 1)[1].split("}", 1)[0]

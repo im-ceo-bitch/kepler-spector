@@ -8,21 +8,114 @@ struct AtlasRoutePlan: Sendable {
     let seconds: Double
     let startOffset: Double
     let endOffset: Double
+    // The installed road packs use regional-taxi-mapped-v2. Never advertise
+    // their access rules as a validated private-car profile.
+    enum Source: Sendable {
+        case regional, localCar, testMotorcar
+        var bundled: Bool { self != .testMotorcar }
+    }
+    var source: Source = .regional
+    struct Segment: Sendable {
+        let edge: Int
+        let metres: Double
+        var seconds: Double = 0
+        var observation: AtlasTrafficSnapshot.Sample? = nil
+        // Legal alternatives at the downstream junction, in this particular
+        // via-way state. They are never inserted into the displayed line.
+        var branches: [GeoPoint] = []
+    }
+    var segments: [Segment] = []
+    var graph: String? = nil
+    var trafficExpires: Date? = nil
+    var trafficClosures = false
+
+    static func separation(_ a: GeoPoint, _ b: GeoPoint) -> Double {
+        let x = (b.longitude - a.longitude) * cos((a.latitude + b.latitude) * .pi / 360)
+        return hypot(b.latitude - a.latitude, x) * 111_195
+    }
+
+    func connects(_ a: GeoPoint, _ b: GeoPoint) -> Bool {
+        guard let first = path.first, let last = path.last, a.isValid, b.isValid,
+              seconds.isFinite, seconds > 0, seconds <= 604800,
+              [startOffset, endOffset].allSatisfy({ $0.isFinite && (0...80.001).contains($0) }),
+              abs(Self.separation(first, a) - startOffset) <= 1,
+              abs(Self.separation(last, b) - endOffset) <= 1 else { return false }
+        return SpectorRoadGeometry.accepts(path, metres: metres)
+    }
 }
 
-enum AtlasRoutePriority: Hashable, Sendable { case time, distance }
+enum AtlasRoutePriority: String, Hashable, Sendable {
+    case time, distance
+    var other: Self { self == .time ? .distance : .time }
+}
 
 enum AtlasRoutingError: Error, Equatable {
-    case unavailable, outsideCoverage, noRoad, noRoute, budget
+    case unavailable, outsideCoverage, noRoad, noRoute, budget, testFailed
 }
 
 /// Serial isolation keeps loading and the bounded search off the UI actor.
 /// Keep just the most recently used graph, without caching personal locations.
 actor AtlasRouting {
     private let directory: URL
+    private let pack: AtlasPackLease?
+    private func graphDirectory(for region: AtlasCatalog.Region) -> URL {
+        if let pack, pack.regionID == region.id { return pack.directory.appendingPathComponent("SpectorRouting") }
+        return directory
+    }
     private var cached: PilotGraph?
+    private var restrictions: AtlasMotorcarPolicy?
 
-    init(directory: URL) { self.directory = directory }
+    func checkedTraffic(_ data: Data, region: AtlasCatalog.Region, now: Date = Date()) throws -> AtlasTrafficSnapshot {
+        try Task.checkCancellation()
+        if cached?.region != region {
+            restrictions = nil
+            cached = nil
+            cached = try PilotGraph(directory: graphDirectory(for: region), region: region)
+        }
+        guard let graph = cached else { throw AtlasRoutingError.unavailable }
+        return try graph.traffic(data, now: now)
+    }
+
+    // A separate entry point prevents a failed car policy from silently using
+    // a taxi path. Both cost criteria and rerouting apply the same filter.
+    func carPlan(region: AtlasCatalog.Region, from: GeoPoint, to: GeoPoint,
+                 priority: AtlasRoutePriority = .time, course: Double? = nil,
+                 traffic: AtlasTrafficSnapshot? = nil)
+        throws -> (plan: AtlasRoutePlan, policy: AtlasMotorcarPolicy) {
+        try Task.checkCancellation()
+        guard !region.overview, region.contains(from), region.contains(to) else { throw AtlasRoutingError.outsideCoverage }
+        guard !from.represents(to) else { throw AtlasRoutingError.noRoute }
+        if cached?.region != region {
+            restrictions = nil
+            cached = nil
+            cached = try PilotGraph(directory: graphDirectory(for: region), region: region)
+        }
+        guard let graph = cached else { throw AtlasRoutingError.unavailable }
+        if restrictions == nil {
+            restrictions = try AtlasMotorcarPolicy(directory: directory, region: region, edgeCount: graph.count)
+        }
+        try Task.checkCancellation()
+        guard let policy = restrictions else { throw AtlasRoutingError.unavailable }
+        if let traffic {
+            guard traffic.regionID == region.id, traffic.graph == region.graph_sha256,
+                  traffic.count == graph.count, traffic.fresh(at: Date()) else { throw AtlasRoutingError.testFailed }
+        }
+        let result = try graph.plan(from: from, to: to, priority: priority, policy: policy,
+                                    course: course, traffic: traffic)
+        if let traffic, !traffic.fresh(at: Date()) { throw AtlasRoutingError.testFailed }
+        try Task.checkCancellation()
+        guard result.connects(from, to), result.segments.allSatisfy({ policy.allows($0.edge) && traffic?.closures[$0.edge] == nil }) else {
+            throw AtlasRoutingError.noRoute
+        }
+        return (result, policy)
+    }
+
+    // Access rules stay pinned to the binary. Only the exact same SGR
+    // release may be supplied by a downloaded pack.
+    init(directory: URL, pack: AtlasPackLease? = nil) {
+        self.directory = directory
+        self.pack = pack
+    }
 
     func plan(region: AtlasCatalog.Region, from: GeoPoint, to: GeoPoint,
               priority: AtlasRoutePriority = .time) async throws -> AtlasRoutePlan {
@@ -32,8 +125,9 @@ actor AtlasRouting {
         }
         guard !from.represents(to) else { throw AtlasRoutingError.noRoute }
         if cached?.region != region {
+            restrictions = nil
             cached = nil
-            cached = try PilotGraph(directory: directory, region: region)
+            cached = try PilotGraph(directory: graphDirectory(for: region), region: region)
         }
         try Task.checkCancellation()
         guard let graph = cached else { throw AtlasRoutingError.unavailable }
@@ -73,12 +167,27 @@ private struct PilotGraph {
         self.region = region
     }
 
-    func plan(from: GeoPoint, to: GeoPoint, priority: AtlasRoutePriority) throws -> AtlasRoutePlan {
+    var count: Int {
+        data.withUnsafeBytes { Int(UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: 92, as: UInt32.self))) }
+    }
+
+    func traffic(_ payload: Data, now: Date) throws -> AtlasTrafficSnapshot {
+        let total = count
+        return try data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+            let graph = try GraphView(raw: raw, region: region, policy: nil)
+            return try AtlasTrafficSnapshot(data: payload, region: region, edgeCount: total,
+                                            now: now, geometry: graph.geometry, acceptsSpeed: graph.acceptsSpeed)
+        }
+    }
+
+    func plan(from: GeoPoint, to: GeoPoint, priority: AtlasRoutePriority,
+              policy: AtlasMotorcarPolicy? = nil, course: Double? = nil,
+              traffic: AtlasTrafficSnapshot? = nil) throws -> AtlasRoutePlan {
         // No pointer can outlive the closure. The data is immutable, including
         // when a different release is subsequently installed on disk.
         try data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
-            let graph = try GraphView(raw: raw, region: region)
-            return try graph.search(from: from, to: to, priority: priority)
+            let graph = try GraphView(raw: raw, region: region, policy: policy, traffic: traffic)
+            return try graph.search(from: from, to: to, priority: priority, course: course)
         }
     }
 }
@@ -144,7 +253,12 @@ private struct GraphView {
     private let roads, remap, offsets, arcs, cells, refs: Int
     private let west, south, heuristicScale: Double
 
-    init(raw: UnsafeRawBufferPointer, region: AtlasCatalog.Region) throws {
+    let policy: AtlasMotorcarPolicy?
+    let traffic: AtlasTrafficSnapshot?
+    init(raw: UnsafeRawBufferPointer, region: AtlasCatalog.Region, policy: AtlasMotorcarPolicy?,
+         traffic: AtlasTrafficSnapshot? = nil) throws {
+        self.traffic = traffic
+        self.policy = policy
         func read(_ word: Int) -> Int {
             Int(UInt32(littleEndian: raw.loadUnaligned(fromByteOffset: word * 4, as: UInt32.self)))
         }
@@ -182,9 +296,22 @@ private struct GraphView {
         GeoPoint(latitude: Double(word(37 + id * 2)) / 1e7, longitude: Double(word(36 + id * 2)) / 1e7)
     }
     private func length(_ e: Int) -> Double { Double(word(roads + e * 4 + 2)) }
-    private func time(_ e: Int) -> Double { Double(word(roads + e * 4 + 3)) }
+    func geometry(_ edge: Int) -> [GeoPoint] {
+        guard (0..<edgeCount).contains(edge) else { return [] }
+        return [node(word(roads + 4 * edge)), node(word(roads + 4 * edge + 1))]
+    }
+    func acceptsSpeed(_ edge: Int, _ kmh: Double) -> Bool {
+        guard (0..<edgeCount).contains(edge), kmh > 0 else { return false }
+        // A different speed profile must not inflate or erase observed delay.
+        let ms = Double(word(roads + edge * 4 + 3))
+        return abs(length(edge) * 3.6 / kmh - ms) <= 1.5
+    }
+    private func time(_ e: Int) -> Double {
+        // Observations can only slow a road, preserving the A* lower bound.
+        Double(word(roads + e * 4 + 3)) * (traffic?.speeds[e]?.factor ?? 1)
+    }
 
-    private func snaps(_ point: GeoPoint, starting: Bool) throws -> [RoadProjection] {
+    private func snaps(_ point: GeoPoint, starting: Bool, course: Double? = nil) throws -> [RoadProjection] {
         let x = min(columns - 1, max(0, Int((point.longitude * 1e7 - west) / Double(step))))
         let y = min(rows - 1, max(0, Int((point.latitude * 1e7 - south) / Double(step))))
         let xScale = cos(point.latitude * .pi / 180) * 111_195.0
@@ -201,6 +328,7 @@ private struct GraphView {
                     let e = word(refs+j)
                     guard seen.insert(e).inserted else { continue }
                     guard seen.count <= 16_384 else { throw AtlasRoutingError.budget }
+                    guard policy?.allows(e) != false else { continue }
                     let a = node(word(roads + 4 * e)), b = node(word(roads + 4 * e + 1))
                     let dx = (b.longitude - a.longitude) * xScale, dy = (b.latitude - a.latitude) * yScale
                     let vx = (point.longitude - a.longitude) * xScale, vy = (point.latitude - a.latitude) * yScale
@@ -219,11 +347,23 @@ private struct GraphView {
         }
         choices.sort { $0.offset == $1.offset ? $0.edge < $1.edge : $0.offset < $1.offset }
         guard let first = choices.first else { throw AtlasRoutingError.noRoad }
-        return choices.prefix(16).filter { $0.offset <= first.offset + 5 }
+        // Anchor the window before exclusions; a closure never widens it.
+        let close = choices.prefix(16).filter { $0.offset <= first.offset + 5 && traffic?.closures[$0.edge] == nil }
+        guard !close.isEmpty else { throw AtlasRoutingError.noRoute }
+        guard let course, (0..<360).contains(course), starting, policy != nil else { return close }
+        // Apply heading only to a moving, reliable fix, never a map pin.
+        // Do not jump to a distant carriageway to satisfy an opposite heading.
+        let aligned = close.filter { item in
+            let a = node(word(roads + 4 * item.edge)), b = node(word(roads + 4 * item.edge + 1))
+            let rad = atan2((b.longitude - a.longitude) * xScale, (b.latitude - a.latitude) * yScale)
+            return cos(rad - course * .pi / 180) > 0.25
+        }
+        guard !aligned.isEmpty else { throw AtlasRoutingError.noRoad }
+        return aligned
     }
 
-    func search(from: GeoPoint, to: GeoPoint, priority: AtlasRoutePriority) throws -> AtlasRoutePlan {
-        let origins = try snaps(from, starting: true)
+    func search(from: GeoPoint, to: GeoPoint, priority: AtlasRoutePriority, course: Double?) throws -> AtlasRoutePlan {
+        let origins = try snaps(from, starting: true, course: course)
         let targets = try snaps(to, starting: false)
         let finishes = Dictionary(uniqueKeysWithValues: targets.map { ($0.edge, $0) })
         let endX = to.longitude * 1e7, endY = to.latitude * 1e7
@@ -272,6 +412,7 @@ private struct GraphView {
                 transitions += 1
                 guard transitions <= 2_000_000 else { throw AtlasRoutingError.budget }
                 let next = word(arcs + arc), e = edge(next)
+                if policy?.allows(e) == false || traffic?.closures[e] != nil { continue }
                 if let dest = finishes[e] {
                     let score = current.score + dest.fraction * weight(e) + penalty(dest)
                     if score < (best?.score ?? .infinity) {
@@ -289,28 +430,58 @@ private struct GraphView {
         }
         guard let winner = best else { throw AtlasRoutingError.noRoute }
         var chain = [winner.terminal.edge]
+        var incomingStates = [-1]
         var cursor = winner.previous ?? -1
         while cursor >= 0 {
             guard chain.count < 8192 else { throw AtlasRoutingError.budget }
             chain.append(edge(cursor))
+            incomingStates.append(cursor)
             cursor = Int(parent[cursor])
         }
         guard let start = origins.first(where: { $0.edge == chain.last }) else {
             throw AtlasRoutingError.unavailable
         }
         var path = [start.point], metres = 0.0, seconds = 0.0
+        var segments = [AtlasRoutePlan.Segment]()
+        segments.reserveCapacity(chain.count)
         for i in chain.indices.reversed() {
             if i & 255 == 0 { try Task.checkCancellation() }
             let e = chain[i]
+            // The chain is stored destination first. A missing edge must
+            // never turn into a chord between unrelated graph nodes.
+            if i + 1 < chain.count {
+                guard word(roads + 4 * chain[i + 1] + 1) == word(roads + 4 * e) else {
+                    throw AtlasRoutingError.unavailable
+                }
+            }
             let fraction = (i == 0 ? winner.terminal.fraction : 1) - (i == chain.count - 1 ? start.fraction : 0)
-            metres += length(e) * fraction / 1000
+            let distance = length(e) * fraction / 1000
+            var segment = AtlasRoutePlan.Segment(edge: e, metres: distance, seconds: time(e) * fraction / 1000)
+            segment.observation = traffic?.speeds[e]
+            if let policy, i > 0 {
+                let state = incomingStates[i]
+                for arc in word(offsets + state)..<word(offsets + state + 1) {
+                    let candidate = edge(word(arcs + arc))
+                    guard candidate != chain[i-1], policy.allows(candidate), traffic?.closures[candidate] == nil,
+                          word(roads + 4 * candidate + 1) != word(roads + 4 * e) else { continue }
+                    let branch = node(word(roads + 4 * candidate + 1))
+                    if !segment.branches.contains(branch) { segment.branches.append(branch) }
+                }
+            }
+            segments.append(segment)
+            metres += distance
             seconds += time(e) * fraction / 1000
             path.append(i == 0 ? winner.terminal.point : node(word(roads + e * 4 + 1)))
         }
-        guard metres >= 1, seconds > 0, path.allSatisfy(region.contains) else {
+        guard metres >= 1, seconds > 0,
+              SpectorRoadGeometry.accepts(path, metres: metres, inside: region.contains) else {
             throw AtlasRoutingError.noRoute
         }
+        let hasClosure = traffic?.closures.isEmpty == false
+        let usesReport = hasClosure || segments.contains { $0.observation != nil }
         return AtlasRoutePlan(path: path, metres: metres, seconds: seconds,
-                              startOffset: start.offset, endOffset: winner.terminal.offset)
+                              startOffset: start.offset, endOffset: winner.terminal.offset,
+                              source: policy == nil ? .regional : .localCar, segments: segments, graph: region.graph_sha256,
+                              trafficExpires: usesReport ? traffic?.expiresAt : nil, trafficClosures: hasClosure)
     }
 }

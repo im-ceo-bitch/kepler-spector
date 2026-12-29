@@ -100,8 +100,22 @@ struct BookingReviewView: View {
                     if let route { RouteMetrics(route: route) }
                 }
             }
-            TripCard(inset: 12) { TripReadOnlyRoute(draft: review.draft) }
+            TripCard(inset: 12) { TripReadOnlyRoute(draft: review.draft, showDirections: review.draft == store.draft && store.permitsDraft) }
             if store.isConnected {
+                if route?.detourReview == true {
+                    TripInlineNotice(title: "taxi.detour", symbol: "arrow.triangle.turn.up.right.diamond", warning: true)
+                    NavigationLink {
+                        PassengerDetourMap(store: store, review: review)
+                    } label: {
+                        Label(SpectorCopy.text("taxi.showDetour", locale: copyLocale), systemImage: "map")
+                            .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                    }
+                    .disabled(busy || !store.networkAvailable)
+                    .accessibilityIdentifier("booking.showDetour")
+                }
+                if review.quote.planID == nil {
+                    TripInlineNotice(title: "taxi.legacy", symbol: "road.lanes")
+                }
                 TripInlineNotice(title: "backend.routePreview")
             } else if route == nil {
                 TripInlineNotice(title: store.routeLoading && review.draft == store.draft ? "booking.routeLoading" : "route.unavailable")
@@ -230,5 +244,52 @@ struct BookingReviewView: View {
             case .failed(let key): submissionError = key
             }
         }
+    }
+}
+
+/// Uses the exact inspected plan. A quote refresh cannot quietly replace
+/// the route the passenger opened. Returning does not submit or edit it.
+@MainActor
+private struct PassengerDetourMap: View {
+    @ObservedObject var store: TripStore
+    let review: BookingReview
+    @Environment(\.locale) private var locale
+    @State private var camera: SpectorMapCamera?
+
+    private func copy(_ key: String) -> String { SpectorCopy.text(key, locale: locale) }
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { clock in
+            let status = store.reviewStatus(review, now: clock.date)
+            if status == .ready, store.networkAvailable, let path = store.route,
+               path.detourReview, path.planID == review.quote.planID, let connection = store.connection,
+               let end = review.draft.destination {
+                let start = review.draft.pickup
+                GeometryReader { proxy in
+                    Group {
+                        if let camera {
+                            SpectorMapSurface(release: connection.release, camera: camera, markers: [
+                                .init(point: start.point, title: start.name, kind: .pickup),
+                                .init(point: end.point, title: end.name, kind: .destination)
+                            ], route: path.coordinates)
+                        } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+                    }
+                    .onChange(of: proxy.size, initial: true) { _, size in
+                        guard let frame = AtlasJourney.viewport(paths: [path.coordinates, [start.point, end.point]],
+                            width: Double(size.width), height: Double(size.height)) else { return }
+                        camera = .init(center: frame.center, zoom: connection.release.displayZoom(frame.zoom), revision: UUID())
+                    }
+                }
+                .safeAreaInset(edge: .bottom) {
+                    Text(verbatim: copy("taxi.detour")).font(.subheadline)
+                        .padding().frame(maxWidth: .infinity).background(.regularMaterial)
+                }
+            } else {
+                let key = !store.networkAvailable ? "sync.offline" : (status == .ready ? "route.unavailable" : status.titleKey)
+                ContentUnavailableView { Label(copy(key), systemImage: "map") }
+            }
+        }
+        .navigationTitle(copy("booking.routeTitle"))
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

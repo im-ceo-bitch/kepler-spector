@@ -516,6 +516,94 @@ private final class Checks {
     }
 
     @MainActor
+    func passengerAddresses() async throws {
+        // Contract samples only. No network or operator credentials.
+        let origin = try PassengerOrigin("https://passenger.invalid")
+        let graph = String(repeating: "a", count: 64)
+        let gazetteer = String(repeating: "b", count: 64)
+        let point = GeoPoint(latitude: 24.7, longitude: 46.67)
+        let manifest = SpectorMapRelease.Manifest(schema_version: 1, graph_sha256: graph, gazetteer_sha256: gazetteer,
+            bounds: [46.6, 24.6, 46.8, 24.8], min_zoom: 6, max_zoom: 16, source: .init(attribution: "Synthetic"))
+        let release = SpectorMapRelease(version: graph, manifest: manifest, tilejson: origin.endpoint("/tiles"),
+            style_ar: origin.endpoint("/ar"), style_en: origin.endpoint("/en"), labels_available: false)
+        typealias Fields = PassengerAddressFields
+        let fields = Fields(city: "الرياض", district: "العليا", street: "شارع أ", buildingNumber: "٧۰٥٤")
+        let sparse = Fields(street: "  Example Street ", buildingNumber: " ٢٩ ")
+        let body = try MobileMapService.SearchBody.exact(sparse, near: point, language: "ru", release: release)
+        let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(body)) as? [String: Any]
+        let filter = encoded?["structured_address"] as? [String: String]
+        try verify(filter == ["street": "Example Street", "building_number": "٢٩"], "Omit empty address fields")
+        try verify(body.query.isEmpty && body.fuzzy == false && body.category == nil, "Structured search never broadens")
+        try verify(body.language == "en" && body.near.point == point, "Structured search uses release language and bias")
+        try verify(Fields.key("مَــكَّة، أَجْيَاد ١٢۳٤") == "مكه اجياد 1234", "Backend Arabic normalization parity")
+        try verify(Fields.key("Oʻzbekiston") == Fields.key("O’zbekiston"), "Normalize Uzbek apostrophes")
+        try verify(fields.validationError(country: "SA") == nil, "Arabic and Persian building digits")
+        for invalid in ["12/", "12 3", "１２!", "-1", "12a", "12345678901234567"] {
+            try verify(Fields(buildingNumber: invalid).validationError(country: "SA") != nil, "No malformed Saudi house")
+        }
+        for suffix in ["37a", "37А", "37Ғ", "٣٧б"] {
+            try verify(Fields(buildingNumber: suffix).validationError(country: "UZ") == nil, "UZ single-letter suffix")
+        }
+        for invalid in ["37/1", "37aa", "37 а", "a"] {
+            try verify(Fields(buildingNumber: invalid).validationError(country: "UZ") != nil, "Never strip malformed suffix")
+        }
+        try await rejects(.invalidRoute, "Empty structured request") {
+            try MobileMapService.SearchBody.exact(.init(), near: point, language: "en", release: release)
+        }
+        try await rejects(.invalidRoute, "Structured search outside coverage") {
+            try MobileMapService.SearchBody.exact(fields, near: .init(latitude: 0, longitude: 0), language: "en", release: release)
+        }
+        func search(_ hits: [[String: Any]], fields: Fields?, language: String = "ar") throws -> PassengerSearchResult {
+            let data = try JSONSerialization.data(withJSONObject: [
+                "graph_sha256": graph, "gazetteer_sha256": gazetteer, "status": "ok", "hits": hits,
+                "shortlist_truncated": false, "ambiguous": false])
+            let value = try JSONDecoder().decode(MobileMapService.SearchResult.self, from: data)
+            return try MobileMapService.checkedSearch(value, release: release, language: language, fields: fields)
+        }
+        func hit(_ id: String, _ number: String, district: String = "العليا",
+                 kind: String = "mapped_address") -> [String: Any] {
+            ["id": id, "coordinate": ["lat": 24.7, "lon": 46.67], "label": "Sample",
+             "address_verified": false, "category": "address", "match_kind": kind,
+             "address": ["building_number": number, "street": "شارع ا", "city": "الرياض",
+                         "district": district, "full": " ", "postcode": "12345"]]
+        }
+        let results = try search([hit("way:1", "7054"), hit("node:2", "7054"), hit("node:3", "70540"),
+                                  hit("node:4", "7054A"), hit("node:5", "7054", district: "elsewhere"),
+                                  hit("node:6", "7054", kind: "approximate"), hit("node:7", "7054/")], fields: fields)
+        try verify(results.places.compactMap(\.sourceID) == ["way:1", "node:2"], "Reject partial, suffix and nearby hits")
+        guard let first = results.places.first else { throw CheckFailure("No exact match") }
+        try verify(first.sourceGazetteer == gazetteer && first.addressVerified == false, "Mapped address keeps provenance")
+        try verify(first.point == point && first.nearbyDistance == nil, "Search preserves actual hit coordinate")
+        try verify(first.detail.contains("الرياض") && first.detail.contains("العليا") && first.detail.contains("شارع ا"),
+                   "Blank full address doesn't mask structured fields")
+        try verify(first.detail.hasPrefix("\u{2068}7054\u{2069}، "), "Arabic layout isolates Latin digits")
+        try verify(results.contextKeys[first.id] == "address.mapped", "Mapped address shown distinctly")
+        let ordinary = try search([hit("way:8", "70540", kind: "approximate")], fields: nil, language: "ru")
+        try verify(ordinary.contextKeys.values.first == "address.approximate", "Free-text approximate matches stay explicit")
+        let suffix = try search([hit("node:9", "37"), hit("node:10", "37a"), hit("node:11", "370")],
+                                fields: Fields(buildingNumber: "٣٧A"))
+        try verify(suffix.places.compactMap(\.sourceID) == ["node:10"], "House suffix remains part of the identity")
+        func reverse(_ distance: Double?, lat: Double = 24.7, gazetteerID: String? = nil) throws -> RidePlace {
+            var json: [String: Any] = ["graph_sha256": graph, "coordinate": ["lat": lat, "lon": 46.67],
+                                       "label": "Nearby cafe", "address_verified": false]
+            if let distance { json["nearby_distance_m"] = distance }
+            if let gazetteerID { json["gazetteer_sha256"] = gazetteerID }
+            let value = try JSONDecoder().decode(MobileMapService.ReverseResult.self,
+                                                 from: JSONSerialization.data(withJSONObject: json))
+            return try MobileMapService.checkedReverse(value, at: point, release: release)
+        }
+        let pin = try reverse(0)
+        try verify(pin.name.contains("24.70000") && pin.name.contains("46.67000") && pin.point == point,
+                   "Reverse lookup preserves requested coordinates")
+        try verify(pin.sourceID == nil && pin.addressVerified == false && pin.detail == "Nearby cafe"
+                   && pin.nearbyDistance == 0, "Nearby landmark never becomes the selected house")
+        try verify(try reverse(nil).detail.isEmpty, "No unqualified landmark without distance")
+        try await rejects(.conflict, "Reject shifted pin") { try reverse(15, lat: 24.701) }
+        try await rejects(.conflict, "Reject negative distance") { try reverse(-1) }
+        try await rejects(.conflict, "Reject stale gazetteer") { try reverse(10, gazetteerID: graph) }
+    }
+
+    @MainActor
     func journeyBatch() async throws {
         let draft = TripDraft(
             pickup: RidePlace(name: "A", point: .init(latitude: 24.70, longitude: 46.6702)),
@@ -528,6 +616,17 @@ private final class Checks {
                       serverDistanceMeters: 61, serverDrivingSeconds: seconds)
         }
         let fastExpiry = offer(.standard, 21, 10), long = offer(.comfort, 21, 120)
+        do {
+            _ = try await JourneyEstimate.fetch(id: id, draft: draft, supported: [.standard, .comfort],
+                isCurrent: { true }, route: { input in
+                    RouteSummary(coordinates: input.places.map(\.point), distanceMeters: 450, durationSeconds: 35)
+                }, quotes: { _ in
+                    throw CheckFailure("An incomplete road must not request prices")
+                }, now: { now })
+            throw CheckFailure("Accepted a 60 metre chord for a 450 metre path")
+        } catch let failure as JourneyEstimate.RouteFailure {
+            try verify(failure.reason == .invalidRoute, "No prices for a shortcut through a missing bend")
+        }
         var routes = 0, batches = 0
         let result = try await JourneyEstimate.fetch(id: id, draft: draft, supported: [.standard, .comfort],
             isCurrent: { true }, route: { input in
@@ -690,6 +789,7 @@ private final class Checks {
             try await checks.fareCatalog()
             let assigned = try await checks.lifecycle(archive: archive)
             try checks.archiveChecks(assigned, archive: archive)
+            try await checks.passengerAddresses()
             try await checks.journeyBatch()
             try checks.mobileEvidence(assigned)
             try checks.updates(assigned)
@@ -697,7 +797,7 @@ private final class Checks {
             try checks.localRecords(assigned, file: directory.appendingPathComponent("records/local.json"))
             try checks.links(assigned.id)
             try checks.activities(assigned)
-            print("PASS: \(checks.count) Swift assertions for home, shortcuts, local plans, route, booking, recovery, lifecycle, telemetry, ETA, links and activity policy")
+            print("PASS: \(checks.count) Swift assertions for passenger addresses, home, shortcuts, local plans, route, booking, recovery, lifecycle, telemetry, ETA, links and activity policy")
         } catch {
             FileHandle.standardError.write(Data("FAIL: \(error)\n".utf8))
             exit(1)

@@ -1,15 +1,104 @@
+import CryptoKit
 import Foundation
 import MetalKit
 import XCTest
 @testable import Spector
 
 /// Hosted by Spector.app, so the tests exercise the same Bundle.main as the
-/// waiting passenger screen. No synthetic assets or fallback shaders are used.
+/// waiting passenger screen. Render tests exercise only verified game data.
 final class DriveRenderTests: XCTestCase {
+    func testSignedPackConfiguration() throws {
+        let directory = try XCTUnwrap(DriveAssets.bundleDirectory)
+        let data = try Data(contentsOf: directory.appendingPathComponent("SHA256SUMS"))
+        let expected: Set<String> = [
+            "car.bin", "road.bin", "canyon.bin", "oasis.bin", "noise.rgba", "shade.rg",
+            "logo.rgba", "sign.rgba", "reflection.rgba", "stone.rgba", "horn.wav",
+            "comfort.sdb", "fleet.sdf", "traffic.bin", "road.runs", "canyon.runs", "oasis.runs"
+        ]
+        XCTAssertEqual(DriveAssets.filenames, expected)
+        XCTAssertEqual(Set(try DriveAssets.manifest(data).keys), expected)
+        XCTAssertThrowsError(try DriveAssets.manifest(data + data))
+        XCTAssertThrowsError(try DriveAssets.manifest(data.dropFirst()))
+        let file = directory.appendingPathComponent("origin.txt")
+        if FileManager.default.fileExists(atPath: file.path) {
+            XCTAssertNil(DriveAssets.defaultDirectory)
+            _ = try DriveAssets.origin(String(contentsOf: file, encoding: .utf8))
+            for name in DriveAssets.filenames {
+                XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent(name).path))
+            }
+        } else {
+            XCTAssertEqual(DriveAssets.defaultDirectory, directory)
+        }
+        for invalid in ["http://example.invalid/game", "https://user@example.invalid/game",
+                        "https://example.invalid/game?token=x", "https://example.invalid/game#id",
+                        "https://example.invalid/../game", "https://example.invalid/%2e%2e/game"] {
+            XCTAssertThrowsError(try DriveAssets.origin(invalid))
+        }
+    }
+
+    func testCacheCheckDoesNotRequireNetworkOrTrustIncompleteFiles() async throws {
+        let folder = try XCTUnwrap(DriveAssets.bundleDirectory)
+        let data = try Data(contentsOf: folder.appendingPathComponent("SHA256SUMS"))
+        let root = try DriveAssets.origin("https://example.invalid/drive")
+        let cache = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: cache) }
+        let missing = try await DriveAssets.resolve(root: root, directory: cache, manifest: data, download: false)
+        XCTAssertNil(missing)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cache.path))
+        try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+        let file = cache.appendingPathComponent("horn.wav")
+        try Data([1, 2, 3]).write(to: file)
+        let hash = try XCTUnwrap(DriveAssets.manifest(data)["horn.wav"])
+        XCTAssertFalse(DriveAssets.verified(file, hash: hash))
+        let partial = try await DriveAssets.resolve(root: root, directory: cache, manifest: data, download: false)
+        XCTAssertNil(partial)
+        XCTAssertEqual(try Data(contentsOf: file), Data([1, 2, 3]))
+        XCTAssertNil(DriveRenderer.asset("car", "bin", in: cache))
+        XCTAssertNil(DriveRenderer.asset("car", "bin", in: nil))
+    }
+
+    // Exercise the cache even on fresh optional installations. These tiny
+    // test files never enter the renderer or the application's cache.
+    func testCompleteCacheAndCorruptionOffline() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        var manifest = Data()
+        for name in DriveAssets.filenames.sorted() {
+            let file = Data(name.utf8)
+            try file.write(to: directory.appendingPathComponent(name))
+            let digest = SHA256.hash(data: file).map { String(format: "%02x", $0) }.joined()
+            manifest.append(Data((digest + "  " + name + "\n").utf8))
+        }
+        let root = try DriveAssets.origin("https://example.invalid/drive")
+        let ready = try await DriveAssets.resolve(root: root, directory: directory, manifest: manifest, download: false)
+        XCTAssertEqual(ready, directory)
+        try Data([0]).write(to: directory.appendingPathComponent("fleet.sdf"))
+        let rejected = try await DriveAssets.resolve(root: root, directory: directory, manifest: manifest, download: false)
+        XCTAssertNil(rejected)
+    }
+
+    /// Optional builds may run every render check against a verified local
+    /// cache. Missing bundled resources are a failure, never a reason to skip.
     @MainActor
-    func testBundledSceneLayout() throws {
+    private func sceneDirectory() async throws -> URL {
+        let bundle = try XCTUnwrap(DriveAssets.bundleDirectory)
+        let directory = try await DriveAssets.prepare(download: false)
+        let optional = FileManager.default.fileExists(atPath: bundle.appendingPathComponent("origin.txt").path)
+        try XCTSkipIf(optional && directory == nil, "Optional Drive pack is not installed. No download was requested.")
+        return try XCTUnwrap(directory)
+    }
+
+    @MainActor
+    func testBundledSceneLayout() async throws {
+        let directory = try await sceneDirectory()
+        let bundle = try XCTUnwrap(DriveAssets.bundleDirectory)
+        let manifest = try Data(contentsOf: bundle.appendingPathComponent("SHA256SUMS"))
+        for (name, hash) in try DriveAssets.manifest(manifest) {
+            XCTAssertTrue(DriveAssets.verified(directory.appendingPathComponent(name), hash: hash), name)
+        }
         for name in ["car", "road", "canyon", "oasis"] {
-            let data = try XCTUnwrap(DriveRenderer.asset(name, "bin"), name)
+            let data = try XCTUnwrap(DriveRenderer.asset(name, "bin", in: directory), name)
             guard data.count >= 8 else { return XCTFail("Truncated header for \(name)") }
             let (vertices, indices) = data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
                 (Int(bytes.loadUnaligned(as: UInt32.self)),
@@ -26,17 +115,18 @@ final class DriveRenderTests: XCTestCase {
             "reflection.rgba": 512 * 4096 * 4, "stone.rgba": 640 * 640 * 4
         ]
         for (name, size) in expectedSizes {
-            let url = try XCTUnwrap(Bundle.main.url(forResource: name, withExtension: nil,
-                                                    subdirectory: "SpectorDrive"), name)
+            let url = directory.appendingPathComponent(name)
             let values = try url.resourceValues(forKeys: [.fileSizeKey])
             XCTAssertEqual(try XCTUnwrap(values.fileSize), size, name)
         }
     }
 
     @MainActor
-    func testFleetDecodingAndSelection() throws {
-        let fleet = try XCTUnwrap(DriveRenderer.asset("fleet", "sdf"))
-        let session = DriveSession()
+    func testFleetDecodingAndSelection() async throws {
+        let directory = try await sceneDirectory()
+        let fleet = try XCTUnwrap(DriveRenderer.asset("fleet", "sdf", in: directory))
+        let session = DriveSession(resources: directory)
+        XCTAssertEqual(session.resources, directory)
         XCTAssertEqual(session.selected, .camry)
         for model in DriveVehicle.allCases where model != .comfort {
             let mesh = try XCTUnwrap(DriveRenderer.vehicleData(fleet, model: model))
@@ -50,6 +140,16 @@ final class DriveRenderTests: XCTestCase {
             session.chooseVehicle(model)
             XCTAssertEqual(session.selected, model)
         }
+        XCTAssertEqual(session.selected, .rover)
+    }
+
+    @MainActor
+    func testVehicleSelectionWithoutLoadingTheScene() {
+        let session = DriveSession(resources: nil)
+        XCTAssertNil(session.resources)
+        XCTAssertEqual(session.selected, .camry)
+        session.chooseVehicle(.rover)
+        XCTAssertEqual(session.selected, .rover)
         session.set(.gas, level: 1, generation: session.generation)
         for frame in 0...120 { session.tick(Double(frame) / 60) }
         XCTAssertTrue(session.motion.started)
@@ -132,6 +232,7 @@ final class DriveRenderTests: XCTestCase {
 
     @MainActor
     func testMetalRendererBindsBundledScene() async throws {
+        let directory = try await sceneDirectory()
         let device = try XCTUnwrap(MTLCreateSystemDefaultDevice(),
                                    "This simulator cannot verify Metal. Use a Metal-capable host.")
         let library = try XCTUnwrap(device.makeDefaultLibrary(), "Missing compiled default.metallib")
@@ -141,7 +242,7 @@ final class DriveRenderTests: XCTestCase {
         view.isPaused = true
         // Production initialization validates every index, creates the real
         // pipeline, allocates GPU buffers and submits the texture uploads.
-        let ready = await DriveRenderer.prepare(in: view, model: .camry)
+        let ready = await DriveRenderer.prepare(in: view, model: .camry, resources: directory)
         let renderer = try XCTUnwrap(ready, "Drive scene initialization failed")
         XCTAssertEqual(renderer.selectedModel, .camry)
         view.autoResizeDrawable = false

@@ -62,8 +62,8 @@ struct JourneyEstimate: Sendable {
 
     /// Apply the same endpoint checks to the read-only route after a restart.
     /// A route from another journey must not become the vehicle display path.
-    static func connects(_ points: [GeoPoint], draft: TripDraft) -> Bool {
-        guard (2...50_000).contains(points.count), points.allSatisfy(\.isValid),
+    static func connects(_ points: [GeoPoint], draft: TripDraft, metres: Double? = nil) -> Bool {
+        guard SpectorRoadGeometry.accepts(points, metres: metres),
               let start = points.first, let end = points.last,
               let destination = draft.destination,
               near(start, draft.pickup.point), near(end, destination.point) else { return false }
@@ -91,7 +91,7 @@ struct JourneyEstimate: Sendable {
                 throw RouteFailure(reason: (error as? RideError) ?? .serviceUnavailable)
             }
             try check()
-            guard connects(result.coordinates, draft: draft),
+            guard connects(result.coordinates, draft: draft, metres: result.distanceMeters),
                   result.distanceMeters > 0, result.distanceMeters <= 2_000_000,
                   (1...172_800).contains(result.durationSeconds),
                   result.durationSeconds.rounded() == result.durationSeconds else {

@@ -31,7 +31,7 @@ assert 'pickupMinutes: 0' in service and 'Premium is not Electric' in client
 assert 'case "assigned", "accepted": phase = .assigned' in service
 assert 'PassengerKeychain.read()' in app and 'state = .secureUnavailable' in app
 assert 'state = .unpaired' in app and 'PassengerWelcome(bootstrap: bootstrap)' in app
-assert 'SpectorMapPreview(origin: origin, initialZoom: 14)' in app
+assert 'SpectorAtlasBrowser(launch: true)' in app
 assert 'try PassengerKeychain.save(connection)' in app
 # The App Store / TestFlight root must never construct a demo trip.
 def release_only(source):
@@ -63,8 +63,10 @@ assert 'guard try PassengerKeychain.read() == nil else' in release_app
 assert 'https://spector.iumrah.app' in release_app
 assert 'self.service = MobileRideService' in store and 'mapService = MobileMapService' in store
 assert 'if let connection = store.connection' in home and 'ConnectedPassengerMap(' in home
-assert 'SpectorPinPicker(' in address and 'guard !store.isConnected else' in address
-assert 'if nearbyAirports && !store.isConnected' in address
+assert 'SpectorPinPicker(' in address and 'else if let connection = store.connection' in address
+assert 'store.mapService.search(query, nearby: startPoint, language: language, airport: nearbyAirports)' in address
+assert 'DemoAtlasPicker(' not in release_only(address) and 'DemoAtlasCanvas(' not in release_home
+assert 'LocalAtlasService()' in store and 'AppleMapService' not in store
 assert 'ready = false; recoveryFailed = true' in store
 assert 'map.sha' not in service and 'release.manifest.graph_sha256' in maps
 assert 'NSPrivacyCollectedDataTypePreciseLocation' in read("Spector/Resources/PrivacyInfo.xcprivacy")

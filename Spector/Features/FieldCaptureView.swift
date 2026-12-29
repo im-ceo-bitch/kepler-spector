@@ -166,7 +166,8 @@ private struct FieldReviewMap: View {
         } else {
             SpectorNativeMap(styleURL: style, camera: .init(center: observation.point, zoom: 16, revision: revision),
                              markers: [.init(point: observation.point, title: SpectorCopy.text("nav.raw", locale: locale), kind: .rawFix)],
-                             reduceMotion: true, atlasRegion: region, onStatus: { ok in failed = !ok })
+                             reduceMotion: true, atlasRegion: region,
+                             routeDark: style.lastPathComponent.contains("-dark"), onStatus: { ok in failed = !ok })
                 .overlay(alignment: .bottomLeading) {
                     Text(verbatim: "© OpenStreetMap · Overture").font(.caption2).padding(5).background(.regularMaterial)
                 }

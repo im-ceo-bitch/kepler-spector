@@ -15,7 +15,7 @@ fi
   Spector/Core/RideService.swift Spector/Core/ActiveRide.swift Spector/Core/RideSync.swift Spector/Core/VehicleMotion.swift \
   Shared/RideActivityAttributes.swift Spector/Core/RideActivityPolicy.swift \
   Spector/Core/{PassengerClient,SpectorMapRelease,MobileMapService,MobileRideService,PinSelection}.swift \
-  Spector/Core/AtlasCatalog.swift Spector/Core/AtlasRouting.swift Spector/Core/NavigationReplay.swift \
+  Spector/Core/AtlasCatalog.swift Spector/Core/AtlasMotorcarPolicy.swift Spector/Core/{AtlasTraffic,SpectorTrafficOverlay}.swift Spector/Core/AtlasRouting.swift Spector/Core/NavigationReplay.swift \
   scripts/AtlasRoutingChecks.swift -o "$work/routes"
 "$work/routes" "${1:-Spector/Resources/SpectorAtlas}" "${2:-Spector/Resources/SpectorRouting}" \
   "${3:-Spector/Resources/SpectorNavigation/scenarios.json}"

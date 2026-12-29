@@ -90,8 +90,9 @@ struct NavigationReplay: Decodable, Sendable {
     private func validate(_ area: AtlasCatalog.Region) throws {
         func inside(_ value: Position) -> Bool { area.contains(value.point) }
         func line(_ geometry: [Position], _ distance: Double, _ duration: Double) -> Bool {
-            (2...50_000).contains(geometry.count) && geometry.allSatisfy(inside)
-                && (0.001...500_000).contains(distance) && (0.001...86_400).contains(duration)
+            (2...50_000).contains(geometry.count) && (0.001...500_000).contains(distance)
+                && (0.001...86_400).contains(duration)
+                && SpectorRoadGeometry.accepts(geometry.map(\.point), metres: distance, inside: area.contains)
         }
         guard graph_sha256 == area.graph_sha256, inside(origin), inside(destination),
               (1...8).contains(routes.count), (2...20_000).contains(frames.count) else { throw Failure.invalid }

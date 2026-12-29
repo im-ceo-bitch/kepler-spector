@@ -161,12 +161,59 @@ struct Ride: Codable, Hashable, Identifiable, Sendable {
     var displayID: String { String(id.uuidString.prefix(8)).uppercased() }
 }
 
+/// Vision 01. AtlasRoutingChecks compares the exact colours and zoom
+/// expressions with SpectorVision/display.json for both themes.
+struct SpectorRoadPaint {
+    let dark: Bool
+    var border: UInt32 { dark ? 0x092855 : 0xffffff }
+    var line: UInt32 { dark ? 0x5ee4ff : 0x185bdf }
+    var outerWidth: [Any] {
+        ["interpolate", ["linear"], ["zoom"], 8, 5.5, 12, 7.5, 15, 10, 18, 13.5, 20, 17]
+    }
+    var width: [Any] {
+        ["interpolate", ["linear"], ["zoom"], 8, 3, 12, 4.5, 15, 6, 18, 9, 20, 12]
+    }
+}
+
+/// A Spector polyline is a single, ordered road path. Never compact missing
+/// samples or infer a connecting leg between stops. Long straight road edges
+/// are legitimate, so distance between two vertices alone is not a gap signal.
+enum SpectorRoadGeometry {
+    static func accepts(_ points: [GeoPoint], metres: Double? = nil,
+                        complete: Bool? = nil, pointCount: Int? = nil,
+                        inside: (GeoPoint) -> Bool = { _ in true }) -> Bool {
+        guard complete != false, pointCount == nil || pointCount == points.count,
+              (2...50_000).contains(points.count), let first = points.first else { return false }
+        var last = first
+        var moved = false
+        var length = 0.0
+        for p in points {
+            guard p.isValid, abs(p.latitude) <= 85.051129, inside(p),
+                  abs(p.longitude - last.longitude) <= 180 else { return false }
+            if p != last {
+                moved = true
+                if metres != nil {
+                    let x = (p.longitude - last.longitude) * cos((p.latitude + last.latitude) * .pi / 360)
+                    length += 111_195 * hypot(x, p.latitude - last.latitude)
+                }
+            }
+            last = p
+        }
+        guard moved else { return false }
+        guard let metres else { return true }
+        // Arc-length sanity check, not proof of individual road edges. Allow
+        // the same 1% as the Rust replay cross-check, plus metre rounding.
+        return metres.isFinite && metres > 0 && abs(length - metres) <= 1 + metres * 0.01
+    }
+}
+
 struct RouteSummary: Equatable, Sendable {
     let coordinates: [GeoPoint]
     let distanceMeters: Double
     let durationSeconds: Double
     var estimateBasis: String? = nil
     var planID: String? = nil
+    var detourReview = false
     var minutes: Int {
         guard durationSeconds.isFinite, durationSeconds >= 0 else { return 1 }
         return max(1, Int(ceil(min(604800, durationSeconds) / 60)))
@@ -249,6 +296,9 @@ struct PassengerETA: Decodable, Sendable {
     let estimated_pickup_at_ms, pickup_band_earliest_ms, pickup_band_latest_ms, passenger_road_ms: Int64?
     let live_leg, live_basis: String?
     let live_arrival_at_ms, live_evaluated_at_ms: Int64?
+    // Optional binding on newer passenger servers. An older response can
+    // withdraw an estimate but cannot attribute a basis to a specific fix.
+    let live_fix_recorded_at_ms, live_valid_until_ms: Int64?
 
     func matches(_ ride: Ride) -> Bool {
         guard ride.id == trip_id, ride.serverRevision == trip_revision, queue_elapsed_ms >= 0 else { return false }
@@ -270,6 +320,13 @@ struct PassengerETA: Decodable, Sendable {
         let estimate = Date(timeIntervalSince1970: Double(arrival) / 1000)
         guard stamp >= fix.recordedAt, stamp <= now, estimate > now,
               estimate.timeIntervalSince(stamp) <= 86400 else { return nil }
+        if live_fix_recorded_at_ms != nil || live_valid_until_ms != nil {
+            guard let bound = live_fix_recorded_at_ms, let expiry = live_valid_until_ms,
+                  Date(timeIntervalSince1970: Double(bound) / 1000) == fix.recordedAt,
+                  expiry > evaluated, expiry <= arrival else { return nil }
+            let until = Date(timeIntervalSince1970: Double(expiry) / 1000)
+            guard now < until, until <= fix.validUntil else { return nil }
+        }
         return estimate
     }
 }

@@ -38,13 +38,14 @@ struct PassengerJourney: Encodable, Sendable {
     let pickup_stop: DirectedStop.Wire?
     let dropoff_stop: DirectedStop.Wire?
 
-    init(_ draft: TripDraft, release: SpectorMapRelease, directed: Bool = false) throws {
+    init(_ draft: TripDraft, release: SpectorMapRelease, directed: Bool = false, accessHash: String? = nil) throws {
         guard draft.isValid, draft.stops.isEmpty, let destination = draft.destination,
               release.contains(draft.pickup.point), release.contains(destination.point) else { throw RideError.invalidRoute }
         pickup = .init(draft.pickup.point); dropoff = .init(destination.point)
         if directed {
             guard let a = draft.pickup.directedStop, let b = destination.directedStop,
-                  a.selection_id != b.selection_id, a.access_sha256 == b.access_sha256 else { throw RideError.invalidRoute }
+                  a.selection_id != b.selection_id, a.access_sha256 == b.access_sha256,
+                  accessHash == nil || a.access_sha256 == accessHash else { throw RideError.invalidRoute }
             try a.validated(pickup: true, point: pickup.point, release: release)
             try b.validated(pickup: false, point: dropoff.point, release: release)
             pickup_stop = a.wire
@@ -75,6 +76,7 @@ struct PassengerSession: Decodable, Sendable {
         let version: String
         let graph_sha256: String
         let gazetteer_sha256: String
+        var access_sha256: String? = nil
     }
     let mode: String
     let api_version: Int
@@ -98,6 +100,7 @@ struct PassengerSession: Decodable, Sendable {
               !fares.contains(.premium), sandbox_enabled != true || driver_simulation_enabled,
               let map, map.version == release.version,
               map.graph_sha256 == release.manifest.graph_sha256,
+              map.access_sha256.map(SpectorMapRelease.fingerprint) ?? true,
               map.gazetteer_sha256 == release.manifest.gazetteer_sha256 else { throw RideError.serviceUnavailable }
     }
 }
@@ -112,6 +115,8 @@ struct PassengerConnection: Codable, Sendable {
     let release: SpectorMapRelease
     static let directedVersion = "directed-passenger-v1"
     var maps06: String? = nil
+    // Optional for older saved pairings. Rebound on session recovery.
+    var accessHash: String? = nil
     var maps06Enabled: Bool { maps06 == Self.directedVersion }
     // Stable for credential rotation, isolated across HTTPS origins and sessions.
     var localScope: String {
@@ -120,7 +125,8 @@ struct PassengerConnection: Codable, Sendable {
     static func validCode(_ value: String) -> Bool { SpectorMapRelease.fingerprint(value) }
     func validate() throws {
         guard try PassengerOrigin(origin.url.absoluteString) == origin,
-              Self.validCode(code), maps06 == nil || maps06Enabled, !fares.isEmpty, !fares.contains(.electric) else { throw RideError.serviceUnavailable }
+              Self.validCode(code), accessHash.map(SpectorMapRelease.fingerprint) ?? true,
+              maps06 == nil || maps06Enabled, !fares.isEmpty, !fares.contains(.electric) else { throw RideError.serviceUnavailable }
         try release.validate(origin: origin)
         // Do not reject an expired cached pairing here: keep connected mode so
         // an expired credential never silently downgrades to local demo.
@@ -133,7 +139,8 @@ struct PassengerConnection: Codable, Sendable {
         let release = try await SpectorMapRelease.discover(origin: origin)
         try session.validate(release: release)
         return .init(origin: origin, code: secret, sessionID: session.session_id,
-                     expires: session.expires, fares: session.fares, driverSimulationEnabled: session.driver_simulation_enabled, release: release, maps06: session.maps06)
+                     expires: session.expires, fares: session.fares, driverSimulationEnabled: session.driver_simulation_enabled, release: release, maps06: session.maps06,
+                     accessHash: session.map?.access_sha256)
     }
 }
 

@@ -33,7 +33,7 @@ for target in ['app','widget']:
     edge('build:'+target+':attributes','file:RideActivityAttributes.swift')
     for cfg in ('Debug','Release'):
         settings=obj('cfg:'+target+':'+cfg)[1]
-        assert 'MARKETING_VERSION = "0.6.0"' in settings and 'CURRENT_PROJECT_VERSION = "6"' in settings
+        assert 'MARKETING_VERSION = "0.9.0"' in settings and 'CURRENT_PROJECT_VERSION = "6"' in settings
         if target=='widget':
             assert 'APPLICATION_EXTENSION_API_ONLY = "YES"' in settings
             assert 'app.spector.passenger.RideActivity' in settings
@@ -75,6 +75,27 @@ print(f'PASS: verified {len(members)} immutable Spector atlas resources in the a
 edge('phase:app:resources','build:navigation')
 edge('build:navigation','file:SpectorNavigation')
 edge('phase:widget:resources','build:navigation',False)
+# Offline point-to-point planning belongs solely to the passenger app.
+edge('phase:app:resources','build:routing')
+edge('build:routing','file:SpectorRouting')
+edge('phase:widget:resources','build:routing',False)
+routing=root/'Spector/Resources/SpectorRouting'
+cities={r['id']:r for r in json.loads((root/'Spector/Resources/SpectorAtlas/atlas.json').read_text())['regions'] if r.get('graph_sha256')}
+assert set(cities)=={'uz-tashkent','sa-riyadh-ruh'}
+assert {f.name for f in routing.iterdir() if f.name!='.DS_Store'}=={'SHA256SUMS',*(city+'.sgr' for city in cities)}
+assert all(f.is_file() and not f.is_symlink() for f in routing.iterdir())
+route_hashes=[]
+for city,row in sorted(cities.items()):
+    graph=(routing/(city+'.sgr')).read_bytes()
+    assert 128<len(graph)<90*1024*1024 and graph[:8]==b'SPCTRT01'
+    assert graph[8:40].hex()==row['graph_sha256'] and graph[40:72].hex()==row['archive_sha256']
+    assert graph[72:88].rstrip(bytes(1)).decode()==city
+    digest=hashlib.sha256(graph).hexdigest()
+    assert f'"{city}": "{digest}"' in (root/'Spector/Core/AtlasRouting.swift').read_text()
+    route_hashes.append(digest+'  '+city+'.sgr')
+assert (routing/'SHA256SUMS').read_text().splitlines()==route_hashes
+del graph
+print('PASS: two offline route graphs bound to the app, city releases, and pinned digests.')
 edge('phase:app:resources','build:drive')
 edge('phase:widget:resources','build:drive',False)
 edge('build:drive','file:SpectorDrive')
@@ -222,7 +243,7 @@ for name in ['SpectorMark','SpectorMarkDark']:
     assert (resources/'Assets.xcassets'/f'{name}.imageset/mark.png').stat().st_size>0
 for name in ['03-white-wordmark.png','04-black-wordmark.png']:
     assert (root/'docs/brand-sources'/name).stat().st_size>0
-assert 'MARKETING_VERSION = "0.6.0"' in project and 'CURRENT_PROJECT_VERSION = "6"' in project
+assert 'MARKETING_VERSION = "0.9.0"' in project and 'CURRENT_PROJECT_VERSION = "6"' in project
 assert 'SpectorRootView(store: trip, location: location)' in (root/'Spector/App/SpectorApp.swift').read_text()
 assert 'ProgressiveMapBlur()' in (root/'Spector/Features/RideHomeView.swift').read_text()
 native=(root/'Spector/Design/NativeRidePresentation.swift').read_text()
@@ -234,7 +255,63 @@ assert '.interactiveDismissDisabled(true)' in native
 assert 'DragGesture' not in (root/'Spector/Features/RidePanel.swift').read_text()
 assert 'panelExpanded' not in (root/'Spector/Core/TripStore.swift').read_text()
 home=(root/'Spector/Features/RideHomeView.swift').read_text()
-assert home.count('Map(position:')==1 and 'NativeRidePresentation(' in home
+assert 'ConnectedPassengerMap(' in home and 'NativeRidePresentation(' in home
+for path in root.glob('Spector/**/*.swift'):
+    assert not re.search(r'import (?:MapKit|GoogleMaps)|\b(?:MKMapView|MKDirections|MKLocalSearch|MapReader|GMSMapView|Map)\s*\(',path.read_text()),path
+edge('phase:app:resources','build:vision')
+edge('phase:widget:resources','build:vision',False)
+edge('build:vision','file:SpectorVision')
+vision=root/'Spector/Resources/SpectorVision'
+display=json.loads((vision/'display.json').read_bytes())
+assert display['base_atlas_sha256']==members['atlas.json']
+assert hashlib.sha256((vision/'display.json').read_bytes()).hexdigest() in (root/'Spector/Core/AtlasCatalog.swift').read_text()
+assert len(display['files'])==28
+for path,digest in display['files'].items():
+    assert hashlib.sha256((vision/path).read_bytes()).hexdigest()==digest
+detail=vision/'extension'
+manifest=(detail/'extension.json').read_bytes()
+assert hashlib.sha256(manifest).hexdigest() in (root/'Spector/Core/AtlasCatalog.swift').read_text()
+extension=json.loads(manifest)
+assert extension['schema']=='spector.maps.extension.v1'
+assert extension['display_sha256']==hashlib.sha256((vision/'display.json').read_bytes()).hexdigest()
+assert extension['catalog_sha256'] in (root/'Spector/Core/AtlasCatalog.swift').read_text()
+assert extension['regions']=={key:key+'.json' for key in ['sa-riyadh-ruh','uz-tashkent']}
+assert set(extension['files'])==set(extension['regions'].values())|{
+    'icons/sprite.json','icons/sprite.png','icons/sprite@2x.json','icons/sprite@2x.png'}
+for path,digest in extension['files'].items():
+    assert not (detail/path).is_symlink() and hashlib.sha256((detail/path).read_bytes()).hexdigest()==digest
+allowed=set(display['files'])|{'display.json','extension/extension.json'}|{'extension/'+p for p in extension['files']}
+for city in ("sa-riyadh-ruh","uz-tashkent"):
+    filename = "road-labels/" + city + ".json"
+    labels = (vision/filename).read_bytes()
+    assert hashlib.sha256(labels).hexdigest() in (root/"Spector/Core/AtlasRoadLabels.swift").read_text()
+    assert json.loads(labels)["graph_sha256"] == cities[city]["graph_sha256"]
+    allowed.add(filename)
+    filename = "motorcar/" + city + ".json"
+    rules = (vision/filename).read_bytes()
+    assert not (vision/filename).is_symlink()
+    assert hashlib.sha256(rules).hexdigest() in (root/"Spector/Core/AtlasMotorcarPolicy.swift").read_text()
+    assert json.loads(rules)["graph_sha256"] == cities[city]["graph_sha256"]
+    assert json.loads(rules)["archive_sha256"] == cities[city]["archive_sha256"]
+    allowed.add(filename)
+assert {p.relative_to(vision).as_posix() for p in vision.rglob('*') if p.is_file() and p.name!='.DS_Store'}==allowed
+edge('phase:app:resources','build:places')
+edge('build:places','file:SpectorPlaces')
+edge('phase:widget:resources','build:places',False)
+places = resources/'SpectorPlaces'
+assert {f.name for f in places.iterdir() if f.name != '.DS_Store'} == {'footprints.json'}
+assert not (places/'footprints.json').is_symlink()
+hints = (places/'footprints.json').read_bytes()
+assert hashlib.sha256(hints).hexdigest() in (root/'Spector/Core/AtlasCards.swift').read_text()
+links = json.loads(hints)
+assert links['schema'] == 1 and links['atlas'] == members['atlas.json']
+assert set(links['regions']) == set(cities)
+for region, area in links['regions'].items():
+    assert area['archive'] == cities[region]['archive_sha256']
+    children = [child for group in area['groups'].values() for child in group]
+    assert len(set(children)) == len(children) and not set(children).intersection(area['groups'])
+print('PASS: place links and release hashes, main target only.')
+print('PASS: 28 Vision styles, pinned display and city extension, no third-party map entry point.')
 design=(root/'Spector/Design/DesignSystem.swift').read_text()
 assert '#available(iOS 26.0, *)' in design and '.glassEffect(.regular.interactive(), in: Circle())' in design
 for source in ['HomePanel.swift','RidePanel.swift','ActiveRidePanel.swift','BookingReviewView.swift','BookingOptions.swift']:
@@ -248,6 +325,29 @@ assert 'SettingsNotice.current' in settings and 'notices.count' in settings
 privacy=plistlib.loads((resources/'PrivacyInfo.xcprivacy').read_bytes()); assert privacy['NSPrivacyTracking'] is False
 rows=[line.split('\t') for line in (root/'scripts/localizations.tsv').read_text().splitlines() if line]
 keys={x[0] for x in rows}; assert len(keys)==len(rows)
+# Optional regional storage stays in the application target. Never ship the stand.
+for name in ('Core/AtlasOfflineVault', 'Core/AtlasOfflineModel', 'Core/AtlasPackPolicy',
+             'Core/AtlasPackArchive', 'Core/AtlasPackClient', 'Features/AtlasOfflineView'):
+    ref='build:Spector/'+name+'.swift'
+    edge('phase:app:sources',ref)
+    edge('phase:widget:sources',ref,False)
+for cfg in ('Debug','Release'):
+    assert '$(inherited) -lz' in obj('cfg:app:'+cfg)[1]
+reasons={item['NSPrivacyAccessedAPIType']:set(item['NSPrivacyAccessedAPITypeReasons']) for item in privacy['NSPrivacyAccessedAPITypes']}
+assert {'E174.1','85F4.1'} <= reasons['NSPrivacyAccessedAPICategoryDiskSpace']
+assert {'C617.1','3B52.1'} <= reasons['NSPrivacyAccessedAPICategoryFileTimestamp']
+assert not (resources/'SpectorVision/stand.json').exists()
+assert not list(resources.rglob('offline.zip'))
+offline={row[0] for row in rows if row[0].startswith('offline.')}
+for key,*translations in rows:
+    if key in offline:
+        assert len(translations)==3 and all(t and t!=key for t in translations)
+        assert len({tuple(sorted(re.findall(r'\{\w+\}',t))) for t in translations})==1, key
+for symbol in ['offline.source','offline.title','offline.explore','offline.saved','offline.import','offline.remove',
+               'offline.error.catalog','offline.error.integrity','offline.error.storage','offline.error.network',
+               'offline.error.list','offline.error.space']:
+    assert symbol in offline,symbol
+print('PASS: offline map components, privacy entries and', len(offline), 'localized strings.')
 for n,lang in enumerate(('en','ru','ar'),1):
     path=resources/f'{lang}.lproj/Localizable.strings'; text=path.read_text(); found=dict(re.findall(r'^"([^"\n]+)" = "(.*)";$',text,re.M)); assert set(found)==keys,(lang,keys-set(found))
     assert all(found[r[0]]==r[n] for r in rows),lang
@@ -275,8 +375,18 @@ assert all(f'{k}: CGFloat = {v}' in design for k,v in [('compact',28),('card',36
 
 # Carefully limit matching to localization families to avoid SF Symbols/product IDs.
 pattern=re.compile(r'"((?:home|plan|pin|activity|active|common|map|panel|address|location|fare|route|payment|preferences|preference|order|ride\.phase|safety|profile|settings|appearance|language|history|privacy|support|backend|demo|error|booking)\.[A-Za-z][\w.]*)"')
-ignore={'map.mbtiles','home.category.','map.layers.3d','location.fill','location.slash','location.circle.fill','fare.','address.','fare.standard','fare.comfort','fare.business','preference.','ride.phase.','appearance.','ride.map','ride.book','settings.root','settings.open','booking.panel','booking.destination','booking.reverse','booking.addStop','booking.fareDetails','booking.payment','booking.wishes','booking.search','booking.addressError','booking.reviewScreen','booking.submissionError','booking.confirm','booking.refreshOffer','booking.activeStatus','booking.checkoutAction'}
+ignore={'map.fill','map.mbtiles','home.category.','map.layers.3d','location.fill','location.slash','location.circle.fill','fare.','address.','fare.standard','fare.comfort','fare.business','preference.','ride.phase.','appearance.','ride.map','ride.book','settings.root','settings.open','booking.panel','booking.destination','booking.reverse','booking.addStop','booking.fareDetails','booking.payment','booking.wishes','booking.search','booking.addressError','booking.reviewScreen','booking.submissionError','booking.confirm','booking.refreshOffer','booking.activeStatus','booking.checkoutAction'}
+# These are identifiers passed through the shared taxi tool button.
+ignore.update({'address.atlas.nearby','address.atlas.favorites'})
 missing=set()
+for path in root.glob('Spector/Features/*.swift'):
+    for key in re.findall(r'"((?:near|favorites|passengerDiscovery)\.[a-zA-Z][\w.]*)"',path.read_text()):
+        if key not in keys: missing.add(key)
+for kind in ('all','coffee','food','hotel','fuel','pharmacy','worship','airport','shopping','health','transport','bank','park'):
+    assert 'near.' + kind in keys
+for name in ('AtlasSpelling','AtlasDiscovery','AtlasDiscoveryView','AtlasFavorites','AtlasFavoritesView','PassengerDiscovery'):
+    assert '/' + name + '.swift' in project, name
+
 for phase in ['searching','assigned','arrived','inProgress','completed','cancelled']:
     assert 'ride.phase.'+phase in keys
     if phase not in ('searching','cancelled'): assert 'active.next.'+phase in keys
@@ -317,6 +427,68 @@ for trip in package['scenarios']:
 for lang in ('en','ru','ar'):
     assert 'NSLocationWhenInUseUsageDescription' in (resources/(lang+'.lproj')/'InfoPlist.strings').read_text()
 assert 'UIBackgroundModes' not in info and 'NSLocationAlways' not in project
+for name in ("AtlasRoadDetails","AtlasJourneyPanel","SpectorAtlasBrowser"):
+    path=root/"Spector/Features"/(name+".swift")
+    for k in re.findall(r'"(road\.[a-zA-Z]+)"',path.read_text()):
+        if k != 'road.lanes':  # SF Symbol
+            assert k in keys,(path,k)
+for problem in ("tooClose","unavailable","outsideCoverage","noRoad","noRoute","budget","testFailed"):
+    assert "journey.error."+problem in keys
+preview=(root/"Spector/Core/AtlasMotorcarPreview.swift").read_text()
+assert preview.startswith("#if DEBUG") and preview.strip().endswith("#endif")
+assert not any(x in preview for x in ("/v1/mobile/", "PassengerConnection", "Authorization", "https://"))
+assert "regional-motorcar-mapped-v2" in preview and "geometry_complete" in preview
+guide=(root/"Spector/Features/AtlasGuideController.swift").read_text()
+assert "requestWhenInUseAuthorization()" in guide and "stopUpdatingLocation()" in guide
+assert not any(token in guide for token in ("requestAlwaysAuthorization", "URLSession", "PassengerConnection", "FieldRecorder"))
+for path in (root/"Spector").glob("*/*.swift"):
+    for key in re.findall(r'"(guide\.[a-zA-Z][\w.]*)"',path.read_text()):
+        assert key.endswith(".") or key in keys,(path,key)
+for state in "locating calculating tracking uncertain deviating recalculating arrived outside noRoad noRoute unavailable denied paused".split():
+    assert "guide.state."+state in keys
+for turn in "depart straight slight_left left sharp_left slight_right right sharp_right roundabout exit_roundabout arrive".split():
+    assert "guide.turn."+turn in keys
+for row in rows:
+    if row[0].startswith("guide."):
+        import string
+        fields=[sorted(name for _, name, _, _ in string.Formatter().parse(t) if name) for t in row[1:]]
+        assert fields[0]==fields[1]==fields[2],row
+# Product 10. Verify copy and the map disclosure are in the app target.
+assert '/AtlasCoverageView.swift' in project
+assert 'AtlasCoverageView(' in (root/'Spector/Features/SpectorAtlasBrowser.swift').read_text()
+for path in (root/'Spector').rglob('*.swift'):
+    source = re.sub(r'\.accessibilityIdentifier\("[^"]*"\)', '', path.read_text())
+    for key in re.findall(r'"(coverage\.[a-zA-Z][\w.]*)"', source):
+        if key not in keys: missing.add(key)
+for code in ["en", "ar", "ru", "uz-Latn", "uz-Cyrl"]:
+    assert "atlas.lang." + code in keys
+for region_id in ["sa-national", "sa-riyadh-ruh", "uz-tashkent"]:
+    assert "atlas." + region_id in keys
+# Product 08. The anonymous regional feed belongs to opted-in Debug sessions.
+for name in ("AtlasArrivalClock", "AtlasTraffic", "AtlasTrafficStore", "AtlasArrivalPreview", "SpectorTrafficOverlay"):
+    assert "/" + name + ".swift" in project, name
+for path in (root/'Spector').rglob('*.swift'):
+    for key in re.findall(r'"((?:traffic|flowPaint)\.[A-Za-z][\w.]*)"', path.read_text()):
+        if key not in keys and key not in ('traffic.bin',): missing.add(key)
+for kind in ('flowing', 'slow', 'heavy', 'closed'):
+    assert 'flowPaint.' + kind in keys
+traffic_client = (root/'Spector/Core/AtlasTrafficStore.swift').read_text()
+assert '#if DEBUG' in traffic_client.split('struct AtlasTrafficPreview')[0]
+assert 'SPECTOR_TRAFFIC_ORIGIN' in traffic_client and 'PassengerNoRedirect()' in traffic_client
+assert '.ephemeral' in traffic_client and 'httpShouldHandleCookies = false' in traffic_client
+for forbidden in ('/v1/traffic/', 'Authorization', 'PassengerConnection', 'GeoPoint', 'UserDefaults'):
+    assert forbidden not in traffic_client, forbidden
+assert project.count('INFOPLIST_KEY_NSLocalNetworkUsageDescription') == 1
+# Product 07. Check localized taxi copy separately from UI automation IDs.
+for path in (root/'Spector').rglob('*.swift'):
+    source = re.sub(r'\.accessibilityIdentifier\("taxi\.[^"]*"', '', path.read_text())
+    for k in re.findall(r'"(taxi\.[a-zA-Z][\w.]*)"', source):
+        if k not in keys: missing.add(k)
+for name in ("AtlasTaxiTransfer", "AtlasTaxiReview"):
+    assert "/" + name + ".swift" in project, name
+assert 'store.applyTaxiTransfer(transfer)' in (root/'Spector/Features/AtlasTaxiReview.swift').read_text()
+assert 'store.confirmBooking(' not in (root/'Spector/Features/AtlasTaxiReview.swift').read_text()
+assert 'guard canRead, acceptsTaxiTransfer(transfer)' in store
 assert not missing,f'Missing or ambiguous localization keys: {missing}'
 # Stage 02: one explicit copy catalog in both app and Live Activity.
 edge('phase:widget:sources','build:widget:copy')
@@ -325,7 +497,10 @@ assert 'SpectorCopy.text(key, language: language)' in widget
 address=(root/'Spector/Features/AddressSearchView.swift').read_text()
 assert 'SpectorSurfaceCard {' in address and 'SpectorPlaceRow(' in address
 assert 'address.query.clear' in address and 'address.search.status' in address
-assert 'try Task.checkCancellation()' in address and 'guard trimmedQuery == input' in address
+assert 'try Task.checkCancellation()' in address and 'guard key == searchKey, !committed' in address
+assert '.init(input: trimmedQuery, fields: fields, scope: passengerScope, point: startPoint' in address
+assert 'case .results(let key, let results, let correction) where key == searchKey' in address
+assert 'scope.accepts(stop)' in address and 'scope.current(store.connection' in address
 assert 'if let onPick { error = onPick(place) }' in address
 assert 'searchFocused = false' in address and 'store.clearDestination()' in address
 assert 'Capsule()' in catalog and 'SpectorSurfaceCard {' in catalog

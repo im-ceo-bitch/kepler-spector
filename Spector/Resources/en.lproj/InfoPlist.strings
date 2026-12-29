@@ -1,1 +1,2 @@
-"NSLocationWhenInUseUsageDescription" = "Spector uses your location for pickup or map centering on request, and for local test trips only after you start recording.";
+"NSLocationWhenInUseUsageDescription" = "Spector uses your location to guide you while the app is open, find places nearby, center the map and choose a route start or taxi pickup. Test trips are recorded locally only if you start recording.";
+"NSLocalNetworkUsageDescription" = "Spector can connect to the Maps test server you choose on this network to check routes and road conditions.";

@@ -88,12 +88,17 @@ final class DriveSession: ObservableObject {
     @Published private(set) var manualSignal = 0
     private(set) var generation: UInt = 0
     private(set) var motion = DriveMotion()
-    private let audio = DriveSound()
+    // One verified directory for the lifetime of this session, including
+    // restarts, sound reactivation and asynchronous vehicle changes.
+    let resources: URL?
+    private let audio: DriveSound
     private var covered = false
     private var last: CFTimeInterval?
     private var nextUpdate: CFTimeInterval = 0
 
-    init() {
+    init(resources: URL? = DriveAssets.defaultDirectory) {
+        self.resources = resources
+        self.audio = DriveSound(resources: resources)
         hud.rpm = Int(motion.rpm.rounded())
     }
 
@@ -286,7 +291,7 @@ private final class DriveSurface: MTKView {
             if let renderer = self.renderer {
                 ok = await renderer.select(model)
             } else {
-                let scene = await DriveRenderer.prepare(in: self, model: model)
+                let scene = await DriveRenderer.prepare(in: self, model: model, resources: self.session?.resources)
                 guard !Task.isCancelled else { return }
                 self.renderer = scene
                 ok = scene != nil
@@ -612,13 +617,20 @@ struct SpectorDriveGame: View {
     @EnvironmentObject private var preferences: AppPreferences
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.accessibilityReduceTransparency) private var opaque
-    @StateObject private var session = DriveSession()
+    @StateObject private var session: DriveSession
     @State private var showSources = false
     @State private var loadedModel: DriveVehicle?
     @State private var confirmRestart = false
     @State private var pendingChoice: DriveVehicle?
     @State private var showHelp = false
     @State private var recentlyPassed = false
+
+    init(resources: URL, active: Bool, deck: DriveDeck, fail: @escaping () -> Void) {
+        self.active = active
+        self.deck = deck
+        self.fail = fail
+        _session = StateObject(wrappedValue: DriveSession(resources: resources))
+    }
 
     private var loaded: Bool { loadedModel == session.selected }
     private var stopped: Bool { session.paused || session.done }

@@ -95,7 +95,7 @@ history.share	Share reference	Поделиться номером	مشاركة �
 history.noReceipt	This is not a payment receipt. No transaction was made.	Это не платёжный чек. Транзакция не совершалась.	هذا ليس إيصال دفع. لم تُجرَ أي معاملة.
 history.details	Trip details	Детали поездки	تفاصيل الرحلة
 privacy.location	Location is requested only when you choose to use it. Background tracking is not enabled.	Геолокация запрашивается только по Вашему действию. Фоновое отслеживание не включено.	يُطلب الموقع فقط عندما تختار استخدامه. لا يعمل التتبع في الخلفية.
-privacy.backend	Local demo uses Apple Maps. Paired sandbox sends search text and selected trip coordinates to your Spector HTTPS origin. Pairing is stored on this device only.	Локальное демо использует Apple Maps. Подключённый sandbox передаёт поисковый текст и выбранные координаты поездки на твой HTTPS-адрес Spector. Код сессии хранится только на устройстве.	يستخدم العرض المحلي خرائط Apple. ترسل البيئة المقترنة نص البحث وإحداثيات الرحلة المختارة إلى عنوان HTTPS الخاص بسبيكتور. يُحفظ رمز الاقتران على هذا الجهاز فقط.
+privacy.backend	Spector Maps uses regional map data. When connected to the passenger service, your searches and selected trip coordinates are sent to the configured Spector server over HTTPS. The pairing code is stored on this device.	Карты Spector используют данные регионов. При подключении к пассажирскому сервису запросы поиска и координаты поездки передаются по HTTPS на указанный сервер Spector. Код подключения хранится на этом устройстве.	تستخدم خرائط سبيكتور بيانات المناطق. عند الاتصال بخدمة الركاب، تُرسل طلبات البحث وإحداثيات الرحلة المحددة إلى خادم سبيكتور المختار عبر HTTPS. يُحفظ رمز الاتصال على هذا الجهاز.
 support.demo	Live customer support is not connected in this sandbox.	Поддержка клиентов в этой тестовой версии не подключена.	دعم العملاء المباشر غير متصل في هذه البيئة التجريبية.
 support.emergency	Do not use this demo to request emergency assistance.	Не используйте демо для запроса экстренной помощи.	لا تستخدم هذا الإصدار التجريبي لطلب المساعدة الطارئة.
 backend.title	Backend diagnostics	Диагностика бэкенда	تشخيص الخادم
@@ -268,23 +268,23 @@ address.clearSearch	Clear search	Очистить поиск	مسح البحث
 address.quickActions	Quick actions	Быстрые действия	إجراءات سريعة
 address.searching	Searching addresses…	Ищем адреса…	جارٍ البحث عن العناوين…
 map.spectorPreview	Spector Maps preview	Просмотр Spector Maps	معاينة خرائط سبيكتور
-map.spectorUnavailable	Spector Maps unavailable. Retry when connected.	Spector Maps недоступны. Повтори при подключении.	خرائط سبيكتور غير متاحة. أعد المحاولة عند الاتصال.
+map.spectorUnavailable	Spector Maps is unavailable. Check your connection and try again.	Карты Spector недоступны. Проверьте подключение и повторите попытку.	خرائط سبيكتور غير متاحة. تحقق من اتصالك وحاول مجددًا.
 map.labelsUnavailable	Map labels unavailable	Подписи карты недоступны	تسميات الخريطة غير متاحة
 backend.sandbox	Spector Sandbox	Spector Sandbox	بيئة سبيكتور التجريبية
 backend.sandboxNotice	Connected sandbox · no real transport or payment	Серверный sandbox · без реальной поездки и оплаты	بيئة خادم تجريبية · لا نقل أو دفع حقيقي
-backend.localDemo	Local demo · Apple Maps	Локальное демо · Apple Maps	عرض محلي · خرائط Apple
+backend.localDemo	Local test mode	Локальный тестовый режим	وضع الاختبار المحلي
 backend.origin	Passenger origin	Адрес пассажирского API	عنوان واجهة الركاب
 backend.mapVersion	Map release	Релиз карт	إصدار الخرائط
 backend.expires	Pairing expires	Срок действия сессии	انتهاء صلاحية الاقتران
 backend.pairingExpired	Passenger pairing expired or invalid. Renew in diagnostics.	Сессия недействительна или истекла. Обнови код в диагностике.	انتهت صلاحية اقتران الراكب أو أنه غير صالح. جدده في التشخيص.
 backend.secureUnavailable	Secure session storage is unavailable. Unlock the device and retry.	Защищённое хранилище недоступно. Разблокируй устройство и повтори.	التخزين الآمن للجلسة غير متاح. افتح قفل الجهاز وأعد المحاولة.
-backend.pairingNotice	Use your dedicated HTTPS passenger origin. Paired mode uses Spector Maps and the Rust sandbox; Apple Maps is local demo only.	Укажи выделенный HTTPS-адрес пассажирского API. В подключённом режиме используются Spector Maps и Rust sandbox; Apple Maps — только в локальном демо.	استخدم عنوان HTTPS المخصص للركاب. يستخدم الوضع المقترن خرائط سبيكتور وخادم Rust التجريبي؛ خرائط Apple للعرض المحلي فقط.
+backend.pairingNotice	Enter the HTTPS address provided by your operator. Test rides use Spector Maps and do not dispatch a real vehicle.	Укажите HTTPS-адрес от оператора. Для тестовых поездок используются карты Spector. Реальная машина не приедет.	أدخل عنوان HTTPS الذي يقدمه المشغل. تستخدم الرحلات التجريبية خرائط سبيكتور ولا تُرسل سيارة حقيقية.
 backend.code	Passenger pairing code	Код пассажирской сессии	رمز اقتران الراكب
 backend.codeNotice	Use only the private passenger code, not an operator key. Rotation must use the same session. Disconnect requires a verified absence of an active ride.	Только приватный пассажирский код, не ключ оператора. Обновление — для той же сессии. Отключение возможно лишь после проверки отсутствия активного заказа.	استخدم رمز الراكب الخاص فقط وليس مفتاح المشغل. يجب أن يستخدم التجديد الجلسة نفسها. يتطلب الفصل التحقق من عدم وجود رحلة نشطة.
 backend.connect	Connect to Spector	Подключить Spector	الاتصال بسبيكتور
 backend.rotate	Renew pairing	Обновить сессию	تجديد الاقتران
 backend.disconnect	Disconnect	Отключить	قطع الاتصال
-backend.disconnectQuestion	Disconnect and return to the isolated local demo after restart?	Отключить сессию и после перезапуска вернуться к отдельному демо?	قطع الاتصال والعودة إلى العرض المحلي المعزول بعد إعادة التشغيل؟
+backend.disconnectQuestion	Disconnect the passenger service and return to Spector Maps after restarting the app?	Отключить пассажирский сервис и вернуться к картам Spector после перезапуска приложения?	هل تريد فصل خدمة الركاب والعودة إلى خرائط سبيكتور بعد إعادة تشغيل التطبيق؟
 backend.restart	Connection saved. Close and reopen Spector to apply it.	Подключение сохранено. Закрой и снова открой Spector, чтобы применить.	تم حفظ الاتصال. أغلق سبيكتور وافتحه مجددًا لتطبيقه.
 backend.pickupRequired	Choose pickup point	Выбери точку подачи	اختر نقطة الالتقاء
 backend.pickupETAUnknown	Pickup ETA unavailable	Время подачи неизвестно	وقت الوصول للالتقاء غير متاح
@@ -409,7 +409,7 @@ pin.approachUnknown	Vehicle access is unclear	Подъезд машины не �
 pin.reviewNeeded	Choose another stop	Выбери другой вариант	اختر نقطة توقف أخرى
 active.approachRoute	Route to your pickup	Маршрут подачи к месту посадки	مسار السيارة إلى نقطة الركوب
 launch.title	Spector Maps	Карты Spector	خرائط سبيكتور
-launch.detail	Explore the offline map. Connect to the passenger service to request a ride.	Открой карту без интернета. Для заказа поездки подключись к пассажирскому сервису.	استكشف الخريطة دون إنترنت. اتصل بخدمة الركاب لطلب رحلة.
+launch.detail	Explore the map without an account. Connect to your operator for test rides.	Карта доступна без аккаунта. Для тестовых поездок подключитесь к оператору.	تصفّح الخريطة دون حساب. اتصل بالمشغل لتجربة خدمة الرحلات.
 launch.pairingDetail	The server is preselected. Use the passenger code provided by your operator to enable the test ride service.	Адрес сервера уже указан. Для тестовых поездок введи пассажирский код, выданный оператором.	تم تحديد الخادم مسبقًا. استخدم رمز الراكب الذي يقدمه المشغل لتفعيل خدمة الرحلات التجريبية.
 atlas.title	Spector Maps	Карты Spector	خرائط سبيكتور
 atlas.open	Explore map	Открыть карту	استكشاف الخريطة
@@ -590,6 +590,320 @@ drive.gas	Gas	Газ	تسارع
 drive.finish	Finish	Финиш	نهاية الطريق
 drive.resume	Resume	Продолжить	متابعة
 drive.reset	Drive again	Начать заново	ابدأ من جديد
+journey.open	Plan a route	Маршрут	تخطيط مسار
+journey.begin	Find a place or tap the map	Найди место или нажми на карту	ابحث عن مكان أو اضغط على الخريطة
+journey.from	From here	Отсюда	من هنا
+journey.to	To here	Сюда	إلى هنا
+journey.pickStart	Choose a starting point	Выбери точку отправления	اختر نقطة الانطلاق
+journey.pickEnd	Choose a destination	Выбери, куда ехать	اختر الوجهة
+journey.swap	Swap start and destination	Поменять точки местами	تبديل نقطتي الانطلاق والوصول
+journey.clear	Clear route	Сбросить маршрут	مسح المسار
+journey.door	Selected entrance	Выбранный вход	المدخل المحدد
+journey.fit	Show entire route	Показать весь маршрут	عرض المسار بالكامل
+journey.calculating	Finding a route…	Строим маршрут…	جارٍ حساب المسار…
+journey.estimate	Offline estimate without traffic	Примерное время без учёта пробок	وقت تقديري دون احتساب الازدحام
+journey.gaps	Distance to road at start / end	До дороги в начале / конце	المسافة إلى الطريق عند البداية / النهاية
+journey.error.tooClose	Choose points at least 15 m apart.	Выбери точки на расстоянии хотя бы 15 м друг от друга.	اختر نقطتين تفصل بينهما مسافة ١٥ مترًا على الأقل.
+journey.error.unavailable	The local road data could not be read.	Не удалось открыть данные дорог.	تعذرت قراءة بيانات الطرق المحلية.
+journey.error.outsideCoverage	No connected road data for these points yet.	Для этих точек пока нет связной сети дорог.	لا تتوفر بعد شبكة طرق متصلة بين هاتين النقطتين.
+journey.error.noRoad	Try a point closer to a road.	Перенеси точку ближе к дороге.	اختر نقطة أقرب إلى الطريق.
+journey.error.noRoute	No driving route found. Try another entrance.	Не удалось найти проезд. Попробуй другой вход.	تعذر إيجاد مسار بالسيارة. جرّب مدخلًا آخر.
+journey.error.budget	Try a shorter route.	Попробуй более короткий маршрут.	جرّب مسارًا أقصر.
+journey.browse	Choose in Spector Maps	Выбрать в Spector Maps	اختر في خرائط Spector
+journey.verifyStart	Check pickup point	Проверить точку посадки	التحقق من نقطة الركوب
+journey.verifyEnd	Check destination	Проверить точку назначения	التحقق من الوجهة
+journey.outside	Outside the service area	Вне зоны заказа	خارج نطاق الخدمة
+journey.overview	Road coverage is limited to the Riyadh area.	Дороги для расчёта доступны в районе Эр-Рияда.	تقتصر تغطية المسارات على منطقة الرياض.
+journey.priority	Route preference	Выбор маршрута	تفضيل المسار
+journey.time	By time	По времени	حسب الوقت
+journey.distance	By distance	По расстоянию	حسب المسافة
+map.mode.standard	Standard	Обычный	عادي
+map.mode.driving	Driving	За рулём	أثناء القيادة
+map.theme.system	Automatic	Автоматически	تلقائي
+map.theme.day	Day	День	نهار
+map.theme.night	Night	Ночь	ليل
+map.appearance	Map appearance	Вид карты	مظهر الخريطة
+map.source.preview	Spector test server	Тестовый сервер Spector	خادم سبيكتور التجريبي
+map.source.bundled	Built-in Spector map	Встроенная карта Spector	خريطة سبيكتور المدمجة
+map.mode.unavailable	This map version only supports the standard view.	Этот выпуск карты поддерживает только обычный вид.	يدعم هذا الإصدار من الخريطة العرض العادي فقط.
+map.theme.noNight	Night view isn’t available for this map yet.	Для этой карты ночной вид пока недоступен.	العرض الليلي غير متاح لهذه الخريطة حتى الآن.
+drive.download	Download game	Загрузить игру	تنزيل اللعبة
+drive.optional	The game downloads separately. You can request a ride without it.	Игра загружается отдельно. Для заказа она не нужна.	يمكنك تنزيل اللعبة بشكل منفصل. لست بحاجة إليها لطلب رحلة.
+address.byParts	Search by address fields	Поиск по частям адреса	البحث حسب تفاصيل العنوان
+address.exactHelp	Fill in one or more fields as shown on the map. Only places matching every field will appear.	Заполните одно или несколько полей как на карте. Появятся только места, где совпали все указанные части адреса.	أدخل حقلًا واحدًا أو أكثر كما يظهر على الخريطة. ستظهر فقط الأماكن المطابقة لجميع الحقول التي أدخلتها.
+address.fieldCity	City or town	Город или посёлок	المدينة أو البلدة
+address.fieldDistrict	District	Район	الحي
+address.fieldStreet	Street	Улица	الشارع
+address.fieldHouse	Building number	Номер дома	رقم المبنى
+address.fieldInvalid	Check your entry. Use a building number without spaces, punctuation or a unit number.	Проверьте введённые данные. Номер дома укажите без пробелов, знаков и номера квартиры.	تحقّق من البيانات. أدخل رقم المبنى دون مسافات أو علامات ترقيم أو رقم الوحدة.
+address.houseDigits	Enter the building number using digits only.	В номере дома допустимы только цифры.	أدخل رقم المبنى بالأرقام فقط.
+address.exactSearch	Find on map	Найти на карте	البحث على الخريطة
+address.exactEmpty	No place matches all fields. Check the spelling or clear a field.	Нет адресов с полным совпадением. Проверьте написание или очистите одно из полей.	لا يوجد مكان يطابق جميع الحقول. راجع الإملاء أو امسح أحد الحقول.
+address.approximate	Possible match	Возможное совпадение	تطابق محتمل
+address.mapped	Address on the map	Адрес на карте	عنوان على الخريطة
+address.streetOnly	Street · check the pin	Улица · проверьте метку	شارع · تحقّق من الدبوس
+address.areaOnly	Area · check the pin	Местность · проверьте метку	منطقة · تحقّق من الدبوس
+address.distanceM	%.0f m from search center	%.0f м от центра поиска	على بُعد %.0f م من مركز البحث
+address.distanceKm	%.1f km from search center	%.1f км от центра поиска	على بُعد %.1f كم من مركز البحث
+addressBook.all	All	Все	الكل
+addressBook.cities	Cities & towns	Города	المدن والبلدات
+addressBook.areas	Districts & areas	Районы и местности	الأحياء والمناطق
+addressBook.streets	Streets	Улицы	الشوارع
+addressBook.houses	Buildings	Дома	المباني
+addressBook.area	Area	Местность	منطقة
+addressBook.more	Show more	Показать ещё	عرض المزيد
+addressBook.overview	This map shows towns and cities. Street and building details are available on the Riyadh map.	Здесь показаны населённые пункты. Улицы и дома доступны на карте Эр-Рияда.	تعرض هذه الخريطة المدن والبلدات. تتوفر تفاصيل الشوارع والمباني على خريطة الرياض.
+addressBook.areaHint	Select a name to see it on the map. Streets are listed within 3 km of its marker. District boundaries are unavailable.	Нажми на название, чтобы увидеть место на карте. Улицы показаны в радиусе 3 км от метки. Данных о границах района нет.	اختر اسمًا لرؤية الموقع على الخريطة. تظهر الشوارع ضمن ٣ كم من العلامة. حدود الأحياء غير متوفرة.
+addressBook.houseHint	Only mapped street and building numbers appear here. Enter the full number, including any letter.	Здесь показаны только дома с улицей и номером на карте. Введи номер целиком, включая букву.	تظهر هنا المباني التي لها شارع ورقم على الخريطة فقط. أدخل الرقم كاملًا مع الحرف إن وُجد.
+addressBook.noHouse	No matching building on this map. Check the street and number or choose a point on the map.	На карте нет подходящего дома. Проверь улицу и номер или выбери точку на карте.	لم يُعثر على مبنى مطابق. تحقّق من الشارع والرقم أو اختر نقطة على الخريطة.
+addressBook.radius	Within 3 km	В радиусе 3 км	ضمن ٣ كم
+addressBook.nearStreets	Streets within 3 km	Улицы в радиусе 3 км	الشوارع ضمن ٣ كم
+addressBook.streetHouses	Buildings on this street	Дома на этой улице	المباني في هذا الشارع
+addressBook.incomplete	No complete street address is linked to this point.	У этой точки нет полного адреса с улицей и номером дома.	لا يوجد عنوان كامل مرتبط بهذه النقطة يتضمن اسم الشارع ورقم المبنى.
+addressBook.reference	Nearby landmark · straight-line distance	Ориентир рядом · по прямой	معلم قريب · مسافة مباشرة
+atlas.contact.phone	Phone	Телефон	الهاتف
+atlas.contact.website	Website	Сайт	الموقع الإلكتروني
+atlas.contact.hours	Listed hours	Часы работы по справочнику	أوقات العمل حسب الدليل
+atlas.contact.allDay	24 hours a day	Круглосуточно	على مدار الساعة
+atlas.contact.closed	closed	выходной	مغلق
+atlas.contact.call	Call	Позвонить	اتصال
+atlas.contact.open	Open website	Открыть сайт	فتح الموقع
+atlas.contact.dialPrompt	Call this number?	Позвонить по этому номеру?	هل تريد الاتصال بهذا الرقم؟
+atlas.contact.sitePrompt	Open this external website?	Открыть внешний сайт?	هل تريد فتح هذا الموقع الخارجي؟
+atlas.contact.copy	Copy	Скопировать	نسخ
+atlas.contact.copied	Copied	Скопировано	تم النسخ
+atlas.contact.copyOnly	HTTP link · copy only	Ссылка HTTP · только копирование	رابط HTTP · للنسخ فقط
+atlas.contact.cancel	Cancel	Отмена	إلغاء
+atlas.contact.callFailed	Couldn’t start a call. You can copy the number.	Не удалось начать звонок. Номер можно скопировать.	تعذّر بدء المكالمة. يمكنك نسخ الرقم.
+rideCard.title	Place details	О месте	تفاصيل المكان
+rideCard.onDevice	From the map on this device	По карте на устройстве	من الخريطة على هذا الجهاز
+rideCard.noMatch	No matching card on this device. You can still check the search result on the carrier’s map.	На устройстве нет совпадающей карточки. Можно проверить найденное место на карте перевозчика.	لا توجد بطاقة مطابقة على الجهاز. يمكنك التحقق من نتيجة البحث على خريطة شركة النقل.
+rideCard.loadFailure	Couldn’t open the map details. The search result is still available.	Не удалось открыть данные карты. Результат поиска по-прежнему доступен.	تعذّر فتح تفاصيل الخريطة. لا تزال نتيجة البحث متاحة.
+rideCard.checkEntrance	The map will open at this entrance. Check where the vehicle can stop.	Карта откроется у этого входа. Проверь, где может остановиться машина.	ستفتح الخريطة عند هذا المدخل. تحقّق من المكان الذي يمكن للسيارة التوقف فيه.
+card.expand	Show full card	Развернуть карточку	توسيع البطاقة
+card.collapse	Show more map	Свернуть карточку	طي البطاقة
+card.share	Share this point	Поделиться точкой	مشاركة النقطة
+card.point	Place on the map	Точка объекта	موقع المكان على الخريطة
+card.entrancePoint	Selected entrance	Выбранный вход	المدخل المحدد
+card.allDoors	All entrances	Все входы	كل المداخل
+card.noDoors	No entrance marked for this place	Для этого места вход не отмечен	لا يوجد مدخل محدد لهذا المكان
+card.numberHint	Numbers match the markers on this map.	Номера соответствуют меткам на этой карте.	تتوافق الأرقام مع العلامات على هذه الخريطة.
+card.height	Height on the map	Высота по данным карты	الارتفاع حسب الخريطة
+card.footprint	Within this building outline	В контуре здания	ضمن حدود المبنى على الخريطة
+card.footprintHint	These pins fall inside the outline on the map. Their entrances may differ.	Эти точки попадают в контур на карте. У заведений могут быть разные входы.	تقع هذه النقاط داخل حدود المبنى على الخريطة. قد تختلف مداخل الأماكن.
+card.less	Show fewer	Свернуть список	عرض أقل
+card.kind.automotive_service	Auto service	Автосервис	خدمة سيارات
+card.kind.bank_or_credit_union	Bank	Банк	بنك
+card.kind.casual_eatery	Eatery	Закусочная	مطعم
+card.kind.coffee_shop	Coffee shop	Кофейня	مقهى
+card.kind.convenience_store	Convenience store	Магазин у дома	بقالة
+card.kind.dental_clinic	Dental clinic	Стоматология	عيادة أسنان
+card.kind.electronics_store	Electronics store	Магазин электроники	متجر إلكترونيات
+card.kind.fashion_and_apparel_store	Clothing store	Магазин одежды	متجر ملابس
+card.kind.fast_food_restaurant	Fast food	Быстрое питание	وجبات سريعة
+card.kind.fire_station	Fire station	Пожарная часть	مركز إطفاء
+card.kind.gas_station	Fuel station	АЗС	محطة وقود
+card.kind.gym	Gym	Спортзал	صالة رياضية
+card.kind.hardware_home_and_garden_store	Home and garden	Товары для дома и сада	مستلزمات المنزل والحديقة
+card.kind.library	Library	Библиотека	مكتبة
+card.kind.museum	Museum	Музей	متحف
+card.kind.muslim_place_of_worship	Muslim place of worship	Мечеть или молельная	مسجد أو مصلّى
+card.kind.outpatient_care_facility	Clinic	Клиника	عيادة
+card.kind.park	Park	Парк	منتزه
+card.kind.personal_or_beauty_service	Personal care	Услуги по уходу	عناية شخصية
+card.kind.pharmacy_and_drug_store	Pharmacy	Аптека	صيدلية
+card.kind.place_of_learning	Education	Учебное заведение	منشأة تعليمية
+card.kind.police_station	Police station	Отделение полиции	مركز شرطة
+card.kind.shipping_or_delivery_service	Delivery service	Служба доставки	خدمة توصيل
+card.kind.shopping_mall	Shopping mall	Торговый центр	مركز تسوق
+card.kind.transport	Transport	Транспорт	نقل
+card.kind.worship	Place of worship	Религиозное сооружение	دار عبادة
+rideCard.preview	Test card from Maps	Тестовая карточка Maps	بطاقة تجريبية من الخرائط
+rideCard.partial	The server returned only some of the entrances.	Сервер вернул только часть входов.	أعاد الخادم بعض المداخل فقط.
+card.marker	Map marker	Метка на карте	علامة الخريطة
+near.title	Nearby	Рядом	أماكن قريبة
+near.all	All places	Все места	كل الأماكن
+near.food	Food	Еда	مطاعم
+near.coffee	Coffee	Кофе	مقاهٍ
+near.hotel	Hotels	Отели	فنادق
+near.fuel	Fuel	АЗС	محطات وقود
+near.pharmacy	Pharmacies	Аптеки	صيدليات
+near.worship	Places of worship	Места молитвы	دور العبادة
+near.shopping	Shopping	Магазины	تسوّق
+near.health	Healthcare	Медицина	رعاية صحية
+near.transport	Transport	Транспорт	مواصلات
+near.airport	Airports	Аэропорты	مطارات
+near.bank	Banks	Банки	بنوك
+near.park	Parks	Парки	حدائق
+near.center	Map center	Центр карты	مركز الخريطة
+near.gps	Use my location	Моё местоположение	استخدام موقعي
+near.fix	My location	Моя позиция	موقعي
+near.locating	Finding your location…	Определяем местоположение…	جارٍ تحديد موقعك…
+near.outside	Your location is outside this map. The search center hasn’t changed.	Вы за пределами этой карты. Центр поиска остался прежним.	موقعك خارج نطاق هذه الخريطة. لم يتغيّر مركز البحث.
+near.imprecise	Location is too imprecise. Try again or use the map center.	Низкая точность геолокации. Повторите попытку или выберите центр карты.	دقة الموقع منخفضة. حاول مجددًا أو اختر مركز الخريطة.
+near.placeholder	Search by name	Название места	البحث بالاسم
+near.radius	Search radius	Радиус поиска	نطاق البحث
+near.edge	Part of this area is outside the map.	Часть области поиска выходит за пределы карты.	جزء من نطاق البحث خارج الخريطة.
+near.empty	No matches in this area	Здесь ничего не найдено	لا توجد نتائج في هذه المنطقة
+near.wider	Expand search	Увеличить радиус	توسيع نطاق البحث
+near.tryOther	Change the category or move the map.	Выберите другую категорию или сместите карту.	اختر فئة أخرى أو حرّك الخريطة.
+near.straight	Straight-line distances	Расстояния по прямой	المسافات بخط مستقيم
+near.map	Show on map	Показать на карте	عرض على الخريطة
+near.suggest	Did you mean	Возможно, вы имели в виду	هل تقصد
+near.here	Search this area	Искать в этой области	البحث في هذه المنطقة
+near.onMap	On map	На карте	على الخريطة
+near.total	Found	Найдено	النتائج
+near.choose	Choose a place	Выберите место	اختر مكانًا
+near.aroundPlace	Search around this point	Искать рядом с этой точкой	البحث بالقرب من هذه النقطة
+near.scopeUnavailable	The detailed map for this operator is unavailable. You can still check a point on the ride map.	Подробная карта для этой зоны недоступна. Вы можете уточнить точку на карте поездки.	الخريطة التفصيلية لهذه المنطقة غير متاحة. لا يزال بإمكانك مراجعة النقطة على خريطة الرحلة.
+favorites.title	Favorites	Избранное	المفضلة
+favorites.add	Add to Favorites	Добавить в избранное	إضافة إلى المفضلة
+favorites.addDoor	Save this entrance	Сохранить этот вход	حفظ هذا المدخل
+favorites.remove	Remove from Favorites	Убрать из избранного	إزالة من المفضلة
+favorites.removed	Removed from Favorites	Удалено из избранного	تمت الإزالة من المفضلة
+favorites.undo	Undo	Вернуть	تراجع
+favorites.unavailable	Can’t access Favorites. Unlock your iPhone and try again.	Избранное недоступно. Разблокируйте iPhone и повторите попытку.	يتعذّر الوصول إلى المفضلة. افتح قفل iPhone وحاول مجددًا.
+favorites.stale	This place is unavailable on the current map.	Место недоступно на текущей карте.	هذا المكان غير متاح على الخريطة الحالية.
+favorites.full	You can save up to 250 places. Remove a favorite to add another.	Можно сохранить до 250 мест. Уберите одно, чтобы добавить новое.	يمكنك حفظ ما يصل إلى ٢٥٠ مكانًا. أزل مكانًا لإضافة آخر.
+favorites.conflict	Favorites changed. Check the list and try again.	Избранное изменилось. Проверьте список и повторите попытку.	تغيّرت المفضلة. راجع القائمة وحاول مجددًا.
+favorites.invalid	Use up to 64 characters on one line.	До 64 символов в одну строку.	استخدم ٦٤ حرفًا كحد أقصى في سطر واحد.
+favorites.search	Search Favorites	Поиск в избранном	البحث في المفضلة
+favorites.none	No favorites found	Ничего не найдено	لم يتم العثور على أماكن
+favorites.searchHint	Try the place name or your own label.	Попробуйте название места или свою подпись.	جرّب اسم المكان أو الاسم الذي اخترته.
+favorites.empty	No favorites yet	Здесь появятся избранные места	لا توجد أماكن مفضلة بعد
+favorites.hint	Tap the star on a place or entrance to save it here.	Нажмите звезду в карточке места или входа, чтобы сохранить его здесь.	اضغط على النجمة في بطاقة المكان أو المدخل لحفظه هنا.
+favorites.scope	Only favorites in the current region are shown.	Показаны избранные места текущего региона.	تظهر الأماكن المفضلة في المنطقة الحالية فقط.
+favorites.device	Saved only on this iPhone.	Хранятся только на этом iPhone.	محفوظة على هذا الـ iPhone فقط.
+favorites.actions	Favorite actions	Действия с избранным местом	خيارات المكان المفضل
+favorites.rename	Rename	Переименовать	تغيير الاسم
+favorites.reset	Clear the field to restore the original name.	Очистите поле, чтобы вернуть исходное название.	امسح الحقل لاستعادة الاسم الأصلي.
+passengerDiscovery.nearby	Nearby	Рядом	أماكن قريبة
+passengerDiscovery.try	Search with this spelling	Искать с таким написанием	البحث بهذه التهجئة
+favorites.addPin	Save map point	Сохранить точку на карте	حفظ النقطة على الخريطة
+road.towns	Choose a town	Выбрать населённый пункт	اختر مدينة أو قرية
+road.preview	Taxi access rules · no live traffic	Правила такси · без учёта пробок	قواعد سيارات الأجرة دون بيانات الازدحام
+road.caution	The bundled road data uses taxi access rules. Some turns or roads may be restricted to private cars. Times exclude traffic and the distance from the pins to the road.	На встроенной карте действуют правила проезда для такси. Некоторые дороги и повороты могут быть закрыты для личного автомобиля. Время не учитывает пробки и путь от меток до дороги.	تستخدم بيانات الطرق المدمجة قواعد مرور سيارات الأجرة. قد تكون بعض الطرق والمنعطفات محظورة على السيارات الخاصة. الوقت لا يشمل الازدحام ولا المسافة بين العلامات والطريق.
+road.hour	hr	ч	س
+road.a	A	А	أ
+road.b	B	Б	ب
+road.toRoad	To the road	До дороги	إلى الطريق
+road.walk	This gap is a straight-line distance. Check the actual access to the road.	Указано расстояние по прямой. Проверьте, как пройти к дороге.	هذه مسافة بخط مستقيم. تحقق من إمكانية الوصول إلى الطريق.
+road.details	Route details	Подробности маршрута	تفاصيل المسار
+road.origin	Starting point	Отправление	نقطة الانطلاق
+road.remove	Remove point	Убрать точку	إزالة النقطة
+road.fromGPS	From my location	От моего местоположения	من موقعي
+road.outsideFix	Your location is outside this map. Choose a starting point on the map.	Вы за пределами карты. Выберите точку отправления вручную.	موقعك خارج الخريطة. اختر نقطة الانطلاق يدويًا.
+road.poorFix	A recent location accurate to 50 m is needed. Try again or choose a point.	Нужна свежая позиция с точностью до 50 м. Повторите попытку или выберите точку на карте.	يلزم موقع حديث بدقة تصل إلى ٥٠ مترًا. حاول مجددًا أو اختر نقطة على الخريطة.
+road.same	Both options follow the same roads.	Оба варианта проходят по одним дорогам.	يتبع الخياران الطرق نفسها.
+road.available	Driving previews cover Riyadh, Diriyah and RUH. The country map also shows roads outside this network.	Можно рассчитать путь по Эр-Рияду, в Эд-Диръию и аэропорт RUH. На обзорной карте показаны и дороги за пределами этой сети.	تتوفر معاينة المسارات في الرياض والدرعية ومطار الملك خالد. تعرض خريطة المملكة أيضًا طرقًا خارج هذه الشبكة.
+road.testLabel	Test route · private car · no traffic	Тестовый маршрут · личный автомобиль · без пробок	مسار تجريبي للسيارة الخاصة دون الازدحام
+road.send	This test sends both coordinates to	Для теста координаты обеих точек будут отправлены на сервер	سيرسل الاختبار إحداثيات النقطتين إلى
+road.test	Request test route	Получить тестовый маршрут	طلب مسار تجريبي
+road.restore	Return to built-in roads	Вернуться к встроенной карте дорог	العودة إلى الطرق المدمجة
+journey.error.testFailed	No verified test route. Your points are unchanged.	Тестовый маршрут не прошёл проверку. Точки сохранены.	تعذر التحقق من المسار التجريبي. لم تتغير النقطتان.
+road.list	Roads along the route	Дороги по пути	الطرق على المسار
+road.listHint	Tap a road to see that section on the map.	Нажмите на дорогу, чтобы увидеть участок на карте.	اضغط على الطريق لعرض المقطع على الخريطة.
+road.unnamed	Unnamed section	Участок без названия	مقطع بلا اسم
+road.noNames	Road names are unavailable	Не удалось загрузить названия дорог	تعذّر تحميل أسماء الطرق
+guide.drive	Drive myself	Поехать самому	القيادة بنفسي
+guide.start	Start navigation	Начать поездку	بدء الملاحة
+guide.confirm	Drive from your current location?	Построить путь от вашей геопозиции?	هل تريد الانطلاق من موقعك الحالي؟
+guide.notice	The route starts at your current location and follows the selected preference. Guidance uses local road data while the app is open. Check signs and access restrictions.	Маршрут начнётся от вашей позиции с выбранным приоритетом. Подсказки работают при открытом приложении по местным данным карты. Сверяйтесь со знаками и ограничениями проезда.	يبدأ المسار من موقعك الحالي وفق تفضيلك. يعمل الإرشاد ببيانات الخريطة المحلية أثناء فتح التطبيق. راعِ إشارات الطريق وقيود المرور.
+guide.car	Private car · no live traffic	На машине · без учёта пробок	سيارة خاصة دون بيانات الازدحام
+guide.caution	Local estimate for a private car. Road restrictions may be incomplete. Travel time excludes traffic and the walk from the road.	Расчёт для личного автомобиля по встроенной карте. Данные об ограничениях могут быть неполными. Время в пути не учитывает пробки и проход от дороги.	تقدير لسيارة خاصة حسب الخريطة المحلية. قد تكون معلومات القيود غير مكتملة. لا يشمل الوقت الازدحام أو المشي من الطريق.
+guide.finish	End trip	Завершить	إنهاء الرحلة
+guide.endQuestion	End navigation?	Завершить поездку?	هل تريد إنهاء الملاحة؟
+guide.keep	Keep driving	Продолжить	متابعة القيادة
+guide.pause	Pause navigation	Пауза	إيقاف الملاحة مؤقتًا
+guide.resume	Resume	Продолжить	استئناف
+guide.mute	Mute instructions	Выключить голос	كتم الإرشادات
+guide.unmute	Enable spoken directions	Включить голос	تشغيل الإرشادات الصوتية
+guide.noVoice	Voice unavailable for this language	Для этого языка нет голоса	الصوت غير متاح لهذه اللغة
+guide.repeat	Repeat instruction	Повторить подсказку	إعادة الإرشاد
+guide.overview	Show full route	Весь маршрут	عرض المسار كاملًا
+guide.follow	Back to my position	Вернуться к моей позиции	العودة إلى موقعي
+guide.arrival	Estimated arrival	Расчётное прибытие	موعد الوصول المتوقع
+guide.roadEnd	Route ends on the road. Check access to your destination.	Маршрут заканчивается на дороге. Проверьте, как пройти к цели.	ينتهي المسار عند الطريق. تحقق من كيفية الوصول إلى وجهتك.
+guide.gap	To your pin	До метки	إلى الموقع المحدد
+guide.settings	Open Settings	Открыть настройки	فتح الإعدادات
+guide.state.locating	Finding your position	Уточняем позицию	جارٍ تحديد موقعك
+guide.state.calculating	Planning your drive	Строим маршрут	جارٍ حساب المسار
+guide.state.tracking	On route	На маршруте	على المسار
+guide.state.uncertain	Waiting for a precise GPS signal	Ждём точный сигнал GPS	في انتظار إشارة GPS دقيقة
+guide.state.deviating	Checking your position	Проверяем отклонение	جارٍ التحقق من موقعك
+guide.state.recalculating	Rerouting	Перестраиваем маршрут	جارٍ إعادة حساب المسار
+guide.state.arrived	End of driving route	Конец маршрута по дороге	نهاية مسار القيادة
+guide.state.outside	You are outside the supported road network	Вы за пределами доступной сети дорог	أنت خارج نطاق شبكة الطرق المتاحة
+guide.state.noRoad	No matching road nearby	Не нашли подходящую дорогу рядом	لم نجد طريقًا مناسبًا بالقرب منك
+guide.state.noRoute	No driving route from this position	Отсюда нет доступного маршрута	لا يوجد مسار قيادة متاح من هذا الموقع
+guide.state.unavailable	Couldn’t verify the road data	Не удалось проверить данные дорог	تعذّر التحقق من بيانات الطرق
+guide.state.denied	Allow precise location for navigation	Разрешите доступ к точной геопозиции	اسمح بالوصول إلى الموقع الدقيق للملاحة
+guide.state.paused	Navigation paused	Поездка на паузе	الملاحة متوقفة مؤقتًا
+guide.turn.left	Turn left	Поверните налево	انعطف يسارًا
+guide.turn.right	Turn right	Поверните направо	انعطف يمينًا
+guide.turn.slight_left	Keep left	Держитесь левее	الزم اليسار
+guide.turn.slight_right	Keep right	Держитесь правее	الزم اليمين
+guide.turn.sharp_left	Turn sharply left	Резко поверните налево	انعطف بحدة يسارًا
+guide.turn.sharp_right	Turn sharply right	Резко поверните направо	انعطف بحدة يمينًا
+guide.turn.straight	Continue straight	Продолжайте прямо	تابع السير للأمام
+guide.turn.depart	Follow the route	Следуйте по маршруту	اتبع المسار
+guide.turn.arrive	End of driving route	Конец маршрута по дороге	نهاية مسار القيادة
+guide.turn.roundabout	Enter the roundabout	Въезжайте на круг	ادخل الدوار
+guide.turn.exit_roundabout	Exit the roundabout	Съезжайте с круга	اخرج من الدوار
+guide.turn.uturn	Make a U-turn	Развернитесь	استدر للخلف
+guide.turn.exit	Take the exit	На съезд	اسلك المخرج
+guide.turn.exitLeft	Take the left exit	На съезд слева	اسلك المخرج الأيسر
+guide.turn.exitRight	Take the right exit	На съезд справа	اسلك المخرج الأيمن
+guide.in	In {distance}, {action}	Через {distance} — {action}	بعد {distance}، {action}
+guide.then	Then {action}	Затем — {action}	ثم {action}
+guide.metres	meters	метров	متر
+guide.kilometre	one kilometer	один километр	كيلومتر واحد
+guide.updated	Route updated	Маршрут перестроен	تم تحديث المسار
+guide.mapError	Map unavailable	Карта недоступна	الخريطة غير متاحة
+guide.noSignal	Check location access and your GPS signal. You can try again.	Проверьте доступ к геопозиции и сигнал GPS. Можно повторить попытку.	تحقق من إذن الموقع وإشارة GPS ثم أعد المحاولة.
+guide.kmOne	kilometer	километр	كيلومتر
+guide.kmFew	kilometers	километра	كيلومترات
+guide.kmMany	kilometers	километров	كيلومترات
+guide.kmFraction	kilometers	километра	كيلومتر
+guide.kmPair	two kilometers	два километра	كيلومترين
+taxi.request	Request a taxi	Вызвать такси	طلب سيارة أجرة
+taxi.pair	Connect as a passenger to check the pickup and drop-off. You can drive yourself without a code.	Подключитесь как пассажир, чтобы проверить посадку и высадку. Для поездки на своей машине код не нужен.	اتصل بصفتك راكبًا للتحقق من نقطتَي الركوب والنزول. يمكنك القيادة بنفسك دون رمز.
+taxi.offset	Straight-line distance from pin	По прямой от метки	المسافة المباشرة من العلامة
+taxi.check	Check both stops	Проверьте обе точки	تحقّق من النقطتين
+taxi.outside	This trip is outside the connected operator’s map. Choose stops in the same service area.	Маршрут выходит за пределы карты перевозчика. Выберите обе точки в одной зоне обслуживания.	تقع الرحلة خارج خريطة المشغّل المتصل. اختر النقطتين ضمن منطقة خدمة واحدة.
+taxi.legacy	The operator has not confirmed the side of the road or permission to stop. Check the location on the map.	Перевозчик не подтвердил сторону дороги и разрешение на остановку. Проверьте место на карте.	لم يؤكّد المشغّل جانب الطريق أو السماح بالتوقف. تحقّق من الموقع على الخريطة.
+taxi.noOrder	You’ll see the fare before you confirm the order.	Перед подтверждением заказа вы увидите стоимость.	سيظهر سعر الرحلة قبل تأكيد الطلب.
+taxi.fares	See fares	Посмотреть тарифы	عرض الأسعار
+taxi.verify	Check on map	Проверить на карте	التحقق على الخريطة
+taxi.selected	Selected · Tap to change	Выбрано · Нажмите, чтобы изменить	تم الاختيار · اضغط للتغيير
+pin.dropoffTitle	Drop-off point	Место высадки	نقطة النزول
+pin.reviewPickup	Check your pickup	Проверь место посадки	تحقّق من نقطة الركوب
+pin.reviewDropoff	Check your drop-off	Проверь место высадки	تحقّق من نقطة النزول
+pin.reviewManualPickup	Check pickup at the pin	Проверить посадку у метки	التحقّق من الركوب عند الدبوس
+pin.confirmPickup	Confirm pickup	Подтвердить посадку	تأكيد نقطة الركوب
+pin.confirmDropoff	Confirm drop-off	Подтвердить высадку	تأكيد نقطة النزول
+pin.contextChanged	The map or trip has changed. Close this screen and choose the point again.	Карта или поездка изменилась. Закрой экран и выбери точку заново.	تغيّرت الخريطة أو الرحلة. أغلق هذه الشاشة واختر النقطة من جديد.
+pin.reviewHint	Shows where the car would stop and checks this point again.	Покажет место остановки на карте и проверит точку ещё раз.	يعرض موقع توقف السيارة على الخريطة ويتحقّق من النقطة مجددًا.
+pin.checkCurb	The side shown follows the car’s direction of travel. Check the actual curb, walking access and stopping signs.	Сторона указана по ходу машины. Проверь край дороги, проход и знаки остановки на месте.	الجانب الموضّح بحسب اتجاه سير السيارة. تحقّق من الرصيف وممر المشاة وإشارات التوقف في الموقع.
+pin.manualPickup	You chose the pin. The side of the road, walking access and permission to stop are unverified.	Место посадки у метки. Сторона дороги, проход и возможность остановки не проверены.	نقطة الركوب عند الدبوس. لم يتم التحقّق من جانب الطريق أو ممر المشاة أو السماح بالتوقف.
+pin.manualDropoff	The pin marks the destination. The drop-off side and permission to stop are unverified.	Метка показывает пункт назначения. Сторона высадки и возможность остановки не проверены.	يشير الدبوس إلى الوجهة. لم يتم التحقّق من جانب النزول أو السماح بالتوقف.
+pin.approximateCurb	Approximate stop. Check the side of the road, how to reach the car and whether it can stop here.	Точка примерная. Проверь сторону дороги, проход к машине и возможность остановки.	نقطة تقريبية. تحقّق من جانب الطريق وكيفية الوصول إلى السيارة وإمكانية توقفها هنا.
+pin.noSide	The road side and stopping rules are unverified. Only part of the walk is mapped.	Сторона дороги и правила остановки не проверены. На карте может быть только часть пути пешком.	لم يتم التحقّق من جانب الطريق أو قواعد التوقف. قد تُظهر الخريطة جزءًا فقط من مسار المشي.
+pin.approximate	Approximate point	Примерная точка	نقطة تقريبية
+pin.atMarker	Selected point	Выбранная точка	النقطة المحددة
+pin.originalPoint	Original pin	Исходная метка	الدبوس الأصلي
+pin.changeStop	Choose another point	Выбрать другую точку	اختيار نقطة أخرى
+pin.unmappedPin	Unverified near the pin · %.0f m	Без проверки у метки · %.0f м	جزء غير متحقّق منه قرب الدبوس · %.0f م
+pin.unmappedRoad	Unverified near the road · %.0f m	Без проверки у дороги · %.0f м	جزء غير متحقّق منه قرب الطريق · %.0f م
+active.requestTime	Requested at	Заказ создан в	وقت الطلب
+active.arrivalUpdate	Arrival reported at	Прибытие отмечено в	وقت تسجيل وصول السائق
+active.closedTime	Order closed at	Заказ закрыт в	وقت إغلاق الطلب
+active.lastKnown	Last confirmed status	Последний подтверждённый статус	آخر حالة مؤكدة
+active.boardHere	Pickup point	Место посадки	نقطة الركوب
+active.dropHere	Drop-off point	Место высадки	نقطة النزول
+active.showStop	Shows this stop on the map	Показывает эту точку на карте	يعرض هذه النقطة على الخريطة
+active.showVehicle	Shows the car on the map	Показывает машину на карте	يعرض السيارة على الخريطة
+drive.transfer	Downloading game…	Загрузка игры…	جارٍ تنزيل اللعبة…
 drive.unmute	Enable sound	Включить звук	تشغيل الصوت
 drive.mute	Mute sound	Выключить звук	كتم الصوت
 drive.soundUnavailable	Audio unavailable	Звук недоступен	الصوت غير متاح
@@ -629,3 +943,103 @@ drive.front	Front camera	Вид спереди	من الأمام
 drive.quarter	Three-quarter view	Вид в три четверти	زاوية ثلاثة أرباع
 drive.soundHorn	Enable sound and honk	Включить звук и подать сигнал	تشغيل الصوت وإطلاق البوق
 drive.adjust	Double-tap to press or release. Swipe up or down to adjust.	Дважды коснитесь, чтобы нажать или отпустить кнопку. Смахните вверх или вниз, чтобы изменить силу нажатия.	اضغط مرتين للضغط أو التحرير. اسحب لأعلى أو لأسفل لضبط الشدة.
+traffic.test	Test traffic	Пробки · тест	حركة المرور التجريبية
+traffic.base	Without traffic	Без учёта пробок	دون احتساب الازدحام
+traffic.avoiding	Test · Closures considered	Учтены перекрытия · тест	تجريبي · أُخذت الإغلاقات في الحسبان
+traffic.conditions	Road conditions	Ситуация на дорогах	أحوال الطرق
+traffic.arrival	Arrival	Прибытие	الوصول
+traffic.since	Report time	Время сводки	وقت التقرير
+traffic.covered	Distance with observations	Есть наблюдения на участке	المسافة التي تتوفر لها بيانات
+traffic.delay	Added time on this route	Задержка на этом пути	الوقت الإضافي على هذا المسار
+traffic.empty	No recent observations for this route	На этом пути нет свежих наблюдений	لا تتوفر بيانات حديثة لهذا المسار
+traffic.loading	Checking road conditions…	Проверяем обстановку…	جارٍ التحقق من أحوال الطرق…
+traffic.failed	No fresh report. Showing the usual driving time.	Свежей сводки нет. Показываем обычное время в пути.	لا يتوفر تقرير حديث. نعرض وقت القيادة المعتاد.
+traffic.retry	Refresh failed. Using the previous report until it expires.	Обновить не удалось. Показываем предыдущую сводку до конца её срока.	تعذّر التحديث. نعرض التقرير السابق حتى انتهاء صلاحيته.
+traffic.start	Enable test reports	Включить тестовые сводки	تفعيل التقارير التجريبية
+traffic.stop	Stop updates	Отключить сводки	إيقاف التحديثات
+traffic.privacy	Only the region and map version are requested. Updates stop when you clear the route. Test server	Передаём только регион и версию карты. Сводки отключатся при сбросе маршрута. Тестовый сервер	نرسل المنطقة وإصدار الخريطة فقط. تتوقف التحديثات عند مسح المسار. الخادم التجريبي
+traffic.caution	Test data only. Uncoloured sections use the usual driving time. Walking time is excluded.	Тестовые данные. На участках без отметок учитываем обычное время движения. Пеший путь в расчёт не входит.	بيانات تجريبية. نستخدم وقت القيادة المعتاد للأجزاء غير الملوّنة. لا يشمل التقدير وقت المشي.
+traffic.closures	Reported closures are excluded in their marked direction.	Перекрытые участки исключены в указанном направлении.	تم استبعاد المقاطع المغلقة في الاتجاه المحدد.
+traffic.blocked	No route with the test closures	С тестовыми перекрытиями пути нет	لا يوجد مسار مع الإغلاقات التجريبية
+traffic.quote	Driving time only · pickup is separate	Время в пути без ожидания подачи	وقت الرحلة لا يشمل انتظار السيارة
+traffic.updating	Updating route…	Обновляем маршрут…	جارٍ تحديث المسار…
+traffic.withdrawn	Report expired. Closures can no longer be verified.	Сводка устарела. Проверить перекрытия сейчас нельзя.	انتهت صلاحية التقرير. يتعذّر التحقق من الإغلاقات الآن.
+active.etaPickupPending	Updating pickup time	Уточняем время подачи	جارٍ تحديث وقت وصول السيارة
+active.etaTripPending	Updating arrival time	Уточняем время прибытия	جارٍ تحديث وقت الوصول إلى الوجهة
+active.etaBaseline	Based on typical travel time	По обычному времени в пути	بحسب وقت الرحلة المعتاد
+active.etaPartial	Vehicle speed data used for part of the route	Скорость машин учтена на части маршрута	استُخدمت بيانات سرعة المركبات لجزء من المسار
+active.etaObserved	Vehicle speed data used along the route	Скорость машин учтена по всему маршруту	استُخدمت بيانات سرعة المركبات على طول المسار
+flowPaint.flowing	Near usual speed	Скорость близка к обычной	سرعة قريبة من المعتاد
+flowPaint.slow	Slow traffic	Движение замедлено	حركة مرور بطيئة
+flowPaint.heavy	Heavy traffic	Пробка	ازدحام مروري شديد
+flowPaint.closed	Road closed	Дорога перекрыта	الطريق مغلق
+guide.riyadhTime	Riyadh time	Время Эр-Рияда	بتوقيت الرياض
+guide.tashkentTime	Tashkent time	Время Ташкента	بتوقيت طشقند
+guide.tomorrow	Tomorrow	Завтра	غدًا
+guide.underMinute	Under 1 min	Меньше минуты	أقل من دقيقة
+offline.title	Offline maps	Карты без интернета	خرائط بلا إنترنت
+offline.refresh	Refresh map list	Обновить список карт	تحديث قائمة الخرائط
+offline.current	Current map	Открыта	الخريطة الحالية
+offline.storage	Offline map files	Файлы офлайн-карт	ملفات الخرائط المحفوظة
+offline.free	Available on iPhone	Свободно на iPhone	المساحة المتاحة على iPhone
+offline.included	Included with Spector	Встроены в Spector	مدمجة في سبيكتور
+offline.bundledInfo	These maps are part of the app and can’t be deleted separately.	Эти карты входят в приложение. Удалить их отдельно нельзя.	هذه الخرائط جزء من التطبيق ولا يمكن حذفها بشكل منفصل.
+offline.network	Taxi requests and live traffic updates need an internet connection.	Для заказа такси и обновления дорожных данных нужен интернет.	يتطلب طلب سيارة أجرة وتحديث بيانات حركة المرور اتصالًا بالإنترنت.
+offline.riyadh	Search and driving directions, including Diriyah and RUH	Поиск и навигация, включая Эд-Диръию и аэропорт RUH	البحث والملاحة بالسيارة، بما في ذلك الدرعية ومطار الملك خالد
+offline.driving	Search and driving directions	Поиск и навигация на машине	البحث والملاحة بالسيارة
+offline.overview	Cities and towns only. No driving directions.	Только населённые пункты, без навигации	المدن والبلدات فقط، من دون ملاحة
+offline.builtIn	Built in	Встроена	مدمجة
+offline.saved	Downloaded	Загружена	تم التنزيل
+offline.wait	Checking maps…	Проверяем карты…	جارٍ التحقق من الخرائط…
+offline.checking	Verifying map…	Проверяем карту…	جارٍ التحقق من الخريطة…
+offline.removing	Deleting map…	Удаляем карту…	جارٍ حذف الخريطة…
+offline.protected	End navigation to manage this map.	Завершите навигацию, чтобы изменить эту карту.	أنهِ الملاحة لإدارة هذه الخريطة.
+offline.paused	Paused	Приостановлено	متوقف مؤقتًا
+offline.partial	{received} of {total}	{received} из {total}	{received} من {total}
+offline.sizes	{download} download · {installed} on iPhone	Скачать {download} · на iPhone {installed}	حجم التنزيل {download} · على iPhone ‏{installed}
+offline.localSize	{size} on iPhone	На iPhone {size}	على iPhone ‏{size}
+offline.download	Download	Скачать	تنزيل
+offline.wifi	Wi-Fi only	Только по Wi-Fi	عبر Wi-Fi فقط
+offline.cellular	Allow mobile data this time	Разрешить сотовые данные один раз	السماح ببيانات الجوال هذه المرة
+offline.stay	Keep Spector open during the download.	Не закрывайте Spector до конца загрузки.	أبقِ سبيكتور مفتوحًا أثناء التنزيل.
+offline.pause	Pause download	Приостановить загрузку	إيقاف التنزيل مؤقتًا
+offline.resume	Resume download	Продолжить загрузку	استئناف التنزيل
+offline.restart	Download again	Скачать заново	إعادة التنزيل
+offline.restartInfo	This download needs to start over.	Загрузку нужно начать заново.	يلزم بدء التنزيل من جديد.
+offline.repair	Replace damaged map	Заменить повреждённую карту	استبدال الخريطة التالفة
+offline.damaged	This copy couldn’t be verified.	Не удалось проверить эту копию.	تعذّر التحقق من هذه النسخة.
+offline.remove	Delete map	Удалить карту	حذف الخريطة
+offline.removeInfo	To use this map offline again, download or import it. Your favorites will stay on this iPhone.	Для работы без интернета придётся снова скачать карту или открыть её из «Файлов». Избранное останется на iPhone.	لاستخدام هذه الخريطة بلا إنترنت مجددًا، نزّلها أو استوردها مرة أخرى. ستبقى الأماكن المفضلة على هذا الجهاز.
+offline.discard	Cancel download	Отменить загрузку	إلغاء التنزيل
+offline.discardInfo	The partially downloaded file will be deleted.	Уже скачанная часть файла будет удалена.	سيتم حذف الجزء الذي تم تنزيله من الملف.
+offline.keep	Keep map	Оставить карту	الاحتفاظ بالخريطة
+offline.keepPartial	Keep download	Оставить загрузку	الاحتفاظ بالتنزيل
+offline.fonts	Font licenses	Лицензии шрифтов	تراخيص الخطوط
+offline.licenseError	Couldn’t open the license file.	Не удалось открыть текст лицензии.	تعذّر فتح ملف الترخيص.
+offline.import	From Files	Из «Файлов»	من «الملفات»
+offline.importLabel	Import map from Files	Импортировать карту из «Файлов»	استيراد خريطة من «الملفات»
+offline.importInfo	To import a map, choose the offline.zip file for that region from Spector Maps.	Для импорта выберите файл offline.zip нужного региона из Spector Maps.	لاستيراد خريطة، اختر ملف ⁦offline.zip⁩ الخاص بالمنطقة من خرائط سبيكتور.
+offline.fileError	Can’t open this file. Check that it’s available on your iPhone.	Не удалось открыть файл. Проверьте, что он доступен на iPhone.	تعذّر فتح الملف. تأكد من توفّره على جهاز iPhone.
+offline.noDownload	Download unavailable. You can still use a local file.	Загрузка недоступна. Можно выбрать файл с картой.	التنزيل غير متاح. يمكنك اختيار ملف خريطة محفوظ على الجهاز.
+offline.afterImport	{size} after import	После импорта {size}	بعد الاستيراد {size}
+offline.source	Spector Maps · Offline test map	Spector Maps · Тестовая карта без сети	خرائط سبيكتور · خريطة تجريبية بلا إنترنت
+offline.explore	Open map without taxi	Открыть карту без такси	فتح الخريطة دون طلب سيارة أجرة
+offline.error.catalog	We couldn’t verify the map list. Your saved maps are still available.	Не удалось проверить список карт. Сохранённые карты по-прежнему доступны.	تعذّر التحقق من قائمة الخرائط. لا تزال خرائطك المحفوظة متاحة.
+offline.error.integrity	This map is incomplete or doesn’t match the selected region. Choose the correct file or download it again.	Карта повреждена или не подходит для этого региона. Выберите другой файл или скачайте карту заново.	الخريطة تالفة أو لا تطابق المنطقة المختارة. اختر ملفًا آخر أو نزّل الخريطة من جديد.
+offline.error.network	Download interrupted. Check your connection and try again.	Загрузка прервалась. Проверьте подключение и повторите попытку.	انقطع التنزيل. تحقّق من اتصالك وحاول مجددًا.
+offline.error.list	Can’t refresh the list. You can use maps already on your iPhone.	Не удалось обновить список. Можно пользоваться картами на iPhone.	تعذّر تحديث القائمة. يمكنك استخدام الخرائط الموجودة على جهازك.
+offline.error.space	Free up space on your iPhone and try again.	Освободите место на iPhone и повторите попытку.	وفّر بعض المساحة على جهازك وحاول مجددًا.
+offline.error.storage	Can’t access map files. Check the storage on your iPhone and try again.	Не удалось открыть файлы карт. Проверьте хранилище iPhone и повторите попытку.	تعذّر الوصول إلى ملفات الخرائط. تحقّق من مساحة التخزين على جهازك وحاول مجددًا.
+coverage.title	Map coverage	Покрытие карты	تغطية الخريطة
+coverage.source	Source	Источник	المصدر
+coverage.language	Map labels	Подписи на карте	لغة الخريطة
+coverage.local	The map at the centre of the screen is saved on this iPhone.	Участок в центре экрана сохранён на iPhone.	المنطقة في وسط الشاشة محفوظة على هذا الجهاز.
+coverage.online	This area needs a connection or a downloaded map.	Для этого участка нужен интернет или загруженная карта.	تحتاج هذه المنطقة إلى اتصال بالإنترنت أو خريطة تم تنزيلها.
+coverage.missing	No local map data here at this zoom. Try zooming out.	Здесь нет данных в этом масштабе. Попробуйте отдалить карту.	لا توجد بيانات محلية هنا بهذا المقياس. جرّب تصغير الخريطة.
+coverage.tashkent	Driving directions cover part of the Tashkent area.	Автомобильные маршруты доступны в части Ташкента и окрестностей.	تتوفر مسارات القيادة في أجزاء من طشقند وضواحيها.
+coverage.doors	Some buildings have no street number or mapped entrance. Check the pin before leaving.	У некоторых зданий нет номера или отмеченного входа. Проверьте метку перед поездкой.	بعض المباني بلا رقم أو مدخل محدّد على الخريطة. تحقّق من موقع الدبوس قبل الانطلاق.
+coverage.taxi	The taxi operator checks both stops and its service area before booking.	Перед заказом перевозчик проверяет обе остановки и зону обслуживания.	يتحقق مشغّل سيارات الأجرة من نقطتي الركوب والنزول ومن نطاق الخدمة قبل الحجز.
+pin.heading	Vehicle approach	Направление подъезда	اتجاه اقتراب السيارة
+pin.walkPart	The dotted line shows only the known part of the walk.	Пунктиром показана только известная часть пешего пути.	يبيّن الخط المنقّط الجزء المعروف فقط من مسار المشي.
+taxi.detour	The road takes a long detour. Check both stops before booking.	По дороге получается большой объезд. Проверьте обе точки перед заказом.	يتضمن الطريق التفافًا طويلًا. تحقّق من نقطتي الركوب والنزول قبل الحجز.
+taxi.showDetour	View the full taxi route	Показать весь маршрут такси	عرض مسار سيارة الأجرة بالكامل

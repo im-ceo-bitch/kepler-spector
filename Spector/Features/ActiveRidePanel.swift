@@ -11,6 +11,8 @@ struct ActiveRidePanel: View {
     let liveFailed: Bool
     let onRetryLive: () -> Void
     let onSafety: () -> Void
+    var collapse: () -> Void = {}
+    @Environment(\.locale) private var locale
     @EnvironmentObject private var preferences: AppPreferences
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -20,36 +22,32 @@ struct ActiveRidePanel: View {
     private var scrollAll: Bool { type >= .xxLarge }
     var body: some View {
         if let ride = store.ride {
-            VStack(spacing: 0) {
-                if compact && !scrollAll {
-                    compactBody(ride)
-                } else {
-                    if !scrollAll {
-                        header(ride, condensed: false)
-                            .padding(.horizontal, SpectorDesign.Space.page).padding(.top, 14).padding(.bottom, 10)
-                    }
-                    PanelScrollContent {
-                        VStack(alignment: .leading, spacing: SpectorDesign.Space.md) {
-                            if scrollAll { header(ride, condensed: false).padding(.top, 14) }
-                            if ride.phase == .completed && store.isDemo { rating(ride) }
-                            if !ride.phase.isTerminal {
-                                vehicle(ride)
-                                actions(ride)
-                                if SpectorDriveLaunch.permitted(ride.phase) { driveButton(ride) }
-                                if liveFailed {
-                                    retryCard("active.noLive", action: onRetryLive)
-                                }
-                            }
-                            route(ride)
-                            receipt(ride)
-                            if ride.phase.isTerminal { LocalDataNotice(store: store) }
-                            if ride.phase.canCancel { cancellationControl(ride) }
-                            if scrollAll { footer(ride) }
+            RideStatusClock(confirmedAt: store.confirmedAt) { now in
+                let freshness = store.statusFreshness(at: now)
+                let cue = RideStopCue(ride, freshness: freshness, release: store.connection?.release)
+                VStack(spacing: 0) {
+                    if compact && !scrollAll {
+                        compactBody(ride, cue: cue, freshness: freshness, now: now)
+                    } else {
+                        if !scrollAll {
+                            header(ride, condensed: false, cue: cue, freshness: freshness, now: now)
+                                .padding(.horizontal, SpectorDesign.Space.page).padding(.top, 14).padding(.bottom, 10)
                         }
-                        .padding(.horizontal, SpectorDesign.Space.page).padding(.bottom, 14)
-                    }
-                    if !scrollAll {
-                        footer(ride).padding(.horizontal, SpectorDesign.Space.page).padding(.vertical, 9)
+                        PanelScrollContent {
+                            VStack(alignment: .leading, spacing: SpectorDesign.Space.md) {
+                                if scrollAll {
+                                    if compact { expandButton.padding(.top, 14) }
+                                    header(ride, condensed: false, cue: cue, freshness: freshness, now: now).padding(.top, 14)
+                                }
+                                details(ride, cue: cue, freshness: freshness, now: now)
+                                if scrollAll { footer(ride) }
+                            }
+                            .padding(.horizontal, SpectorDesign.Space.page).padding(.bottom, 14)
+                        }
+                        .id(ride.phase)
+                        if !scrollAll {
+                            footer(ride).padding(.horizontal, SpectorDesign.Space.page).padding(.vertical, 9)
+                        }
                     }
                 }
             }
@@ -68,20 +66,48 @@ struct ActiveRidePanel: View {
         }
     }
 
-    private func compactBody(_ ride: Ride) -> some View {
+    @ViewBuilder private func details(_ ride: Ride, cue: RideStopCue?, freshness: RideStatusFreshness, now: Date) -> some View {
+        if let basis = store.passengerArrival?.basisKey {
+            Text(verbatim: preferences.localized(basis))
+                .font(.footnote).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("active.etaBasis")
+        }
+        if ride.phase.isTerminal {
+            if ride.phase == .completed && store.isDemo { rating(ride) }
+            receipt(ride)
+            route(ride)
+            LocalDataNotice(store: store)
+        } else {
+            if let cue { stopCard(cue, ride: ride) }
+            if freshness != .stale && ride.phase != .searching { vehicle(ride, now: now) }
+            actions(ride, freshness: freshness)
+            if ride.phase.canCancel { cancellationControl(ride, now: now) }
+            if SpectorDriveLaunch.permitted(ride.phase) { driveButton(ride) }
+            if liveFailed { retryCard("active.noLive", action: onRetryLive) }
+            route(ride, showDirections: cue?.sideKey != nil)
+            receipt(ride)
+        }
+    }
+
+    private var expandButton: some View {
+        Button(action: expand) {
+            TripCapsuleLabel(title: "active.openDetails", symbol: "chevron.up")
+        }
+        .buttonStyle(SpectorPressStyle())
+        .accessibilityIdentifier("active.expand")
+    }
+
+    private func compactBody(_ ride: Ride, cue: RideStopCue?, freshness: RideStatusFreshness, now: Date) -> some View {
         VStack(spacing: 7) {
-            header(ride, condensed: true)
+            header(ride, condensed: true, cue: cue, freshness: freshness, now: now)
             Spacer(minLength: 0)
             HStack(spacing: 8) {
-                Button(action: expand) {
-                    TripCapsuleLabel(title: "active.openDetails", symbol: "chevron.up")
-                }
-                .accessibilityIdentifier("active.expand")
+                expandButton
                 if SpectorDriveLaunch.permitted(ride.phase) {
                     driveButton(ride)
                 }
             }
-            .buttonStyle(SpectorPressStyle())
         }
         .padding(.horizontal, SpectorDesign.Space.page)
         .padding(.top, 12).padding(.bottom, 8)
@@ -103,81 +129,164 @@ struct ActiveRidePanel: View {
         .accessibilityIdentifier("active.drive")
     }
 
-    private func header(_ ride: Ride, condensed: Bool) -> some View {
-        TimelineView(.periodic(from: .now, by: 15)) { context in
-            let freshness = store.statusFreshness(at: context.date)
-            VStack(alignment: .leading, spacing: condensed ? 6 : 9) {
-                HStack(alignment: .center, spacing: 12) {
-                    ZStack {
-                        Circle().fill(ride.phase == .cancelled ? Color(uiColor: .systemRed).opacity(0.10) : Color.spectorField)
-                            .frame(width: condensed ? 40 : 50, height: condensed ? 40 : 50)
-                        if ride.phase == .searching && freshness != .stale {
-                            ProgressView().tint(Color.primary)
-                        } else {
-                            Image(systemName: ride.phase.presentationSymbol)
-                                .font(.system(size: condensed ? 18 : 21, weight: .semibold))
-                                .foregroundStyle(ride.phase == .cancelled ? Color(uiColor: .systemRed) :
-                                    (ride.phase == .completed || ride.phase == .arrived ? Color.spectorGreen : Color.primary))
-                        }
+    private func header(_ ride: Ride, condensed: Bool, cue: RideStopCue?, freshness: RideStatusFreshness,
+                        now: Date) -> some View {
+        let stale = freshness == .stale && !ride.phase.isTerminal
+        return VStack(alignment: .leading, spacing: condensed ? 5 : 9) {
+            HStack(alignment: .center, spacing: 12) {
+                ZStack {
+                    Circle().fill(ride.phase == .cancelled ? Color(uiColor: .systemRed).opacity(0.10) : Color.spectorField)
+                        .frame(width: condensed ? 40 : 50, height: condensed ? 40 : 50)
+                    if stale {
+                        Image(systemName: store.networkAvailable ? "clock" : "wifi.slash")
+                            .font(.headline).foregroundStyle(.secondary)
+                    } else if ride.phase == .searching && !reduced {
+                        ProgressView().tint(Color.primary)
+                    } else {
+                        Image(systemName: ride.phase.presentationSymbol)
+                            .font(.system(size: condensed ? 18 : 21, weight: .semibold))
+                            .foregroundStyle(ride.phase == .cancelled ? Color(uiColor: .systemRed) :
+                                (ride.phase == .completed || ride.phase == .arrived ? Color.spectorGreen : Color.primary))
                     }
-                    .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(verbatim: preferences.localized(ride.phase.titleKey))
-                            .font(condensed ? .headline.weight(.bold) : .title2.weight(.bold))
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityAddTraits(.isHeader)
-                            .accessibilityIdentifier("booking.activeStatus")
-                            .contentTransition(reduced ? .identity : .opacity)
-                        if !condensed && (freshness != .stale || ride.phase.isTerminal) {
-                            Text(verbatim: preferences.localized(ride.phase.presentationDetailKey))
-                                .font(.footnote).foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    Spacer(minLength: 0)
                 }
-                if freshness == .stale && !ride.phase.isTerminal {
-                    TripInlineNotice(title: store.networkAvailable ?
-                                        (store.statusFailed ? "active.noStatus" : "active.staleStatus") : "sync.offlineRide",
-                                     symbol: store.networkAvailable ? "exclamationmark.circle" : "wifi.slash")
-                } else if !ride.phase.isTerminal {
-                    Milestones(step: ride.phase.step)
-                    if !condensed {
-                        if let eta = store.eta { RideEstimate(eta: eta, pickup: ride.phase == .assigned) }
-                        else if ride.phase == .arrived {
-                            Label(ride.request.draft.pickup.name, systemImage: "mappin.circle.fill")
-                                .font(.subheadline.weight(.medium))
-                                .lineLimit(type.isAccessibilitySize ? nil : 1)
+                .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    if stale {
+                        Text(verbatim: preferences.localized("active.lastKnown"))
+                            .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    }
+                    Text(verbatim: preferences.localized(ride.phase.titleKey))
+                        .font(condensed ? .headline.weight(.bold) : .title2.weight(.bold))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("booking.activeStatus")
+                        .contentTransition(reduced ? .identity : .opacity)
+                    if condensed, let cue {
+                        let plate = cue.pickup && ride.phase != .searching ? ride.assignment?.plate : nil
+                        let side = cue.sideKey.map { preferences.localized($0) }
+                        HStack(spacing: 8) {
+                            Text(verbatim: plate ?? side ?? cue.place.name).lineLimit(1)
+                            if !stale, let eta = store.eta, eta > now, Calendar.current.isDateInToday(eta) {
+                                HStack(spacing: 4) {
+                                    Text(verbatim: preferences.localized(cue.pickup ? "activity.pickup" : "activity.arrival"))
+                                    Text(eta, style: .time).monospacedDigit()
+                                }
+                                .lineLimit(1).layoutPriority(1)
+                                .accessibilityElement(children: .combine)
+                            }
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    } else if !condensed, !stale {
+                        if let event = ride.statusEvent(at: now) {
+                            eventTime(event.titleKey, date: event.date)
                         } else if ride.phase == .assigned || ride.phase == .inProgress {
-                            TripInlineNotice(title: "active.etaExpired", symbol: "clock")
+                            if let eta = store.eta {
+                                RideEstimate(eta: eta, pickup: ride.phase == .assigned)
+                            } else {
+                                Text(verbatim: preferences.localized(ride.phase == .assigned ?
+                                                                     "active.etaPickupPending" : "active.etaTripPending"))
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
                         }
                     }
                 }
-                if !condensed && store.isConnected, let confirmed = store.confirmedAt {
-                    HStack(spacing: 4) {
-                        Text(verbatim: preferences.localized("active.lastConfirmed"))
-                        Text(confirmed, style: .time).monospacedDigit()
-                    }
-                    .font(.caption2).foregroundStyle(.secondary)
-                    .accessibilityElement(children: .combine)
-                }
-                DemoNotice(connected: store.isConnected)
+                Spacer(minLength: 0)
             }
-            .animation(SpectorMotion.panel(reduceMotion: reduced), value: ride.phase)
+            if stale && !condensed {
+                TripInlineNotice(title: store.networkAvailable ?
+                                  (store.statusFailed ? "active.noStatus" : "active.staleStatus") : "sync.offlineRide",
+                                 symbol: store.networkAvailable ? "exclamationmark.circle" : "wifi.slash")
+                if let confirmed = store.confirmedAt { eventTime("active.lastConfirmed", date: confirmed) }
+            } else if !stale && !ride.phase.isTerminal {
+                Milestones(step: ride.phase.step)
+            }
+            DemoNotice(connected: store.isConnected)
+        }
+        .animation(SpectorMotion.panel(reduceMotion: reduced), value: ride.phase)
+    }
+
+    private func eventTime(_ key: String, date: Date) -> some View {
+        let layout = type.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 5))
+        return layout {
+            Text(verbatim: preferences.localized(key))
+            if !Calendar.current.isDateInToday(date) { Text(date, style: .date) }
+            Text(date, style: .time).monospacedDigit()
+        }
+        .font(.footnote).foregroundStyle(.secondary)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private func stopCard(_ cue: RideStopCue, ride: Ride) -> some View {
+        let focusable = store.passengerMapReady && store.connection?.release.contains(cue.place.point) == true
+        let content = TripCard(inset: 14) {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(alignment: .top, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: preferences.localized(cue.pickup ? "active.boardHere" : "active.dropHere"))
+                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(verbatim: cue.place.name)
+                            .font(.headline).multilineTextAlignment(.leading)
+                            .lineLimit(type.isAccessibilitySize ? nil : 3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 4)
+                    if focusable {
+                        Image(systemName: "map.fill")
+                            .font(.body.weight(.medium))
+                            .frame(width: 42, height: 42)
+                            .background(Color.spectorSurface, in: Circle())
+                            .accessibilityHidden(true)
+                    }
+                }
+                if let side = cue.sideKey {
+                    Label(preferences.localized(side), systemImage: "road.lanes")
+                        .font(.subheadline.weight(.semibold))
+                    if let landmark = cue.landmarkKey {
+                        Text(verbatim: preferences.localized(landmark)).font(.subheadline)
+                    }
+                    if let metres = cue.mappedWalk {
+                        Text(verbatim: String(format: preferences.localized("pin.pathSegment"), locale: locale, metres))
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    TripInlineNotice(title: "pin.unverifiedAccess")
+                } else if store.isConnected {
+                    TripInlineNotice(title: "pin.sideUnknown", symbol: "road.lanes")
+                }
+            }
+            .multilineTextAlignment(.leading)
+        }
+        if focusable {
+            Button {
+                guard let current = store.ride, current.id == ride.id,
+                      current.phase == ride.phase, current.serverRevision == ride.serverRevision,
+                      store.focusOnRideStop() else { return }
+                selectionHaptic()
+                collapse()
+            } label: { content }
+            .buttonStyle(SpectorPressStyle())
+            .accessibilityHint(Text(verbatim: preferences.localized("active.showStop")))
+            .accessibilityIdentifier("active.showStop")
+        } else {
+            content.accessibilityElement(children: .combine)
         }
     }
 
-    private func vehicle(_ ride: Ride) -> some View {
+    private func vehicle(_ ride: Ride, now: Date) -> some View {
         TripCard {
-            VStack(alignment: .leading, spacing: 10) {
-                let layout = type.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-                    : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
-                layout {
-                    VehicleArtwork(fare: ride.request.quote.fare)
-                        .frame(width: type.isAccessibilitySize ? nil : 120)
-                    VStack(alignment: .leading, spacing: 5) {
-                        if let driver = ride.assignment {
+            VStack(alignment: .leading, spacing: 9) {
+                if let driver = ride.assignment {
+                    let layout = type >= .xxLarge
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                        : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+                    layout {
+                        if store.isDemo {
+                            VehicleArtwork(fare: ride.request.quote.fare)
+                                .frame(width: type >= .xxLarge ? nil : 108)
+                        }
+                        VStack(alignment: .leading, spacing: 5) {
                             Text(verbatim: driver.plate)
                                 .font(.title3.weight(.bold).monospacedDigit())
                                 .environment(\.layoutDirection, .leftToRight)
@@ -185,66 +294,77 @@ struct ActiveRidePanel: View {
                             Text(verbatim: driver.vehicle).font(.subheadline.weight(.semibold))
                             Label(driver.driverName, systemImage: "person.fill")
                                 .font(.subheadline).foregroundStyle(.secondary)
-                        } else {
-                            Text(verbatim: preferences.localized(ride.request.quote.fare.titleKey))
-                                .font(.headline)
-                            Text(verbatim: preferences.localized(ride.phase == .searching ? "active.assignmentPending" : "active.vehicleDetailsUnavailable"))
-                                .font(.footnote).foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if store.isDemo { TripInlineNotice(title: "booking.vehicleIllustration", symbol: "car.side") }
+                    if ride.phase == .arrived {
+                        TripInlineNotice(title: "safety.checkCar", symbol: "checkmark.shield")
+                    }
+                } else {
+                    Label(preferences.localized(ride.request.quote.fare.titleKey), systemImage: "car.side")
+                        .font(.headline)
+                    TripInlineNotice(title: "active.vehicleDetailsUnavailable")
                 }
-                if store.isConnected, ride.phase != .searching {
-                    if let sample = store.visibleVehicle() {
+                if store.isConnected {
+                    if let sample = store.visibleVehicle(at: now) {
                         if ride.phase == .assigned, store.activeLeg?.leg == "pickup", !store.visibleRoute.isEmpty {
                             Label(preferences.localized("active.approachRoute"), systemImage: "point.topleft.down.to.point.bottomright.curvepath")
                                 .font(.subheadline.weight(.medium))
                                 .accessibilityIdentifier("active.approachRoute")
                         }
-                        HStack(spacing: 6) {
-                            Image(systemName: "location.fill").accessibilityHidden(true)
-                            Text(verbatim: preferences.localized("active.positionTime"))
-                            Text(sample.recordedAt, format: .dateTime.hour().minute().second()).monospacedDigit()
+                        Button {
+                            guard store.ride?.id == ride.id, store.ride?.serverRevision == ride.serverRevision,
+                                  store.focusOnVehicle() else { return }
+                            selectionHaptic()
+                            collapse()
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "location.fill").accessibilityHidden(true)
+                                Text(verbatim: preferences.localized("active.positionTime"))
+                                Text(sample.recordedAt, format: .dateTime.hour().minute().second()).monospacedDigit()
+                            }
+                            .font(.footnote.weight(.medium))
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                         }
-                        .font(.caption).foregroundStyle(.secondary)
-                        .accessibilityElement(children: .combine)
+                        .buttonStyle(SpectorPressStyle())
+                        .accessibilityHint(Text(verbatim: preferences.localized("active.showVehicle")))
                         .accessibilityIdentifier("active.positionTime")
-                    } else {
+                    } else if ride.phase != .arrived {
                         TripInlineNotice(title: "active.positionUnavailable", symbol: "location.slash")
                             .accessibilityIdentifier("active.positionUnavailable")
                     }
                 }
-                TripInlineNotice(title: "booking.vehicleIllustration", symbol: "car.side")
             }
         }
         .animation(SpectorMotion.reveal(reduceMotion: reduced), value: ride.assignment)
     }
 
-    private func actions(_ ride: Ride) -> some View {
+    private func actions(_ ride: Ride, freshness: RideStatusFreshness) -> some View {
         VStack(spacing: 8) {
-            let layout = type.isAccessibilitySize
+            if store.networkAvailable && freshness == .stale {
+                Button {
+                    Task { await store.refreshStatus() }
+                } label: {
+                    TripCapsuleLabel(title: "active.checkStatus", symbol: "arrow.clockwise")
+                }
+                .buttonStyle(SpectorPressStyle())
+                .disabled(store.actionBusy)
+                .accessibilityIdentifier("active.refreshStatus")
+            }
+            let layout = type >= .xxLarge
                 ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
             layout {
                 Button(action: onSafety) { TripCapsuleLabel(title: "safety.title", symbol: "shield.checkered") }
                     .accessibilityIdentifier("active.safety")
-                ShareLink(item: ride.shareSummary(demo: store.isSandbox, preferences: preferences)) {
-                    TripCapsuleLabel(title: "active.share", symbol: "square.and.arrow.up")
-                }.accessibilityIdentifier("active.share")
-            }
-            .buttonStyle(SpectorPressStyle())
-            TimelineView(.periodic(from: .now, by: 15)) { context in
-                if store.networkAvailable && store.statusFreshness(at: context.date) == .stale {
-                    Button {
-                        Task { await store.refreshStatus() }
-                    } label: {
-                        TripCapsuleLabel(title: "active.checkStatus", symbol: "arrow.clockwise")
-                    }
-                    .buttonStyle(SpectorPressStyle())
-                    .disabled(store.actionBusy)
-                    .accessibilityIdentifier("active.refreshStatus")
+                if freshness != .stale {
+                    ShareLink(item: ride.shareSummary(demo: store.isSandbox, preferences: preferences)) {
+                        TripCapsuleLabel(title: "active.share", symbol: "square.and.arrow.up")
+                    }.accessibilityIdentifier("active.share")
                 }
             }
+            .buttonStyle(SpectorPressStyle())
         }
     }
 
@@ -258,10 +378,10 @@ struct ActiveRidePanel: View {
         }
     }
 
-    private func route(_ ride: Ride) -> some View {
+    private func route(_ ride: Ride, showDirections: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: SpectorDesign.Space.xs) {
             TripSectionTitle(title: "booking.routeTitle")
-            TripCard(inset: 12) { TripReadOnlyRoute(draft: ride.request.draft) }
+            TripCard(inset: 12) { TripReadOnlyRoute(draft: ride.request.draft, showDirections: showDirections) }
         }
     }
 
@@ -271,13 +391,23 @@ struct ActiveRidePanel: View {
             TripSectionTitle(title: "active.orderDetails")
             TripCard {
                 VStack(alignment: .leading, spacing: 10) {
-                    TripAmountRow(title: "settings.quotedPrice", amount: request.quote.total)
+                    TripAmountRow(title: "settings.quotedPrice", amount: request.quote.total,
+                                  prominent: ride.phase == .completed)
+                    if ride.phase.isTerminal || ride.phase == .searching || ride.assignment != nil {
+                        Label(preferences.localized(request.quote.fare.titleKey), systemImage: "car.side")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    if ride.phase != .cancelled {
+                        Label(preferences.localized(request.payment.titleKey), systemImage: request.payment.symbol)
+                            .font(.subheadline.weight(.medium))
+                        if store.isConnected { TripInlineNotice(title: "backend.cashOnly") }
+                        ForEach(RidePreference.allCases.filter { request.preferences.contains($0) }) { item in
+                            Label(preferences.localized(item.titleKey), systemImage: item.symbol).font(.subheadline)
+                        }
+                    }
                     Divider()
-                    Label(preferences.localized(request.payment.titleKey), systemImage: request.payment.symbol)
-                        .font(.subheadline.weight(.medium))
-                    if store.isConnected { TripInlineNotice(title: "backend.cashOnly") }
-                    ForEach(RidePreference.allCases.filter { request.preferences.contains($0) }) { item in
-                        Label(preferences.localized(item.titleKey), systemImage: item.symbol).font(.subheadline)
+                    if store.isConnected, let confirmed = store.confirmedAt {
+                        eventTime("active.lastConfirmed", date: confirmed)
                     }
                     HStack(spacing: 6) {
                         Text(verbatim: preferences.localized("active.reference")).foregroundStyle(.secondary)
@@ -291,20 +421,18 @@ struct ActiveRidePanel: View {
         }
     }
 
-    private func cancellationControl(_ ride: Ride) -> some View {
-        TimelineView(.periodic(from: .now, by: 15)) { context in
-            let intent = RideCancellationIntent(ride)
-            VStack(spacing: 7) {
-                if let issue = store.cancellationIssueKey {
-                    TripInlineNotice(title: issue, symbol: "exclamationmark.circle", warning: true)
-                        .accessibilityIdentifier("active.cancelIssue")
-                }
-                SpectorDestructiveButton(title: "ride.cancel", enabled: store.canCancel(intent, at: context.date)) {
-                    guard store.canCancel(intent) else { return }
-                    cancelIntent = intent
-                }
-                .accessibilityIdentifier("active.cancel")
+    private func cancellationControl(_ ride: Ride, now: Date) -> some View {
+        let intent = RideCancellationIntent(ride)
+        return VStack(spacing: 7) {
+            if let issue = store.cancellationIssueKey {
+                TripInlineNotice(title: issue, symbol: "exclamationmark.circle", warning: true)
+                    .accessibilityIdentifier("active.cancelIssue")
             }
+            SpectorDestructiveButton(title: "ride.cancel", enabled: store.canCancel(intent, at: now)) {
+                guard store.canCancel(intent) else { return }
+                cancelIntent = intent
+            }
+            .accessibilityIdentifier("active.cancel")
         }
     }
 
@@ -352,8 +480,24 @@ struct ActiveRidePanel: View {
     }
 }
 
-/// Explicit, branded confirmation. The intent belongs to one server order;
-/// a refresh after a lost reply is not a second cancellation request.
+/// Reevaluate the visible state on expiry even when no read completes.
+/// Timeline dates are scheduled wake-ups, which may predate a newer poll.
+/// Using the actual clock avoids a false "stale" state after a good read.
+@MainActor
+private struct RideStatusClock<Content: View>: View {
+    let confirmedAt: Date?
+    @ViewBuilder let content: (Date) -> Content
+
+    var body: some View {
+        let schedule = confirmedAt.map { [$0, $0.addingTimeInterval(RideStatusFreshness.maximumAge)] } ?? [Date()]
+        TimelineView(.explicit(schedule)) { _ in
+            content(Date())
+        }
+    }
+}
+
+/// The intent belongs to one server order. A status read may refresh the
+/// confirmation, but never sends a cancellation on the passenger's behalf.
 @MainActor
 private struct RideCancellationSheet: View {
     @ObservedObject var store: TripStore
@@ -361,12 +505,19 @@ private struct RideCancellationSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var type
+    @State private var openedAt = Date()
     @State private var submitting = false
     @State private var checkingStatus = false
     private var busy: Bool { submitting || checkingStatus || store.actionBusy }
 
+    private func review(at now: Date) -> RideCancellationReview {
+        .init(intent: intent, ride: store.ride, freshness: store.statusFreshness(at: now),
+              confirmedAt: store.confirmedAt, openedAt: openedAt)
+    }
+
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 15)) { context in
+        RideStatusClock(confirmedAt: store.confirmedAt) { now in
+            let state = review(at: now)
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
@@ -375,43 +526,51 @@ private struct RideCancellationSheet: View {
                             .frame(width: 50, height: 50)
                             .background(Color(uiColor: .systemRed).opacity(0.10), in: Circle())
                             .accessibilityHidden(true)
+                        if let ride = store.ride, ride.id == intent.id {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(verbatim: SpectorCopy.text("active.reference", locale: locale))
+                                    .font(.caption).foregroundStyle(.secondary)
+                                Text(verbatim: ride.displayID).font(.headline.monospacedDigit())
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
                         Spacer()
                     }
                     Text(verbatim: SpectorCopy.text("active.cancelQuestion", locale: locale))
                         .font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    Text(verbatim: SpectorCopy.text("active.cancelExplanation", locale: locale))
-                        .font(.subheadline).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if state == .ready || state == .verify {
+                        Text(verbatim: SpectorCopy.text("active.cancelExplanation", locale: locale))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if let issue = store.cancellationIssueKey {
                         TripInlineNotice(title: issue, symbol: "exclamationmark.circle", warning: true)
-                    } else if store.ride?.phase.canCancel != true || store.ride?.id != intent.id {
-                        TripInlineNotice(title: "active.cancelUnavailable", symbol: "info.circle")
-                    } else if store.ride?.serverRevision != intent.revision {
-                        TripInlineNotice(title: "sync.changed", symbol: "arrow.triangle.2.circlepath")
-                    } else if store.statusFreshness(at: context.date) == .stale {
-                        TripInlineNotice(title: store.networkAvailable ? "active.staleStatus" : "sync.offlineRide",
-                                         symbol: store.networkAvailable ? "clock" : "wifi.slash")
                     }
-                    if store.statusFreshness(at: context.date) == .stale && store.ride?.id == intent.id {
+                    switch state {
+                    case .unavailable:
+                        TripInlineNotice(title: "active.cancelUnavailable", symbol: "info.circle")
+                    case .changed:
+                        TripInlineNotice(title: "sync.changed", symbol: "arrow.triangle.2.circlepath")
+                    case .verify:
+                        if store.cancellationIssueKey == nil && store.statusFreshness(at: now) == .stale {
+                            TripInlineNotice(title: store.networkAvailable ? "active.staleStatus" : "sync.offlineRide",
+                                             symbol: store.networkAvailable ? "clock" : "wifi.slash")
+                        }
                         SpectorPrimaryButton(title: "active.checkStatus", busy: busy, enabled: store.networkAvailable) {
-                            guard !busy else { return }
-                            checkingStatus = true
-                            Task {
-                                defer { checkingStatus = false }
-                                await store.refreshStatus()
-                            }
+                            Task { await verifyStatus() }
                         }
                         .accessibilityIdentifier("active.confirmRefresh")
-                    } else {
-                        SpectorDestructiveButton(title: "ride.cancel", enabled: store.canCancel(intent, at: context.date),
+                    case .ready:
+                        SpectorDestructiveButton(title: "ride.cancel", enabled: !busy && store.canCancel(intent, at: now),
                                                  busy: submitting) { confirm() }
                             .accessibilityIdentifier("active.confirmCancel")
                     }
                     Button { dismiss() } label: {
-                        TripCapsuleLabel(title: "active.keepRide", symbol: "arrow.uturn.backward")
+                        TripCapsuleLabel(title: state == .ready ? "active.keepRide" : "common.back",
+                                         symbol: "arrow.uturn.backward")
                     }
                     .buttonStyle(SpectorPressStyle())
-                    .disabled(busy)
+                    .disabled(submitting)
                     .accessibilityIdentifier("active.keepRide")
                 }
                 .padding(SpectorDesign.Space.lg)
@@ -423,7 +582,8 @@ private struct RideCancellationSheet: View {
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(SpectorDesign.Radius.sheet)
         .presentationBackground(Color.spectorSurface)
-        .interactiveDismissDisabled(busy)
+        .interactiveDismissDisabled(submitting)
+        .task { await verifyStatus() }
         .onChange(of: store.ride?.phase) { _, phase in
             if phase?.isTerminal == true { dismiss() }
         }
@@ -432,8 +592,15 @@ private struct RideCancellationSheet: View {
         }
     }
 
+    private func verifyStatus() async {
+        guard !busy, review(at: Date()) == .verify, store.networkAvailable else { return }
+        checkingStatus = true
+        defer { checkingStatus = false }
+        await store.refreshStatus()
+    }
+
     private func confirm() {
-        guard !busy, store.canCancel(intent) else { return }
+        guard !busy, review(at: Date()) == .ready, store.canCancel(intent) else { return }
         submitting = true
         Task {
             defer { submitting = false }
@@ -470,16 +637,30 @@ private struct RideEstimate: View {
         let now = Date()
         Group {
             if eta > now && expired != eta {
-                HStack(spacing: 6) {
-                    Text(verbatim: SpectorCopy.text(pickup ? "activity.pickup" : "activity.arrival", locale: locale))
-                    Text(eta, style: .time).fixedSize()
-                    if !type.isAccessibilitySize {
-                        Spacer(minLength: 4)
-                        Text(timerInterval: now...eta, countsDown: true)
-                            .multilineTextAlignment(.trailing)
-                            .frame(maxWidth: 88)
+                let title = Text(verbatim: SpectorCopy.text(pickup ? "activity.pickup" : "activity.arrival", locale: locale))
+                let when = Text(eta, style: .time).monospacedDigit()
+                ViewThatFits(in: .horizontal) {
+                    if type < .xxLarge && Calendar.current.isDateInToday(eta) {
+                        HStack(spacing: 6) {
+                            title.fixedSize()
+                            when.fixedSize()
+                            Spacer(minLength: 4)
+                            Text(timerInterval: now...eta, countsDown: true)
+                                .multilineTextAlignment(.trailing).monospacedDigit()
+                                .frame(width: 78)
+                                .accessibilityHidden(true)
+                        }
                     }
-                }.monospacedDigit()
+                    if Calendar.current.isDateInToday(eta) {
+                        HStack(spacing: 6) { title.fixedSize(); when.fixedSize() }
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        title
+                        if !Calendar.current.isDateInToday(eta) { Text(eta, style: .date) }
+                        when
+                    }
+                }
+                .accessibilityElement(children: .combine)
             } else {
                 Text(verbatim: SpectorCopy.text("active.etaExpired", locale: locale)).foregroundStyle(.secondary)
             }
@@ -502,7 +683,9 @@ private extension Ride {
     @MainActor func shareSummary(demo: Bool, preferences: AppPreferences) -> String {
         var lines = [demo ? "SPECTOR · " + preferences.localized("activity.demo") : "SPECTOR",
                      displayID + " · " + preferences.localized(request.quote.fare.titleKey), preferences.localized(phase.titleKey)]
-        if let assignment { lines.append(assignment.vehicle + " · " + assignment.plate) }
+        if let assignment, phase != .searching && !phase.isTerminal {
+            lines.append(assignment.vehicle + " · " + assignment.plate)
+        }
         return lines.joined(separator: "\n")
     }
 }
@@ -515,15 +698,30 @@ struct SafetyView: View {
     var body: some View {
         NavigationStack {
             List {
-                if let ride = store.ride {
+                if let ride = store.ride, !ride.phase.isTerminal {
                     Section {
-                        if let assignment = ride.assignment {
-                            Text(verbatim: assignment.plate).font(.title2.bold().monospacedDigit()).textSelection(.enabled)
-                            Label(assignment.vehicle, systemImage: "car.side")
-                            Label(assignment.driverName, systemImage: "person")
-                        }
-                        ShareLink(item: ride.shareSummary(demo: store.isSandbox, preferences: preferences)) {
-                            Label(preferences.localized("active.share"), systemImage: "square.and.arrow.up")
+                        RideStatusClock(confirmedAt: store.confirmedAt) { now in
+                            if store.statusFreshness(at: now) == .stale {
+                                TripInlineNotice(title: store.networkAvailable ? "active.noStatus" : "sync.offlineRide",
+                                                 symbol: store.networkAvailable ? "clock" : "wifi.slash")
+                            } else {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    if let assignment = ride.assignment, ride.phase != .searching {
+                                        Text(verbatim: assignment.plate).font(.title2.bold().monospacedDigit())
+                                            .environment(\.layoutDirection, .leftToRight)
+                                            .textSelection(.enabled)
+                                        Label(assignment.vehicle, systemImage: "car.side")
+                                        Label(assignment.driverName, systemImage: "person")
+                                    } else if ride.phase != .searching {
+                                        TripInlineNotice(title: "active.vehicleDetailsUnavailable")
+                                    }
+                                    ShareLink(item: ride.shareSummary(demo: store.isSandbox, preferences: preferences)) {
+                                        Label(preferences.localized("active.share"), systemImage: "square.and.arrow.up")
+                                            .frame(minHeight: 44)
+                                    }
+                                    .buttonStyle(.borderless)
+                                }
+                            }
                         }
                     } footer: { Text(verbatim: preferences.localized("active.shareNote")) }
                 }
@@ -533,6 +731,9 @@ struct SafetyView: View {
                 } footer: { if store.isSandbox { Text(verbatim: preferences.localized("safety.disclaimer")) } }
             }
             .navigationTitle(preferences.localized("safety.title")).navigationBarTitleDisplayMode(.inline)
+            .onChange(of: store.ride?.phase) { _, phase in
+                if phase?.isTerminal != false { dismiss() }
+            }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(preferences.localized("common.done")) { dismiss() }.accessibilityIdentifier("active.safetyDone")

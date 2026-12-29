@@ -5,6 +5,38 @@ import CoreLocation
 @testable import Spector
 
 final class NativeInteractionTests: XCTestCase {
+    func testMapTitleMatchesSelectedLabelLanguage() {
+        let names = ["name_ar": "الرياض", "name_en": "Riyadh", "name": "الرياض"]
+        XCTAssertEqual(AtlasPlace.tileTitle(names, language: "ar"), "الرياض")
+        XCTAssertEqual(AtlasPlace.tileTitle(names, language: "en"), "Riyadh")
+        XCTAssertEqual(AtlasPlace.tileTitle(["name_ru": "Ташкент", "name": "Toshkent"], language: "ru"), "Ташкент")
+        XCTAssertEqual(AtlasPlace.tileTitle(["name_ar": " ", "name_en": "RUH"], language: "ar"), "RUH")
+        XCTAssertNil(AtlasPlace.tileTitle(["number": "29"], language: "en"))
+    }
+
+    @MainActor
+    func testMapCopyAndLayoutFollowAppLanguage() throws {
+        let suite = "MapLanguage.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let prefs = AppPreferences(defaults: defaults)
+        for language in AppLanguage.allCases {
+            prefs.language = language
+            XCTAssertEqual(prefs.direction, language == .arabic ? .rightToLeft : .leftToRight)
+            for key in ["map.mode.standard", "map.mode.driving", "map.theme.system", "map.theme.day",
+                        "map.theme.night", "map.appearance", "map.source.preview", "map.source.bundled",
+                        "map.mode.unavailable", "map.theme.noNight", "drive.download", "drive.loading", "drive.optional"] {
+                let label = SpectorCopy.text(key, locale: prefs.locale)
+                XCTAssertFalse(label.isEmpty)
+                XCTAssertNotEqual(label, key)
+                XCTAssertNotEqual(label, prefs.localized("common.error"))
+                if language != .english {
+                    XCTAssertNotEqual(label, SpectorCopy.text(key, language: "en"))
+                }
+            }
+        }
+    }
+
     func testExplicitLocalizationAndFallback() {
         XCTAssertEqual(SpectorCopy.text("ride.cancel", locale: Locale(identifier: "ru_RU")), "Отменить заказ")
         XCTAssertEqual(SpectorCopy.text("ride.cancel", locale: Locale(identifier: "ar_SA")), "إلغاء الطلب")

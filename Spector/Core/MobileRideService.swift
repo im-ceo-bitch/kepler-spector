@@ -151,11 +151,15 @@ actor MobileRideService: RestoringRideService {
     struct AdvanceBody: Encodable { let command_id: UUID; let expected_revision: Int }
     private var connection: PassengerConnection
     var negotiatedMaps06: String? { connection.maps06 }
+    var mapIdentity: (String?, String?) { (connection.maps06, connection.accessHash) }
     private let http: any PassengerRideTransport
     private let journal: PassengerBookingJournal
     private var cached: Ride?
     private var latestFix: RideTelemetry?
     private var readToken = UUID()
+    // Ordinary status polls can run alongside a frame read. A newer frame,
+    // session negotiation or any mutation supersedes an in-flight frame.
+    private var frameToken = UUID()
     private var writing = false
 
     // Actor methods are reentrant across HTTP awaits. Supersede any old
@@ -164,6 +168,7 @@ actor MobileRideService: RestoringRideService {
         try Task.checkCancellation()
         guard !writing else { throw RideError.conflict }
         writing = writes
+        if writes { frameToken = UUID() }
         readToken = UUID()
         return readToken
     }
@@ -220,6 +225,7 @@ actor MobileRideService: RestoringRideService {
 
     func recoverActiveRide() async throws -> Ride? {
         let token = try beginOperation(writes: false)
+        frameToken = UUID()
         contextEnabled = false
         runsEnabled = false
         let session: PassengerSession = try await http.get("/v1/mobile/session")
@@ -232,6 +238,7 @@ actor MobileRideService: RestoringRideService {
         // The credential, session and pinned release are unchanged. Negotiate
         // extensions again after an upgrade without losing an active order.
         connection.maps06 = session.maps06
+        connection.accessHash = session.map?.access_sha256
         contextEnabled = session.context_enabled == true
         runsEnabled = session.sandbox_enabled == true && session.driver_simulation_enabled
         if let value {
@@ -260,7 +267,7 @@ actor MobileRideService: RestoringRideService {
         return nil
     }
     func quotes(for draft: TripDraft) async throws -> [FareQuote] {
-        let payload = try PassengerJourney(draft, release: connection.release, directed: connection.maps06Enabled)
+        let payload = try PassengerJourney(draft, release: connection.release, directed: connection.maps06Enabled, accessHash: connection.accessHash)
         let offers: [PassengerQuoteDTO] = try await http.post("/v1/mobile/quotes", payload)
         guard (1...4).contains(offers.count), offers.allSatisfy({ ($0.plan_id != nil) == connection.maps06Enabled }) else { throw RideError.incorrectQuote }
         // Validate the entire response before removing expired classes. Filtering
@@ -298,7 +305,7 @@ actor MobileRideService: RestoringRideService {
     }
 
     func book(_ request: BookingRequest) async throws -> Ride {
-        _ = try PassengerJourney(request.draft, release: connection.release, directed: connection.maps06Enabled)
+        _ = try PassengerJourney(request.draft, release: connection.release, directed: connection.maps06Enabled, accessHash: connection.accessHash)
         guard connection.maps06Enabled == (request.quote.planID != nil) else { throw RideError.conflict }
         guard request.payment == .cash, request.preferences.isEmpty,
               connection.fares.contains(request.quote.fare), request.quote.total.currency == "SAR",
@@ -440,7 +447,7 @@ extension MobileRideService {
         guard contextEnabled, connection.fares.contains(fare), let code = fare.serverCode else {
             throw RideError.serviceUnavailable
         }
-        let journey = try PassengerJourney(draft, release: connection.release, directed: connection.maps06Enabled)
+        let journey = try PassengerJourney(draft, release: connection.release, directed: connection.maps06Enabled, accessHash: connection.accessHash)
         let value: PassengerContext = try await http.post("/v1/mobile/context",
             ContextQuery(pickup: journey.pickup, dropoff: journey.dropoff, service_class: code))
         guard value.current(at: Date()) else { throw RideError.conflict }
@@ -449,9 +456,15 @@ extension MobileRideService {
 
     func decision(for ride: Ride) async throws -> PassengerETA {
         guard ride.request.quote.planID == nil else { throw RideError.invalidTransition }
-        guard !ride.phase.isTerminal, ride.serverRevision != nil else { throw RideError.invalidTransition }
+        guard !ride.phase.isTerminal, ride.serverRevision != nil,
+              !writing, ride == cached else { throw RideError.invalidTransition }
+        try Task.checkCancellation()
+        let token = UUID()
+        frameToken = token
         let response: PassengerETA = try await http.get("/v1/mobile/bookings/" + ride.id.uuidString.lowercased() + "/eta")
-        guard response.matches(ride) else { throw RideError.conflict }
+        try Task.checkCancellation()
+        guard connection.expires > Date() else { throw RideError.unauthorized }
+        guard token == frameToken, !writing, ride == cached, response.matches(ride) else { throw RideError.conflict }
         return response
     }
 
@@ -492,6 +505,13 @@ struct PassengerLeg: Decodable, Equatable, Sendable {
     let previous_position_id: String?
     let frame: PassengerFrame
     let geometry: [PassengerPoint]
+    var geometry_complete: Bool? = nil
+    var geometry_point_count: Int? = nil
+    var geometry_distance_m: Double? = nil
+
+    private var declaresGeometry: Bool {
+        geometry_complete != nil || geometry_point_count != nil || geometry_distance_m != nil
+    }
 
     func matches(_ ride: Ride) -> Bool {
         trip_id == ride.id && trip_revision == ride.serverRevision && plan_id == ride.request.quote.planID &&
@@ -499,30 +519,113 @@ struct PassengerLeg: Decodable, Equatable, Sendable {
     }
 
     func checked(for ride: Ride, release: SpectorMapRelease, previous: Self?, now: Date) throws -> Self {
+        try Task.checkCancellation()
         guard matches(ride), graph_sha256 == release.manifest.graph_sha256,
               SpectorMapRelease.fingerprint(position_id), SpectorMapRelease.fingerprint(plan_id),
               frame.recordedAt >= (ride.phaseChangedAt ?? ride.createdAt),
               (previous_position_id == nil) == (frame.playback == nil) else { throw RideError.conflict }
-        _ = try frame.validated(now: now, contains: release.contains)
+        var current = PassengerFrame(observed: frame.observed, matching: frame.matching,
+                                     arrival: frame.arrival, playback: nil)
+        _ = try current.validated(now: now, contains: release.contains)
         if let previous {
-            guard previous.matches(ride), previous.frame.recordedAt <= frame.recordedAt,
-                  previous.frame.recordedAt != frame.recordedAt ||
-                    (previous.position_id == position_id && previous.frame.observed == frame.observed)
+            guard previous.matches(ride), previous.graph_sha256 == graph_sha256,
+                  previous.frame.recordedAt <= frame.recordedAt,
+                  (previous.frame.recordedAt == frame.recordedAt) == (previous.position_id == position_id),
+                  previous.position_id != position_id || previous.frame.observed == frame.observed
             else { throw RideError.conflict }
         }
         if let prior = previous_position_id {
-            guard let previous, prior == previous.position_id, prior != position_id,
-                  frame.playback?.intervals.first?.from_ms == previous.frame.observed.recorded_at_ms
+            guard let previous, SpectorMapRelease.fingerprint(prior),
+                  prior == previous.position_id, prior != position_id
             else { throw RideError.conflict }
+            if previous.declaresGeometry == declaresGeometry,
+               frame.canReplay(after: previous.frame, declared: declaresGeometry, now: now, contains: release.contains) {
+                current = frame
+            }
         }
-        if !geometry.isEmpty {
-            let draft = ride.request.draft
-            let target = leg == "pickup" ? draft.pickup.point : draft.destination?.point
-            guard let target, (2...50_000).contains(geometry.count), frame.arrival != nil,
-                  geometry.allSatisfy({ release.contains($0.point) }),
-                  geometry.last?.point.represents(target) == true else { throw RideError.invalidRoute }
+
+        // A rejected line replaces the previous one with an empty path. Its
+        // absence says nothing about the separately authorized fix or ETA.
+        let draft = ride.request.draft
+        let target = leg == "pickup" ? draft.pickup.point : draft.destination?.point
+        // Once this stream supplied declarations, a later omission cannot
+        // make an unchecked partial polyline look like a legacy response.
+        let requiresDeclaration = declaresGeometry || previous?.declaresGeometry == true
+        let validPath: Bool
+        if let target, let first = geometry.first, frame.arrival != nil,
+           !requiresDeclaration || (geometry_complete == true && geometry_point_count == geometry.count &&
+                                    geometry_distance_m.map({ $0 > 0 && $0 <= 2_000_000 }) == true &&
+                                    !zip(geometry, geometry.dropFirst()).contains(where: { $0 == $1 })),
+           frame.covers(first.point), geometry.last?.point.represents(target) == true {
+            validPath = SpectorRoadGeometry.accepts(geometry.map(\.point), metres: geometry_distance_m,
+                                                    inside: release.contains)
+        } else {
+            validPath = false
         }
-        return self
+        if !requiresDeclaration && !geometry.isEmpty && !validPath { throw RideError.invalidRoute }
+        let hasLine = validPath && frame.arrival(at: now) != nil
+        try Task.checkCancellation()
+        return PassengerLeg(trip_id: trip_id, trip_revision: trip_revision, plan_id: plan_id,
+                            graph_sha256: graph_sha256, leg: leg, position_id: position_id,
+                            previous_position_id: current.playback == nil ? nil : previous_position_id,
+                            frame: current, geometry: hasLine ? geometry : [],
+                            geometry_complete: requiresDeclaration ? hasLine : nil,
+                            geometry_point_count: requiresDeclaration ? (hasLine ? geometry.count : 0) : nil,
+                            geometry_distance_m: hasLine ? geometry_distance_m : nil)
+    }
+}
+
+extension PassengerLeg {
+    private enum Keys: CodingKey {
+        case trip_id, trip_revision, plan_id, graph_sha256, leg, position_id, previous_position_id
+        case frame, geometry, geometry_complete, geometry_point_count, geometry_distance_m
+    }
+    private enum FrameKeys: CodingKey { case observed, matching, arrival, playback }
+
+    init(from decoder: Decoder) throws {
+        try Task.checkCancellation()
+        let fields = try decoder.container(keyedBy: Keys.self)
+        trip_id = try fields.decode(UUID.self, forKey: .trip_id)
+        trip_revision = try fields.decode(Int.self, forKey: .trip_revision)
+        plan_id = try fields.decode(String.self, forKey: .plan_id)
+        graph_sha256 = try fields.decode(String.self, forKey: .graph_sha256)
+        leg = try fields.decode(String.self, forKey: .leg)
+        position_id = try fields.decode(String.self, forKey: .position_id)
+        let previous = try fields.decodeIfPresent(String.self, forKey: .previous_position_id)
+        let sample = try fields.nestedContainer(keyedBy: FrameKeys.self, forKey: .frame)
+        let playback: PassengerFrame.DisplayChain?
+        do {
+            playback = try sample.decodeIfPresent(PassengerFrame.DisplayChain.self, forKey: .playback)
+            previous_position_id = previous
+        } catch {
+            try Task.checkCancellation()
+            // A malformed interval invalidates the entire replay, never the
+            // measured position. No historical cursor survives on its own.
+            playback = nil
+            previous_position_id = nil
+        }
+        frame = PassengerFrame(observed: try sample.decode(PassengerFrame.Observed.self, forKey: .observed),
+                               matching: try sample.decode(String.self, forKey: .matching),
+                               arrival: try sample.decodeIfPresent(PassengerFrame.Arrival.self, forKey: .arrival),
+                               playback: playback)
+
+        // Directed 16 before Vision 05 omitted all three fields. An explicit
+        // null or a partial declaration may never downgrade to legacy mode.
+        if fields.contains(.geometry_complete) || fields.contains(.geometry_point_count) ||
+            fields.contains(.geometry_distance_m) {
+            geometry_complete = (try? fields.decode(Bool.self, forKey: .geometry_complete)) ?? false
+            geometry_point_count = try? fields.decode(Int.self, forKey: .geometry_point_count)
+            geometry_distance_m = try? fields.decode(Double.self, forKey: .geometry_distance_m)
+            if geometry_complete == true, let count = geometry_point_count, (2...50_000).contains(count),
+               geometry_distance_m != nil {
+                geometry = (try? fields.frameSeries(PassengerPoint.self, forKey: .geometry, limit: count)) ?? []
+            } else {
+                geometry = []
+            }
+        } else {
+            geometry = try fields.frameSeries(PassengerPoint.self, forKey: .geometry, limit: 50_000)
+        }
+        try Task.checkCancellation()
     }
 }
 
@@ -534,10 +637,22 @@ extension MobileRideService {
     }
 
     func leg(for ride: Ride, previous: PassengerLeg?) async throws -> PassengerLeg {
+        try Task.checkCancellation()
+        guard connection.expires > Date() else { throw RideError.unauthorized }
         guard connection.maps06Enabled, !writing, let revision = ride.serverRevision,
-              let plan = ride.request.quote.planID, cached?.id == ride.id, cached?.serverRevision == revision,
+              let plan = ride.request.quote.planID, cached == ride,
               ride.phase == .assigned || ride.phase == .inProgress else { throw RideError.invalidTransition }
-        let prior = previous.flatMap { $0.matches(ride) ? $0 : nil }
+        let token = UUID()
+        frameToken = token
+        let prior = previous.flatMap {
+            $0.matches(ride) && $0.graph_sha256 == connection.release.manifest.graph_sha256 &&
+            SpectorMapRelease.fingerprint($0.position_id) && $0.frame.validUntil > Date() ? $0 : nil
+        }
+        func checkScope() throws {
+            try Task.checkCancellation()
+            guard connection.expires > Date() else { throw RideError.unauthorized }
+            guard frameToken == token, connection.maps06Enabled, !writing, cached == ride else { throw RideError.conflict }
+        }
         let query = FrameRequest(trip_revision: revision, plan_id: plan, known_position_id: prior?.position_id)
         func read() async throws -> PassengerLeg {
             try await http.post("/v1/mobile/bookings/" + ride.id.uuidString.lowercased() + "/frame", query)
@@ -547,13 +662,10 @@ extension MobileRideService {
         catch RideError.conflict {
             // A newer GPS sample can supersede the result during calculation.
             // Retry this read once, never a booking or lifecycle operation.
-            try Task.checkCancellation()
-            guard !writing, cached?.id == ride.id, cached?.serverRevision == revision,
-                  connection.expires > Date() else { throw RideError.conflict }
+            try checkScope()
             response = try await read()
         }
-        try Task.checkCancellation()
-        guard !writing, cached?.id == ride.id, cached?.serverRevision == revision else { throw RideError.conflict }
+        try checkScope()
         return try response.checked(for: ride, release: connection.release, previous: prior, now: Date())
     }
 }

@@ -1,11 +1,21 @@
 import SwiftUI
-import MapKit
 import CoreLocation
+
+private struct AddressSearchKey: Equatable {
+    let input: String
+    let fields: PassengerAddressFields?
+    let scope: AtlasPassengerScope?
+    let point: GeoPoint
+    let localeID: String
+    let airport: Bool
+    let retry: Int
+    let paused: Bool
+}
 
 private enum AddressSearchState {
     case waiting
-    case results(String, PassengerSearchResult)
-    case failed(String)
+    case results(AddressSearchKey, PassengerSearchResult, String?)
+    case failed(AddressSearchKey)
 }
 
 @MainActor
@@ -19,13 +29,20 @@ struct AddressSearchView: View {
     private let onPick: ((RidePlace) -> DraftEditError?)?
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
+    @State private var fields: PassengerAddressFields?
+    @State private var editingFields = false
     @FocusState private var searchFocused: Bool
     @State private var searchState: AddressSearchState = .waiting
     @State private var retry = 0
     @State private var pinPicker = false
     @State private var atlasOpen = false
+    @State private var atlasTool: AtlasSearchTool = .search
+    @State private var atlasStart: GeoPoint?
     @State private var atlasScope: AtlasPassengerScope?
     @State private var atlasSeed: AtlasStop?
+    @State private var placeDetails: PassengerPlaceRequest?
+    @State private var pendingReview: (request: PassengerPlaceRequest, seed: AtlasStop?)?
+    @State private var reviewScope: AtlasPassengerScope?
 
     @State private var pinSource: RidePlace?
     @State private var pinFix: CLLocation?
@@ -62,12 +79,19 @@ struct AddressSearchView: View {
         }
     }
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var passengerScope: AtlasPassengerScope? { store.connection.map { AtlasPassengerScope($0) } }
     private var nearbyAirports: Bool { airportMode && trimmedQuery.isEmpty }
+    private var searchKey: AddressSearchKey {
+        .init(input: trimmedQuery, fields: fields, scope: passengerScope, point: startPoint,
+              localeID: copyLocale.identifier, airport: airportMode, retry: retry,
+              paused: pinPicker || atlasOpen || atlasSeed != nil)
+    }
     private var prompt: String {
         airportMode ? "address.airportSearch" : "address.search"
     }
 
     var body: some View {
+        let key = searchKey
         NavigationStack {
             VStack(spacing: 0) {
                 searchToolbar
@@ -85,7 +109,10 @@ struct AddressSearchView: View {
                             }
                             addressGroup { chooseOnMap }
                             matches
-                        } else if trimmedQuery.isEmpty {
+                        } else if trimmedQuery.isEmpty && fields == nil {
+                            if !airportMode, target == .pickup || target == .destination, let scope = passengerScope {
+                                atlasTools(scope)
+                            }
                             if target == .destination && store.draft.destination == nil {
                                 suggestions
                                 shortcuts
@@ -118,8 +145,20 @@ struct AddressSearchView: View {
                     .accessibilityIdentifier("address.close")
                 }
             }
-            .task(id: "\(trimmedQuery)-\(retry)-\(copyLocale.identifier)-\(pinPicker)-\(atlasOpen)") {
-                if !pinPicker && !atlasOpen && atlasSeed == nil { await search() }
+            .task(id: key) {
+                if !key.paused { await search(key) }
+            }
+            .onChange(of: passengerScope) { _, _ in
+                // A refreshed release must not inherit details or results from
+                // an older session, even if the visible text is unchanged.
+                placeDetails = nil
+                pendingReview = nil
+                if atlasOpen {
+                    atlasSeed = nil
+                    atlasOpen = false
+                }
+                searchState = .waiting
+                retry += 1
             }
             .onChange(of: query) { _, _ in
                 abandonLocationRequest()
@@ -135,7 +174,7 @@ struct AddressSearchView: View {
                         locationError = "map.outsideCoverage"
                         return
                     }
-                    if target == .pickup || (connection.maps06Enabled && target == .destination) {
+                    if target == .pickup || target == .destination {
                         // A location fix initializes the picker; only the final visible pin can be booked.
                         openPin(from: RidePlace(name: SpectorCopy.text("location.title", locale: copyLocale), point: point), fix: value)
                         return
@@ -197,10 +236,25 @@ struct AddressSearchView: View {
                 if let scope = atlasScope {
                     SpectorAtlasBrowser(preferred: scope.release.manifest.region_policy?.region_id,
                         ridePicker: AtlasRidePick(scope: scope, pickup: target == .pickup) { stop in
-                            guard atlasOpen, scope == atlasScope, scope.accepts(stop) else { return }
+                            guard atlasOpen, scope == atlasScope, scope.accepts(stop),
+                                  scope.current(store.connection, ready: store.canEditTripOptions &&
+                                      store.passengerMapReady && !committed) else { return }
                             atlasSeed = stop
                             atlasOpen = false
-                        })
+                        }, initialTool: atlasTool, initialCenter: atlasStart)
+                }
+            }
+            .sheet(item: $placeDetails, onDismiss: finishPlaceReview) { request in
+                PassengerPlaceCard(request: request, enabled: canReview(request), service: store.mapService) { seed in
+                    guard placeDetails?.id == request.id else { return }
+                    pendingReview = (request, seed)
+                    placeDetails = nil
+                }
+            }
+            .sheet(isPresented: $editingFields) {
+                PassengerAddressForm(initial: fields ?? .init(),
+                    country: store.connection?.release.manifest.region_policy?.country_iso) { address in
+                    applyFields(address)
                 }
             }
             .sheet(isPresented: $pinPicker, onDismiss: finishPin) {
@@ -222,7 +276,60 @@ struct AddressSearchView: View {
         }
     }
 
+    private func editFields() {
+        abandonLocationRequest()
+        searchFocused = false
+        editingFields = true
+    }
+
+    private func applyFields(_ address: PassengerAddressFields?) {
+        abandonLocationRequest()
+        searchState = .waiting
+        selectionError = nil
+        query = ""
+        fields = address
+        retry += 1
+    }
+
     private var searchToolbar: some View {
+        HStack(spacing: SpectorDesign.Space.xs) {
+            if let fields {
+                Button(action: editFields) {
+                    HStack {
+                        Image(systemName: "slider.horizontal.3").accessibilityHidden(true)
+                        Text(verbatim: fields.parts.map { "\u{2068}" + $0 + "\u{2069}" }.joined(separator: " · "))
+                            .lineLimit(2).multilineTextAlignment(.leading)
+                    }
+                    .padding(.horizontal, SpectorDesign.Size.controlInset)
+                    .frame(maxWidth: .infinity, minHeight: SpectorDesign.Size.primary, alignment: .leading)
+                    .background(Color.spectorCard, in: Capsule())
+                }
+                .buttonStyle(SpectorPressStyle())
+                .accessibilityIdentifier("address.parts.active")
+                Button { applyFields(nil) } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.title3)
+                        .frame(width: SpectorDesign.Size.tap, height: SpectorDesign.Size.tap)
+                }
+                .accessibilityLabel(Text(verbatim: SpectorCopy.text("address.clearSearch", locale: copyLocale)))
+                .accessibilityIdentifier("address.parts.clear")
+            } else {
+                textSearch
+                if store.isConnected && !airportMode {
+                    Button(action: editFields) {
+                        Image(systemName: "slider.horizontal.3").font(.body.weight(.medium))
+                            .frame(width: SpectorDesign.Size.tap, height: SpectorDesign.Size.tap)
+                            .background(Color.spectorCard, in: Circle())
+                    }
+                    .buttonStyle(SpectorPressStyle())
+                    .accessibilityLabel(Text(verbatim: SpectorCopy.text("address.byParts", locale: copyLocale)))
+                    .accessibilityIdentifier("address.parts")
+                }
+            }
+        }
+    }
+
+    private var textSearch: some View {
         HStack(spacing: SpectorDesign.Space.sm) {
             Image(systemName: "magnifyingglass")
                 .font(.body.weight(.semibold))
@@ -278,6 +385,41 @@ struct AddressSearchView: View {
         Divider().padding(.leading, 70).accessibilityHidden(true)
     }
 
+    private func canReview(_ request: PassengerPlaceRequest) -> Bool {
+        guard !committed, !atlasOpen, !pinPicker,
+              case .results(let key, let result, _) = searchState,
+              key == searchKey, key.scope == request.scope,
+              result.places.contains(request.hit) else { return false }
+        return request.scope.current(store.connection, ready: store.canEditTripOptions && store.passengerMapReady)
+    }
+
+    private func finishPlaceReview() {
+        guard let review = pendingReview else { return }
+        pendingReview = nil
+        guard canReview(review.request) else { selectionError = .invalidPoint; return }
+        if let seed = review.seed {
+            guard seed.doorID != nil, review.request.scope.accepts(seed) else {
+                selectionError = .invalidPoint
+                return
+            }
+            // An entrance is only a camera seed. Do not send its local identity
+            // as a site or silently substitute the original building position.
+            atlasScope = review.request.scope
+            atlasSeed = seed
+            openPin(from: nil)
+        } else {
+            // The original result is a real server hit, so preserve its site
+            // identity for the passenger service's ordinary stop checks.
+            reviewScope = review.request.scope
+            openPin(from: review.request.hit)
+        }
+    }
+
+    private var acceptsReviewPin: Bool {
+        guard let scope = reviewScope else { return true }
+        return scope.current(store.connection, ready: store.canEditTripOptions && store.passengerMapReady && !committed)
+    }
+
     private var acceptsAtlasPin: Bool {
         guard let scope = atlasScope, let seed = atlasSeed else { return false }
         return scope.accepts(seed) && scope.current(store.connection,
@@ -285,6 +427,8 @@ struct AddressSearchView: View {
     }
 
     private func returnFromAtlas() {
+        atlasTool = .search
+        atlasStart = nil
         guard atlasSeed != nil else { atlasScope = nil; return }
         guard acceptsAtlasPin, !pinPicker else {
             atlasScope = nil
@@ -301,17 +445,18 @@ struct AddressSearchView: View {
         defer {
             pinSource = nil
             pinFix = nil
+            reviewScope = nil
             atlasSeed = nil
             atlasScope = nil
             pendingPin = nil
         }
         guard let point = pendingPin else { return }
-        guard atlasSeed == nil || acceptsAtlasPin else { selectionError = .invalidPoint; return }
+        guard acceptsReviewPin, atlasSeed == nil || acceptsAtlasPin else { selectionError = .invalidPoint; return }
         select(point)
     }
 
     @ViewBuilder private var pinContent: some View {
-        if atlasSeed != nil && !acceptsAtlasPin {
+        if !acceptsReviewPin || (atlasSeed != nil && !acceptsAtlasPin) {
             VStack(spacing: 12) {
                 Text(verbatim: SpectorCopy.text("booking.invalidPoint", locale: copyLocale))
                 Button(SpectorCopy.text("common.close", locale: copyLocale)) { pinPicker = false }
@@ -320,15 +465,20 @@ struct AddressSearchView: View {
             SpectorPinPicker(connection: connection, service: store.mapService, pickup: target == .pickup,
                              start: atlasSeed?.point ?? pinSource?.point ?? startPoint,
                              source: pinSource, initialFix: pinFix, selectingStop: target != .saved,
+                             atlasHint: atlasSeed.map { TaxiEntranceHint(point: $0.point, title: $0.title, number: $0.doorNumber) },
                              enabled: !store.hasExpiredPairing && !store.connectionChangePending && store.ready) { point in
                 pendingPin = point
                 pinPicker = false
             }
         } else {
-            MapPinPicker(start: startPoint) { point in
+            #if DEBUG
+            DemoAtlasPicker(start: startPoint) { point in
                 pendingPin = point
                 pinPicker = false
             }
+            #else
+            Text(verbatim: SpectorCopy.text("map.spectorUnavailable", locale: copyLocale))
+            #endif
         }
     }
 
@@ -363,12 +513,7 @@ struct AddressSearchView: View {
         if !airportMode, target == .pickup || target == .destination, let connection = store.connection {
             rowDivider
             Button {
-                guard !committed, !pinPicker, !atlasOpen else { return }
-                abandonLocationRequest()
-                searchFocused = false
-                atlasScope = AtlasPassengerScope(connection)
-                atlasSeed = nil
-                atlasOpen = true
+                openAtlas(.search, scope: AtlasPassengerScope(connection))
             } label: {
                 SpectorPlaceRow(icon: "globe.asia.australia", title: SpectorCopy.text("journey.browse", locale: copyLocale))
             }
@@ -376,6 +521,53 @@ struct AddressSearchView: View {
             .disabled(!store.canEditTripOptions || !store.passengerMapReady)
             .accessibilityIdentifier("address.atlas")
         }
+    }
+
+    private func openAtlas(_ tool: AtlasSearchTool, scope: AtlasPassengerScope) {
+        guard !airportMode, target == .pickup || target == .destination,
+              !committed, !pinPicker, !atlasOpen, placeDetails == nil,
+              scope.current(store.connection, ready: store.canEditTripOptions && store.passengerMapReady) else { return }
+        abandonLocationRequest()
+        searchFocused = false
+        atlasScope = scope
+        atlasStart = tool == .search ? nil : startPoint
+        atlasTool = tool
+        atlasSeed = nil
+        atlasOpen = true
+        selectionHaptic()
+    }
+
+    private func atlasTools(_ scope: AtlasPassengerScope) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: SpectorDesign.Space.xs) {
+                atlasToolButtons(scope)
+            }.fixedSize(horizontal: true, vertical: false)
+            VStack(spacing: SpectorDesign.Space.xs) {
+                atlasToolButtons(scope)
+            }
+        }
+        .disabled(!store.canEditTripOptions || !store.passengerMapReady)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private func atlasToolButtons(_ scope: AtlasPassengerScope) -> some View {
+        atlasButton(.nearby, scope: scope, key: "passengerDiscovery.nearby", icon: "scope", id: "address.atlas.nearby")
+        atlasButton(.favorites, scope: scope, key: "favorites.title", icon: "star", id: "address.atlas.favorites")
+    }
+
+    private func atlasButton(_ tool: AtlasSearchTool, scope: AtlasPassengerScope, key: String,
+                             icon: String, id: String) -> some View {
+        Button {
+            openAtlas(tool, scope: scope)
+        } label: {
+            Label(SpectorCopy.text(key, locale: copyLocale), systemImage: icon)
+                .font(.subheadline.weight(.medium))
+                .padding(.horizontal, SpectorDesign.Space.sm)
+                .frame(minHeight: SpectorDesign.Size.tap)
+                .background(Color.spectorCard, in: Capsule())
+        }
+        .buttonStyle(SpectorPressStyle())
+        .accessibilityIdentifier(id)
     }
 
     private var shortcuts: some View {
@@ -407,7 +599,7 @@ struct AddressSearchView: View {
                         }
                         select(pendingLocation)
                     } label: {
-                        SpectorPlaceRow(icon: "checkmark.circle", title: pendingLocation.name, detail: pendingLocation.detail)
+                        SpectorPlaceRow(icon: "checkmark.circle", title: pendingLocation.name, detail: rowDetail(pendingLocation))
                     }.buttonStyle(SpectorPressStyle())
                         .accessibilityIdentifier("address.confirmLocation")
                 }.padding(.horizontal, SpectorDesign.Space.md)
@@ -436,9 +628,9 @@ struct AddressSearchView: View {
         }
     }
 
-    private func placeRows(_ places: [RidePlace], symbol: String) -> some View {
+    private func placeRows(_ places: [RidePlace], symbol: String, results: PassengerSearchResult? = nil) -> some View {
         ForEach(places) { place in
-            placeRow(place, symbol: symbol)
+            placeRow(place, symbol: symbol, results: results)
             if place.id != places.last?.id { rowDivider }
         }
     }
@@ -478,28 +670,33 @@ struct AddressSearchView: View {
 
     private var matches: some View {
         addressGroup(nearbyAirports ? "address.airportNearby" : "address.results") {
-            if !nearbyAirports && trimmedQuery.count < 2 {
+            if fields == nil && !nearbyAirports && trimmedQuery.count < 2 {
                 status("booking.searchMin", icon: "magnifyingglass")
             } else {
                 switch searchState {
-                case .results(let input, let results) where input == trimmedQuery:
+                case .results(let key, let results, let correction) where key == searchKey:
+                    if let correction {
+                        correctionButton(correction, key: key)
+                        if !results.places.isEmpty || !results.noticeKeys.isEmpty { rowDivider }
+                    }
                     ForEach(results.noticeKeys, id: \.self) { key in
                         status(key, icon: "info.circle")
                     }
                     if results.places.isEmpty {
-                        if results.metadata?.status != .officialShortAddressUnavailable {
-                            status(nearbyAirports ? "address.airportEmpty" : "address.noResults", icon: "mappin.slash.circle")
+                        if correction == nil && results.metadata?.status != .officialShortAddressUnavailable {
+                            status(fields != nil ? "address.exactEmpty" : (nearbyAirports ? "address.airportEmpty" : "address.noResults"),
+                                   icon: "mappin.slash.circle")
                         }
                     } else {
-                        placeRows(results.places, symbol: nearbyAirports ? "airplane" : "mappin.circle")
+                        placeRows(results.places, symbol: nearbyAirports ? "airplane" : "mappin.circle", results: results)
                     }
-                case .failed(let input) where input == trimmedQuery:
+                case .failed(let key) where key == searchKey:
                     VStack(alignment: .leading, spacing: 2) {
                         status("address.searchUnavailable", icon: "wifi.exclamationmark")
                         Button(SpectorCopy.text("common.retry", locale: copyLocale)) { retry += 1 }
                             .font(.headline)
                             .frame(maxWidth: .infinity, minHeight: SpectorDesign.Size.tap)
-                            .background(Color.spectorField, in: Capsule())
+                            .background(Color.spectorCard, in: Capsule())
                             .buttonStyle(SpectorPressStyle())
                             .padding([.horizontal, .bottom], SpectorDesign.Space.md)
                     }
@@ -528,60 +725,68 @@ struct AddressSearchView: View {
         }
     }
 
-    private func search() async {
-        let input = trimmedQuery
+    private func correctionButton(_ suggestion: String, key: AddressSearchKey) -> some View {
+        Button {
+            guard key == searchKey, !committed, !key.paused, !editingFields, placeDetails == nil,
+                  let scope = key.scope,
+                  scope.current(store.connection, ready: store.canEditTripOptions && store.passengerMapReady),
+                  case .results(let active, _, let offered) = searchState,
+                  active == key, offered == suggestion else { return }
+            abandonLocationRequest()
+            searchFocused = false
+            searchState = .waiting
+            query = suggestion
+            selectionHaptic()
+        } label: {
+            SpectorPlaceRow(icon: "magnifyingglass", title: suggestion,
+                            detail: SpectorCopy.text("passengerDiscovery.try", locale: copyLocale))
+        }
+        .buttonStyle(SpectorPressStyle())
+        .disabled(!store.canEditTripOptions || !store.passengerMapReady)
+        .accessibilityIdentifier("address.spelling")
+    }
+
+    private func search(_ key: AddressSearchKey) async {
+        guard !Task.isCancelled, key == searchKey, !key.paused else { return }
+        let input = key.input
+        let parts = key.fields
         searchState = .waiting
-        guard nearbyAirports || input.count >= 2 else { return }
+        guard parts != nil || nearbyAirports || input.count >= 2 else { return }
         do {
+            try await Task.sleep(for: .milliseconds(300))
+            guard key == searchKey, !committed else { return }
+            let language = copyLocale.language.languageCode?.identifier ?? "en"
+            let query = nearbyAirports
+                ? PassengerDiscovery.airportWord(release: key.scope?.release, language: language) : input
             let values: PassengerSearchResult
-            if nearbyAirports && !store.isConnected {
-                values = PassengerSearchResult(places: try await airports(near: startPoint), metadata: nil)
+            if let parts {
+                guard store.isConnected, let service = store.mapService as? any PassengerStructuredSearch
+                else { throw RideError.serviceUnavailable }
+                values = try await service.search(address: parts, nearby: startPoint, language: language)
             } else {
-                try await Task.sleep(for: .milliseconds(300))
-                let language = copyLocale.language.languageCode?.identifier ?? "en"
-                let query = nearbyAirports ? (language == "ar" ? "مطار" : "airport") : input
                 values = try await store.mapService.search(query, nearby: startPoint, language: language, airport: nearbyAirports)
             }
             try Task.checkCancellation()
-            guard trimmedQuery == input else { return }
-            searchState = .results(input, values)
+            guard key == searchKey, !committed else { return }
+            // Publish once so an empty message never flashes before a
+            // correction and approximate rows cannot jump under the finger.
+            var proposal: String?
+            if let scope = key.scope, let root = AtlasCatalog.resourceDirectory,
+               scope.current(store.connection, ready: store.canEditTripOptions && store.passengerMapReady) {
+                proposal = try? await PassengerDiscovery.suggestion(for: input, fields: parts,
+                    airport: key.airport, response: values, release: scope.release,
+                    near: key.point, language: language, root: root)
+                if !scope.current(store.connection, ready: store.canEditTripOptions && store.passengerMapReady) {
+                    proposal = nil
+                }
+            }
+            // A missing local index cannot suppress the passenger service's answer.
+            guard !Task.isCancelled, key == searchKey, !committed else { return }
+            searchState = .results(key, values, proposal)
         } catch {
-            guard !Task.isCancelled, trimmedQuery == input else { return }
-            searchState = .failed(input)
+            guard !Task.isCancelled, key == searchKey, !committed else { return }
+            searchState = .failed(key)
         }
-    }
-
-    /// Keep the terminal and street search unrestricted when the person types.
-    /// Only the initial suggestions are restricted to airport points of interest.
-    private func airports(near point: GeoPoint) async throws -> [RidePlace] {
-        guard !store.isConnected else { throw RideError.serviceUnavailable }
-        let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery = "airport"
-        request.resultTypes = .pointOfInterest
-        request.pointOfInterestFilter = MKPointOfInterestFilter(including: [.airport])
-        request.region = MKCoordinateRegion(center: point.coordinate,
-                                            latitudinalMeters: 140_000, longitudinalMeters: 140_000)
-        let lookup = MKLocalSearch(request: request)
-        let response = try await withTaskCancellationHandler {
-            try await lookup.start()
-        } onCancel: {
-            Task { @MainActor in lookup.cancel() }
-        }
-        try Task.checkCancellation()
-        let origin = CLLocation(latitude: point.latitude, longitude: point.longitude)
-        var names = Set<String>()
-        if store.isDemo { names.insert(RidePlace.airport.name.lowercased()) }
-        return response.mapItems.compactMap { item -> (distance: Double, place: RidePlace)? in
-            guard let name = item.name, !name.isEmpty,
-                  let location = item.placemark.location,
-                  CLLocationCoordinate2DIsValid(location.coordinate) else { return nil }
-            let distance = location.distance(from: origin)
-            guard distance <= 100_000, names.insert(name.lowercased()).inserted else { return nil }
-            let detail = [item.placemark.locality, item.placemark.country].compactMap { $0 }.joined(separator: ", ")
-            return (distance, RidePlace(name: name, detail: detail, point: GeoPoint(location.coordinate)))
-        }
-        .sorted { $0.distance < $1.distance }
-        .map(\.place)
     }
 
     private func rowIdentifier(_ place: RidePlace) -> String {
@@ -596,18 +801,61 @@ struct AddressSearchView: View {
         return "address.example.\(example)"
     }
 
-    private func placeRow(_ place: RidePlace, symbol: String) -> some View {
-        Button {
-            if store.isConnected && (target == .pickup || target == .destination) {
-                openPin(from: place)
-            } else {
-                select(place)
-            }
-        } label: {
-            SpectorPlaceRow(icon: symbol, title: place.name, detail: place.detail)
+    private func rowDetail(_ place: RidePlace, results: PassengerSearchResult? = nil) -> String {
+        var lines = [String]()
+        if !place.detail.isEmpty { lines.append(place.detail) }
+        if let key = results?.contextKeys[place.id] {
+            lines.append(SpectorCopy.text(key, locale: copyLocale))
         }
-        .buttonStyle(SpectorPressStyle())
-        .accessibilityIdentifier(rowIdentifier(place))
+        if let distance = place.nearbyDistance, distance.isFinite, distance >= 0 {
+            if results != nil {
+                let key = distance < 1000 ? "address.distanceM" : "address.distanceKm"
+                lines.append(String(format: SpectorCopy.text(key, locale: copyLocale),
+                                    locale: copyLocale, distance < 1000 ? distance : distance / 1000))
+            } else if place.sourceID == nil {
+                lines.append(String(format: SpectorCopy.text("pin.nearby", locale: copyLocale), locale: copyLocale, distance))
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    @ViewBuilder
+    private func placeRow(_ place: RidePlace, symbol: String, results: PassengerSearchResult? = nil) -> some View {
+        let card: PassengerPlaceRequest? = {
+            guard let results, let scope = passengerScope else { return nil }
+            return PassengerPlaceRequest(hit: place, scope: scope, target: target, contextKey: results.contextKeys[place.id])
+        }()
+        HStack(spacing: 0) {
+            Button {
+                if store.isConnected && (target == .pickup || target == .destination) {
+                    openPin(from: place)
+                } else {
+                    select(place)
+                }
+            } label: {
+                SpectorPlaceRow(icon: symbol, title: place.name, detail: rowDetail(place, results: results), chevron: card == nil)
+            }
+            .buttonStyle(SpectorPressStyle())
+            .accessibilityIdentifier(rowIdentifier(place))
+            if let card {
+                Button {
+                    guard !committed, !pinPicker, !atlasOpen, placeDetails == nil,
+                          passengerScope == card.scope else { return }
+                    abandonLocationRequest()
+                    searchFocused = false
+                    pendingReview = nil
+                    placeDetails = card
+                } label: {
+                    Image(systemName: "info.circle").font(.title3)
+                        .frame(width: SpectorDesign.Size.tap, height: SpectorDesign.Size.tap)
+                        .contentShape(Rectangle())
+                }
+                .padding(.trailing, SpectorDesign.Space.xs)
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(verbatim: SpectorCopy.text("rideCard.title", locale: copyLocale) + " · " + place.name))
+                .accessibilityIdentifier("passengerCard.open")
+            }
+        }
     }
 
     private func abandonLocationRequest() {
@@ -647,66 +895,62 @@ struct AddressSearchView: View {
     }
 }
 
+/// A separate sheet keeps partially edited fields away from live search.
+/// Cancel leaves the original query, result identities and pin selection intact.
 @MainActor
-private struct MapPinPicker: View {
-    @Environment(\.locale) private var copyLocale
-    let onPick: (RidePlace) -> Void
+private struct PassengerAddressForm: View {
+    @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
-    @State private var camera: MapCameraPosition
-    @State private var pinCenter: CGPoint?
-    @State private var invalidPoint = false
-    @Namespace private var mapSpace
+    @State private var draft: PassengerAddressFields
+    let country: String?
+    let apply: (PassengerAddressFields) -> Void
 
-    init(start: GeoPoint, onPick: @escaping (RidePlace) -> Void) {
-        self.onPick = onPick
-        _camera = State(initialValue: .region(.init(center: start.coordinate, latitudinalMeters: 2200, longitudinalMeters: 2200)))
+    init(initial: PassengerAddressFields, country: String?, apply: @escaping (PassengerAddressFields) -> Void) {
+        _draft = State(initialValue: initial)
+        self.country = country
+        self.apply = apply
     }
 
+    private func copy(_ key: String) -> String { SpectorCopy.text(key, locale: locale) }
+
     var body: some View {
+        let address = draft.trimmed
+        let error = address.validationError(country: country)
         NavigationStack {
-            MapReader { map in
-                VStack(spacing: 0) {
-                    Map(position: $camera)
-                        .overlay {
-                            GeometryReader { bounds in
-                                let frame = bounds.frame(in: .named(mapSpace))
-                                Color.clear
-                                    .onChange(of: frame, initial: true) { _, rect in
-                                        pinCenter = CGPoint(x: rect.midX, y: rect.midY)
-                                    }
-                            }
-                            .allowsHitTesting(false)
-                        }
-                        .overlay {
-                            ZStack {
-                                Circle().fill(.black).frame(width: 8, height: 8)
-                                    .overlay(Circle().strokeBorder(.white, lineWidth: 1.5))
-                                Image(systemName: "mappin.circle.fill").font(.system(size: 40))
-                                    .foregroundStyle(.black).background(.white, in: Circle()).offset(y: -23)
-                            }
-                            .allowsHitTesting(false).accessibilityHidden(true)
-                        }
-                    VStack(spacing: 11) {
-                        Text(verbatim: SpectorCopy.text("address.mapInstruction", locale: copyLocale)).font(.subheadline).foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                        SpectorPrimaryButton(title: "address.confirmPin", enabled: pinCenter != nil) {
-                            // Resolve the visible marker at tap time, including an interrupted pan.
-                            guard let pinCenter, let coordinate = map.convert(pinCenter, from: .named(mapSpace)),
-                                  CLLocationCoordinate2DIsValid(coordinate) else { invalidPoint = true; return }
-                            let point = GeoPoint(coordinate)
-                            let label = String(format: "%.5f, %.5f", point.latitude, point.longitude)
-                            onPick(RidePlace(name: label, detail: SpectorCopy.text("address.mapPick", locale: copyLocale), point: point))
-                        }
-                        .accessibilityIdentifier("address.confirmPin")
-                    }
-                    .padding(16).background(Color.spectorSurface)
+            Form {
+                Section {
+                    TextField(copy("address.fieldCity"), text: $draft.city)
+                        .accessibilityIdentifier("address.parts.city")
+                    TextField(copy("address.fieldDistrict"), text: $draft.district)
+                        .accessibilityIdentifier("address.parts.district")
+                    TextField(copy("address.fieldStreet"), text: $draft.street)
+                        .accessibilityIdentifier("address.parts.street")
+                    TextField(copy("address.fieldHouse"), text: $draft.buildingNumber)
+                        .keyboardType(country == "UZ" ? .default : .numberPad)
+                        .accessibilityIdentifier("address.parts.house")
+                } footer: {
+                    Text(verbatim: copy("address.exactHelp"))
                 }
-                .coordinateSpace(name: mapSpace)
+                if !address.parts.isEmpty, let error {
+                    Text(verbatim: copy(error)).foregroundStyle(.secondary)
+                }
+                Button(copy("address.exactSearch")) {
+                    guard error == nil else { return }
+                    apply(address)
+                    dismiss()
+                }
+                .disabled(error != nil)
+                .accessibilityIdentifier("address.parts.submit")
             }
-            .navigationTitle(SpectorCopy.text("address.mapPick", locale: copyLocale)).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(SpectorCopy.text("common.close", locale: copyLocale)) { dismiss() } } }
-            .alert(SpectorCopy.text("booking.invalidPoint", locale: copyLocale), isPresented: $invalidPoint) {
-                Button(SpectorCopy.text("common.ok", locale: copyLocale), role: .cancel) {}
+            .autocorrectionDisabled()
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle(copy("address.byParts"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(copy("common.back")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(copy("common.clear")) { draft = .init() }.disabled(address.parts.isEmpty)
+                }
             }
         }
     }

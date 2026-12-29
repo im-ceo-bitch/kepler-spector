@@ -137,7 +137,8 @@ private struct NavigationPlayer: View {
             if let camera {
                 SpectorNativeMap(styleURL: style, camera: camera, markers: markers, route: route,
                                  onViewport: { _, level in if !alternative { zoom = level } },
-                                 reduceMotion: true, atlasRegion: region, onStatus: { ok in
+                                 reduceMotion: true, atlasRegion: region,
+                                 routeDark: style.lastPathComponent.contains("-dark"), onStatus: { ok in
                     ready = ok
                     if !ok { pause(); failed = true }
                 })
@@ -339,6 +340,7 @@ private struct NavigationEndpointReview: View {
                         .init(point: selected, title: copy("nav.request"), kind: .rawFix),
                         .init(point: projected, title: copy("nav.projection"), kind: .matchedFix)
                     ], route: plan.geometry.map(\.point), reduceMotion: true, atlasRegion: region,
+                        routeDark: style.lastPathComponent.contains("-dark"),
                         onStatus: { ok in failed = !ok })
                     .overlay(alignment: .bottomLeading) {
                         Text(verbatim: "© OpenStreetMap · Overture").font(.caption2).padding(5).background(.regularMaterial)

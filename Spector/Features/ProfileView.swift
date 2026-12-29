@@ -44,7 +44,7 @@ enum SettingsDestination: String, Hashable, CaseIterable {
         case .account: return [titleKey, "settings.name", "settings.editPhoto", "profile.title"]
         case .notifications: return [titleKey, "settings.tripAlerts", "settings.liveActivity", "Live Activity", "Dynamic Island"]
         case .accessibility: return [titleKey, "settings.haptics", "settings.reduceMotion", "settings.reduceTransparency"]
-        case .general: return [titleKey, "settings.satellite"]
+        case .general: return [titleKey, "map.appearance"]
         case .appearance: return [titleKey, "appearance.dark", "appearance.light"]
         default: return [titleKey]
         }
@@ -558,12 +558,7 @@ private struct GeneralSettingsView: View {
     var body: some View {
         SettingsCanvas {
             SettingsGroup {
-                if store.isConnected {
-                    TripInlineNotice(title: "settings.spectorMapOnly", symbol: "map")
-                } else {
-                    Toggle(SpectorCopy.text("settings.satellite", locale: copyLocale), isOn: $store.satellite).tint(.primary)
-                        .frame(minHeight: 48)
-                }
+                TripInlineNotice(title: "settings.spectorMapOnly", symbol: "map")
                 Divider()
                 NavigationLink(value: SettingsDestination.location) { SettingsRow(page: .location, showsChevron: true) }
                     .buttonStyle(SpectorPressStyle())
@@ -864,7 +859,7 @@ private struct SavedPlacesView: View {
 
     private func choose(_ place: RidePlace, for target: AddressTarget) {
         guard store.canEditTripOptions, inspecting == nil, confirmed == nil else { return }
-        if let connection = store.connection, target == .pickup || connection.maps06Enabled || place.directedStop != nil {
+        if let connection = store.connection {
             let pin = place.passengerPin
             guard connection.release.contains(pin.point) else { error = .invalidPoint; return }
             inspecting = StopReview(place: pin, target: target)
@@ -1124,7 +1119,7 @@ private struct BackendStatusView: View {
                 SpectorPrimaryButton(title: "backend.check", busy: checking != nil, enabled: endpoint != nil) { check() }
                 if let origin = try? PassengerOrigin(url) {
                     NavigationLink {
-                        SpectorMapPreview(origin: origin, useAtlas: false)
+                        SpectorMapPreview(origin: origin)
                     } label: {
                         SettingsActionLabel(title: "map.spectorPreview", symbol: "map")
                     }.buttonStyle(SpectorPressStyle())
