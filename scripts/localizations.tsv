@@ -1073,3 +1073,24 @@ storage.game	Spector Drive	Spector Drive	Spector Drive
 storage.remove	Clear temporary files?	Очистить временные файлы?	مسح الملفات المؤقتة؟
 storage.locked	Open another map and finish guidance first.	Сначала завершите навигацию и откройте другую карту.	أنهِ الملاحة وافتح خريطة أخرى أولاً.
 storage.detail	Spector can unpack these files again without internet. Saved places and trips won’t change.	Spector снова распакует эти файлы без интернета. Избранное и поездки сохранятся.	يمكن لـ Spector فك ضغط هذه الملفات مجددًا دون إنترنت. ستبقى الأماكن المحفوظة والرحلات كما هي.
+atlas.camera.directions	N|NE|E|SE|S|SW|W|NW	С|СВ|В|ЮВ|Ю|ЮЗ|З|СЗ	ش|ش شـ|شرق|ج شـ|ج|ج غ|غ|ش غ
+atlas.camera.position	My location	Моя геопозиция	موقعي
+atlas.camera.coordinates	Coordinates	Координаты	الإحداثيات
+atlas.camera.mark	Mark this location	Отметить на карте	تحديد هذا الموقع على الخريطة
+atlas.camera.north	Point north	Повернуть на север	توجيه الخريطة نحو الشمال
+atlas.camera.zoomIn	Zoom in	Приблизить	تكبير
+atlas.camera.zoomOut	Zoom out	Отдалить	تصغير
+atlas.camera.centered	Following your location	Карта следует за вами	تتبّع موقعك
+atlas.camera.heading	Following your heading	Карта поворачивается по направлению телефона	تتبّع اتجاه الهاتف
+atlas.camera.turn	Follow heading	Поворачивать карту по направлению телефона	تدوير الخريطة حسب اتجاه الهاتف
+atlas.camera.stop	Stop following	Остановить слежение за позицией	إيقاف التتبّع
+atlas.camera.cancel	Cancel location request	Отменить определение геопозиции	إلغاء طلب تحديد الموقع
+atlas.route.fromStart	From route start	От начала маршрута	من بداية المسار
+atlas.route.travel	Travel time	В пути	وقت الرحلة
+atlas.route.remaining	Remaining	Осталось	المسافة المتبقية
+atlas.route.loading	Loading the map…	Загружаем карту…	جارٍ تحميل الخريطة…
+atlas.route.preparing	Preparing navigation…	Готовим навигацию…	جارٍ تجهيز الملاحة…
+atlas.route.openError	Couldn’t open the road map. Check the downloaded map and try again.	Не удалось открыть дорожную карту. Проверьте загруженную карту и повторите попытку.	تعذر فتح خريطة الطرق. تحقّق من الخريطة المُنزّلة وحاول مرة أخرى.
+atlas.route.changed	The route changed. Review it before starting.	Маршрут изменился. Проверьте его перед стартом.	تغيّر المسار. راجعه قبل الانطلاق.
+atlas.route.progress	Route completed	Пройдено по маршруту	المسافة المقطوعة من المسار
+home.navigator	Navigator	Навигатор	الملاحة

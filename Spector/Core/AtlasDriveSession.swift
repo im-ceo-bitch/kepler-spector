@@ -356,3 +356,167 @@ struct AtlasDriveSession: Sendable {
     }
 }
 
+/// One timestamp for the dashboard, map and maneuver card. The live speed
+/// has its own shorter lifetime and does not require a road match.
+struct AtlasDriveDisplay: Sendable {
+    let state: AtlasDriveSession.State
+    let active: Bool
+    let estimate: AtlasDriveArrival?
+    let remaining: [GeoPoint]
+    let context: [GeoPoint]
+    let fraction: Double?
+    let next: AtlasManeuvers.Step?
+    let distance: Double?
+    let then: AtlasManeuvers.Step?
+    let matched: GeoPoint?
+    let speedKPH: Int?
+    let traffic: SpectorTrafficOverlay?
+    enum Source: Sendable { case base, observations, avoidingClosures }
+    let source: Source
+}
+
+/// One transient value per visible guide. Never retain a request, complete
+/// session, traffic store or previous matches. The dashboard itself is never
+/// cached: speed, arrival, map validity and expiry use the current instant.
+struct AtlasDriveProjection {
+    private struct Match: Equatable {
+        let path: UUID
+        let vertex: Int
+        let first: GeoPoint
+    }
+
+    private struct Report: Equatable {
+        let revision: UUID
+        let issued: Date
+        let expires: Date
+        let pricing: Date?
+    }
+
+    private var match: Match?
+    private var report: Report?
+    private(set) var remaining: [GeoPoint] = []
+    private(set) var traffic: SpectorTrafficOverlay?
+    private(set) var source = AtlasDriveDisplay.Source.base
+
+    mutating func reset() {
+        guard match != nil else { return }
+        self = AtlasDriveProjection()
+    }
+
+    private mutating func clearTraffic() {
+        report = nil
+        traffic = nil
+        source = .base
+    }
+
+    fileprivate mutating func update(path: AtlasDrivePath, vertex: Int, first: GeoPoint,
+                                     report snapshot: AtlasTrafficSnapshot?, revision: UUID?,
+                                     expires: Date?, now: Date) {
+        let next = Match(path: path.id, vertex: vertex, first: first)
+        let plan = path.plan
+        if next != match {
+            // A vertex alone is not a location. Within one segment the
+            // first coordinate moves, and loops can visit a point twice.
+            clearTraffic()
+            match = next
+            let line = plan.path
+            if vertex + 1 >= line.count {
+                remaining = []
+            } else if vertex == 0 && first == line[0] {
+                remaining = line
+            } else {
+                remaining = Array(line[vertex...])
+                remaining[0] = first
+            }
+        }
+
+        // AtlasTrafficStore publishes a new revision on installation and
+        // withdrawal. A timer may also cross expiry without a new revision.
+        guard let snapshot, let revision, snapshot.fresh(at: now), snapshot.graph == plan.graph else {
+            clearTraffic()
+            return
+        }
+        let token = Report(revision: revision, issued: snapshot.asOf, expires: snapshot.expiresAt,
+                           pricing: expires)
+        guard report != token else { return }
+        report = token
+        // Cache even a nil result. Sparse reports often cover no route edge.
+        traffic = snapshot.overlay(for: plan, from: vertex, path: remaining, at: now)
+        if expires != nil, plan.hasTraffic(from: vertex) { source = .observations }
+        else if expires != nil, !snapshot.closures.isEmpty { source = .avoidingClosures }
+        else { source = .base }
+    }
+}
+
+extension AtlasDriveSession {
+    func display(at now: Date, mapReady: Bool) -> AtlasDriveDisplay {
+        var projection = AtlasDriveProjection()
+        return display(at: now, mapReady: mapReady, report: nil, revision: nil, cache: &projection)
+    }
+
+    private func livePresentation(at now: Date, mapReady: Bool)
+        -> (estimate: AtlasDriveArrival, path: AtlasDrivePath, frame: AtlasProgress.Frame,
+            point: GeoPoint, step: AtlasManeuvers.Step)? {
+        // arrival(at:) also checks the frame, current fix, eight-second
+        // window, pending recalculation and traffic lifetime. A retained path
+        // after suspension is useful to the session but is not a live route.
+        guard mapReady, let estimate = arrival(at: now), let path, let frame,
+              let point = frame.matched, point.isValid, frame.along.isFinite,
+              frame.along >= 0, path.plan.metres.isFinite, path.plan.metres > 0,
+              path.plan.segments.indices.contains(frame.vertex),
+              path.plan.path.count == path.plan.segments.count + 1,
+              let step = next, step.at.isFinite else { return nil }
+        return (estimate, path, frame, point, step)
+    }
+
+    // Revalidate on touch. A GPS fix can expire after the control was drawn.
+    // Following the car needs neither a copied route nor a new traffic layer.
+    func followPosition(at now: Date, mapReady: Bool) -> (point: GeoPoint, distance: Double)? {
+        guard let live = livePresentation(at: now, mapReady: mapReady) else { return nil }
+        return (live.point, max(0, live.step.at - live.frame.along))
+    }
+
+    func display(at now: Date, mapReady: Bool, report: AtlasTrafficSnapshot?,
+                 revision: UUID?, cache: inout AtlasDriveProjection) -> AtlasDriveDisplay {
+        guard let (estimate, path, frame, point, step) = livePresentation(at: now, mapReady: mapReady) else {
+            cache.reset()
+            let status: State = state == .tracking ? .uncertain : state
+            return AtlasDriveDisplay(state: status, active: false, estimate: nil, remaining: [],
+                context: [], fraction: nil, next: nil, distance: nil, then: nil, matched: nil,
+                speedKPH: mapReady && status != .uncertain ? speedKPH(at: now) : nil,
+                traffic: nil, source: .base)
+        }
+
+        // The installed plan is validated by complete(). Its prefix may
+        // include a loop or a road travelled twice. Never infer progress by
+        // searching the path for the nearest occurrence of this coordinate.
+        let line = path.plan.path
+        let vertex = remainingVertex
+        let first = vertex == frame.vertex ? point : line[vertex]
+        let snapshot = report.flatMap { $0.regionID == region.id ? $0 : nil }
+        cache.update(path: path, vertex: vertex, first: first, report: snapshot,
+                     revision: revision, expires: trafficExpires, now: now)
+        let gap = max(0, step.at - frame.along)
+        let fraction = min(1, frame.along / path.plan.metres)
+        let second = followingTurn(after: step, gap: gap, directions: path.directions)
+        return AtlasDriveDisplay(state: .tracking, active: true, estimate: estimate, remaining: cache.remaining,
+            context: line, fraction: fraction, next: step, distance: gap, then: second,
+            matched: point, speedKPH: speedKPH(at: now), traffic: cache.traffic, source: cache.source)
+    }
+
+    /// A spoken cue is emitted once. The second line must survive subsequent
+    /// samples right up to the first turn, then advance to the new pair.
+    private func followingTurn(after step: AtlasManeuvers.Step, gap: Double,
+                               directions: AtlasManeuvers) -> AtlasManeuvers.Step? {
+        guard step.kind != .arrive, gap > 0, let fix = current else { return nil }
+        if case .instruction(let cue) = speech, cue.step == step { return cue.then }
+        // Same close and compound-turn distances as AtlasManeuvers.update.
+        // next(at:) uses the next actual decision, not the next path vertex.
+        let speed = fix.speed < 0 ? 10 : fix.speed
+        guard gap <= max(24, min(180, 4.5 * speed)),
+              let second = directions.next(at: step.at), second.kind != .arrive,
+              second.id > step.id, second.at > step.at,
+              second.at - step.at <= max(25, min(80, speed * 3)) else { return nil }
+        return second
+    }
+}

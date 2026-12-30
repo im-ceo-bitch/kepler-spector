@@ -8,6 +8,12 @@ private enum HomeSheet: Identifiable {
     case address(AddressTarget), payment, preferences, profile, fare(FareClass), review(BookingReview), safety
     case choose(HomeCategory?), shortcut(HomeShortcut, Bool), plans, connection
     case confirmDestination(RidePlace), atlas, localAtlas, taxi(AtlasTaxiTransfer)
+    var opensMap: Bool {
+        switch self {
+        case .atlas, .localAtlas: return true
+        default: return false
+        }
+    }
     var id: String {
         switch self {
         case .address(let target): return "address-\(target)"
@@ -26,6 +32,46 @@ private enum HomeSheet: Identifiable {
         case .shortcut(let slot, _): return "shortcut-\(slot.rawValue)"
         case .plans: return "plans"
         }
+    }
+}
+
+/// The route panel already owns the presentation controller above the map.
+/// Present the operator's review from there. The parent still owns the draft,
+/// the transfer and the decision to return to fares after a successful edit.
+@MainActor
+struct NavigatorTaxiReview: ViewModifier {
+    let store: TripStore
+    let location: LocationProvider
+    @Binding var transfer: AtlasTaxiTransfer?
+    @Binding var unavailable: Bool
+    let finish: () -> Void
+    @State private var applied = false
+    @Environment(\.locale) private var locale
+
+    func body(content: Content) -> some View {
+        content
+            .alert(SpectorCopy.text("booking.editUnavailable", locale: locale), isPresented: $unavailable) {
+                Button(SpectorCopy.text("common.ok", locale: locale), role: .cancel) {}
+            }
+            .sheet(item: $transfer, onDismiss: {
+                guard applied else { return }
+                applied = false
+                finish()
+            }) { item in
+                AtlasTaxiReview(store: store, location: location, transfer: item) {
+                    guard transfer?.id == item.id else { return }
+                    applied = true
+                    transfer = nil
+                }
+                .presentationDetents([.large])
+            }
+    }
+}
+
+extension View {
+    @MainActor @ViewBuilder
+    func presentingTaxiReview(_ review: NavigatorTaxiReview?) -> some View {
+        if let review { modifier(review) } else { self }
     }
 }
 
@@ -57,8 +103,16 @@ struct RideHomeView: View {
     @State private var removeRoute = false
     @Environment(\.scenePhase) private var scenePhase
     @State private var sheet: HomeSheet?
+    @State private var fromNavigatorTile = false
+
+    // Only the atlas covers the screen. Keep the original taxi sheet and its
+    // scroll position alive, and route dismissal to the same deferred action.
+    private func destinationBinding(map: Bool) -> Binding<HomeSheet?> {
+        Binding(get: { sheet?.opensMap == map ? sheet : nil }, set: { value in
+            if value?.opensMap == map || (value == nil && sheet?.opensMap == map) { sheet = value }
+        })
+    }
     @State private var atlasTransfer: AtlasTaxiTransfer?
-    @State private var transferred = false
     @State private var transferUnavailable = false
     @State private var locationAlert = false
     @State private var centeringOnUser = false
@@ -298,7 +352,16 @@ struct RideHomeView: View {
                             sheet = .taxi(transfer)
                         }
                     }
-                    .sheet(item: $sheet, onDismiss: applyChoice) { item in
+                    .fullScreenCover(item: destinationBinding(map: true), onDismiss: {
+                        fromNavigatorTile = false
+                        atlasTransfer = nil
+                        transferUnavailable = false
+                        applyChoice()
+                    }) { route in
+                        destination(for: route)
+                            .navigatorZoom(in: cardSpace, enabled: fromNavigatorTile && !reduceMotion)
+                    }
+                    .sheet(item: destinationBinding(map: false), onDismiss: applyChoice) { item in
                         destination(for: item)
                     }
             }
@@ -432,6 +495,11 @@ struct RideHomeView: View {
         } else if store.isHome {
             VStack(spacing: 0) {
                 HomePanel(store: store, artwork: artwork, namespace: cardSpace, destination: showDestinations,
+                          navigator: {
+                              guard sheet == nil else { return }
+                              fromNavigatorTile = true
+                              sheet = store.networkAvailable ? .atlas : .localAtlas
+                          },
                           plan: { sheet = .plans },
                           shortcut: { slot, use in sheet = .shortcut(slot, use) }, quickRide: quickRide)
                 if store.isConnected && panelSelection != RidePanelPosition.homeCompact {
@@ -500,30 +568,19 @@ struct RideHomeView: View {
                                  ?? store.connection?.release.manifest.source.region)
                 .presentationDetents([.large])
         case .atlas:
+            let review = NavigatorTaxiReview(store: store, location: location, transfer: $atlasTransfer,
+                                             unavailable: $transferUnavailable) {
+                if case .atlas? = sheet { sheet = nil }
+            }
             SpectorAtlasBrowser(preferred: store.connection?.release.manifest.region_policy?.region_id
-                                 ?? store.connection?.release.manifest.source.region) { intent in
-                guard atlasTransfer == nil else { return }
+                                 ?? store.connection?.release.manifest.source.region, taxiReview: review) { intent in
+                guard case .atlas? = sheet, atlasTransfer == nil else { return }
                 guard let transfer = store.beginTaxiTransfer(intent) else {
                     transferUnavailable = true
                     return
                 }
-                transferred = false
                 atlasTransfer = transfer
             }
-                .alert(SpectorCopy.text("booking.editUnavailable", locale: copyLocale), isPresented: $transferUnavailable) {
-                    Button(SpectorCopy.text("common.ok", locale: copyLocale), role: .cancel) {}
-                }
-                .sheet(item: $atlasTransfer, onDismiss: {
-                    if transferred { transferred = false; sheet = nil }
-                }) { transfer in
-                    AtlasTaxiReview(store: store, location: location, transfer: transfer) {
-                        transferred = true
-                        atlasTransfer = nil
-                    }
-                    .presentationDetents([.large])
-                }
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
         case .connection:
             ProfileView(store: store, location: location, initialDestination: .diagnostics)
                 .presentationDetents([.large])
@@ -619,4 +676,3 @@ private struct HomeReturnButton: View {
         .animation(SpectorMotion.reveal(reduceMotion: reduced), value: viewport.nativeMoved)
     }
 }
-

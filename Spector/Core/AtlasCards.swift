@@ -106,6 +106,15 @@ struct AtlasHit {
     var number: String?
     var source: String = "OpenStreetMap"
     var height: Double?
+    // Only a rendering hint. Never substitute a tile category for a card's
+    // kind, identifier, validated entrance or route endpoint.
+    var tileClass: String? = nil
+
+    var symbolHint: String? {
+        guard let tileClass else { return nil }
+        let symbol = AtlasPlace.mapSymbol(tileClass)
+        return symbol == "mappin" ? nil : symbol
+    }
 
     static func pick(address: AtlasHit?, named: AtlasHit?, footprint: AtlasHit?,
                      road: AtlasHit?, at point: GeoPoint) -> AtlasHit {
@@ -129,19 +138,60 @@ extension AtlasPlace {
         !isCity && !isArea && !["road", "town", "village", "hamlet", "pin", "estimate", "taxi_stand", "park"].contains(kind)
     }
 
-    var categoryIcon: String {
+    var categoryIcon: String { Self.mapSymbol(kind) }
+
+    var usesSiteOutline: Bool { ["building", "address", "estimate", "place"].contains(kind) }
+
+    func selectedSymbol(hint: String?) -> String {
+        let symbol = categoryIcon
+        return usesSiteOutline || symbol == "mappin" ? (hint ?? symbol) : symbol
+    }
+
+    /// Apply the map-label preference to an unambiguous bilingual pair only.
+    /// The original directory string is retained for sharing and route identity.
+    func cardTitles(language: String) -> [String] {
+        let parts = title.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard parts.count == 2, parts.allSatisfy({ !$0.isEmpty }) else { return [title] }
+        func arabic(_ s: String) -> Bool {
+            s.unicodeScalars.contains { (0x0600...0x06ff).contains($0.value) && CharacterSet.letters.contains($0) }
+        }
+        let first = arabic(parts[0])
+        guard first != arabic(parts[1]) else { return [title] }
+        return first == (language == "ar") ? parts : Array(parts.reversed())
+    }
+
+    static func mapSymbol(_ kind: String) -> String {
         switch kind {
-        case "hotel": return "bed.double.fill"
-        case "cafe", "coffee_shop": return "cup.and.saucer.fill"
-        case "restaurant", "casual_eatery", "fast_food_restaurant": return "fork.knife"
-        case "hospital", "pharmacy_and_drug_store", "dental_clinic", "outpatient_care_facility": return "cross.fill"
+        case "hotel", "lodging", "apartments_hotel": return "bed.double.fill"
+        case "cafe", "coffee_shop", "bakery": return "cup.and.saucer.fill"
+        case "restaurant", "casual_eatery", "fast_food_restaurant", "fast_food", "food": return "fork.knife"
+        case "pharmacy", "pharmacy_and_drug_store": return "pills.fill"
+        case "hospital", "clinic", "dentist", "dental_clinic", "outpatient_care_facility": return "cross.fill"
         case "airport": return "airplane"
-        case "taxi_stand": return "car.fill"
-        case "shopping", "shopping_mall", "convenience_store", "fashion_and_apparel_store": return "bag.fill"
+        case "taxi_stand", "mapped_taxi_stand": return "car.fill"
+        case "mall", "shopping_mall", "supermarket": return "cart.fill"
+        case "shopping", "clothes", "retail", "furniture", "convenience_store", "fashion_and_apparel_store": return "bag.fill"
+        case "gas_station", "fuel": return "fuelpump.fill"
+        case "automotive_service": return "wrench.and.screwdriver.fill"
+        case "bank", "bank_or_credit_union": return "banknote.fill"
+        case "museum", "civic", "public": return "building.columns.fill"
+        case "parking": return "parkingsign"
+        case "transport", "transportation": return "bus.fill"
+        case "gym": return "dumbbell.fill"
+        case "library": return "books.vertical.fill"
+        case "place_of_learning", "school", "university", "kindergarten": return "graduationcap.fill"
+        case "electronics_store", "electronics": return "desktopcomputer"
+        case "fire_station": return "flame.fill"
+        case "police_station": return "shield.fill"
+        case "shipping_or_delivery_service": return "shippingbox.fill"
+        case "hardware_home_and_garden_store": return "hammer.fill"
+        case "personal_or_beauty_service", "hairdresser": return "scissors"
         case "road": return "road.lanes"
-        case "building", "estimate", "address": return "building.2.fill"
-        case "park": return "leaf.fill"
-        case "worship", "muslim_place_of_worship": return "moon.stars.fill"
+        case "house", "residential": return "house.fill"
+        case "office", "commercial": return "building.fill"
+        case "building", "estimate", "address", "apartments": return "building.2.fill"
+        case "park", "garden", "recreation_ground": return "leaf.fill"
+        case "worship", "mosque", "muslim_place_of_worship": return "moon.stars.fill"
         case "settlement", "city", "town": return "building.columns.fill"
         default: return "mappin"
         }
@@ -190,11 +240,23 @@ struct AtlasDoorBadge: Sendable, Equatable {
 }
 
 struct AtlasCardHistory {
+    // A stable row survives changes to language, text size and viewport.
+    // A raw scroll offset cannot guarantee the same link remains visible.
+    struct Reading: Equatable {
+        var row: String? = nil
+        var allOccupants = false
+        var expanded = false
+    }
+
     struct Frame {
         let selection: AtlasSelection
         let door: AtlasDoor?
         let center: GeoPoint
         let zoom: Double
+        var symbolHint: String? = nil
+        var reading = Reading()
+        var bearing = 0.0
+        var pitch = 0.0
     }
     private var frames: [Frame] = []
     var canGoBack: Bool { !frames.isEmpty }

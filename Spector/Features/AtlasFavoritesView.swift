@@ -237,6 +237,8 @@ struct AtlasFavoriteNotice: View {
 struct AtlasFavoritesView: View {
     let directory: AtlasDirectory
     let onSelect: (AtlasFavorite) -> Void
+    let onEdit: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var saved: AtlasSavedModel
     @Environment(\.locale) private var locale
     @State private var query = ""
@@ -247,18 +249,44 @@ struct AtlasFavoritesView: View {
     private var scope: String? { directory.allowRegionChange ? nil : directory.region.id }
     private func name(_ item: AtlasFavorite) -> String { item.kind == "pin" ? copy("atlas.pin") : item.name }
     private var visible: [AtlasFavorite] {
-        saved.items.filter { item in
-            guard scope == nil || item.regionID == scope else { return false }
-            return item.matches(query) || (item.kind == "pin" && name(item).localizedCaseInsensitiveContains(query))
+        let scope = self.scope
+        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            guard let scope else { return saved.items }
+            return saved.items.filter { $0.regionID == scope }
         }
+        let pin = copy("atlas.pin")
+        return saved.items.filter { item in
+            guard scope == nil || item.regionID == scope else { return false }
+            return item.matches(query) || (item.kind == "pin" && pin.localizedCaseInsensitiveContains(query))
+        }
+    }
+
+    private struct Heading: Hashable {
+        let region: String
+        let title: String
+        init(_ item: AtlasFavorite) { region = item.regionID; title = item.title }
+    }
+
+    // The store guarantees distinct bookmark IDs. Only names repeated within
+    // the currently filtered region need coordinates for disambiguation.
+    private func repeatedHeadings(_ entries: [AtlasFavorite]) -> Set<Heading> {
+        var seen = Set<Heading>()
+        var repeated = Set<Heading>()
+        for entry in entries {
+            let heading = Heading(entry)
+            if !seen.insert(heading).inserted { repeated.insert(heading) }
+        }
+        return repeated
     }
 
     var body: some View {
         let entries = visible
         List {
             if saved.ready && !entries.isEmpty {
-                ForEach(Array(entries.enumerated()), id: \.element.id) { ordinal, item in
-                    row(item, ordinal: ordinal, entries: entries)
+                let repeated = repeatedHeadings(entries)
+                ForEach(AtlasIndexedRows(entries)) { ranked in
+                    row(ranked.item, ordinal: ranked.offset, total: entries.count,
+                        sameTitle: repeated.contains(Heading(ranked.item)))
                 }
                 Text(verbatim: copy(scope == nil ? "favorites.device" : "favorites.scope"))
                     .font(.footnote).foregroundStyle(.secondary).listRowSeparator(.hidden)
@@ -285,35 +313,43 @@ struct AtlasFavoritesView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { AtlasFavoriteNotice(regionID: scope) }
         .navigationTitle(copy("favorites.title")).navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text(verbatim: copy("favorites.search")))
+        .onChange(of: query) { _, _ in onEdit() }
         .task { await saved.reload() }
         .refreshable { await saved.reload() }
         .sheet(item: $editing) { item in editor(item) }
     }
 
-    private func row(_ item: AtlasFavorite, ordinal: Int, entries: [AtlasFavorite]) -> some View {
+    private func row(_ item: AtlasFavorite, ordinal: Int, total: Int, sameTitle: Bool) -> some View {
         let region = directory.catalog.regions.first { $0.id == item.regionID }
         let current = region.map { item.isCurrent(in: $0) } ?? false
         let original = name(item)
         let title = item.label ?? original
         let number = item.doorNumber.map { copy("atlas.entrance") + " " + String($0) }
         let subtitle = [region.map { copy("atlas." + $0.id) }, number].compactMap { $0 }.joined(separator: " · ")
-        let sameTitle = entries.contains { $0.title == item.title && $0.regionID == item.regionID && $0 != item }
-        return HStack(spacing: 12) {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
             Button {
                 guard current else { return }
                 onSelect(item)
             } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: item.doorID == nil ? (item.kind == "pin" ? "mappin" : "star.fill") : "door.left.hand.open")
-                        .foregroundStyle(current ? Color.accentColor : Color.secondary)
-                        .font(.body).frame(width: 28)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(verbatim: title).font(.headline).lineLimit(2)
+                    AtlasCategoryBadge(symbol: AtlasPlace.mapSymbol(item.kind))
+                        .frame(width: 34, height: 34)
+                        .grayscale(current ? 0 : 1)
+                        .opacity(current ? 1 : 0.55)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: title).font(.body.weight(.medium))
                         if title != original {
-                            Text(verbatim: original).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                            Text(verbatim: original).font(.subheadline).foregroundStyle(.secondary)
                         }
-                        Text(verbatim: current ? subtitle : copy("favorites.stale"))
-                            .font(.subheadline).foregroundStyle(.secondary)
+                        HStack(alignment: .firstTextBaseline, spacing: 5) {
+                            if item.doorID != nil {
+                                Image(systemName: "door.left.hand.open").accessibilityHidden(true)
+                            }
+                            Text(verbatim: current ? subtitle : copy("favorites.stale"))
+                        }
+                        .font(.subheadline).foregroundStyle(.secondary)
                         if item.kind == "pin" || sameTitle {
                             Text(verbatim: String(format: "%.6f, %.6f", locale: Locale(identifier: "en_US_POSIX"),
                                                   item.point.latitude, item.point.longitude))
@@ -321,18 +357,29 @@ struct AtlasFavoritesView: View {
                                 .environment(\.layoutDirection, .leftToRight)
                         }
                     }
-                    .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                }.frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 10).frame(minHeight: 64).contentShape(Rectangle())
             }
-            .buttonStyle(.plain).disabled(!current || saved.busy)
+            .buttonStyle(SpectorPressStyle()).disabled(!current || saved.busy)
             .accessibilityIdentifier("atlas.favorite.row." + String(ordinal))
             Menu { actions(item) } label: {
-                Image(systemName: "ellipsis").font(.headline).frame(width: 44, height: 44).contentShape(Rectangle())
-            }.accessibilityLabel(copy("favorites.actions") + " · " + title)
-                .accessibilityIdentifier("atlas.favorite.menu." + String(ordinal))
-                .disabled(saved.busy)
+                Image(systemName: "ellipsis").font(.headline)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .padding(.leading, typeSize.isAccessibilitySize ? 46 : 0)
+            .accessibilityLabel(copy("favorites.actions") + " · " + title)
+            .accessibilityIdentifier("atlas.favorite.menu." + String(ordinal))
+            .disabled(saved.busy)
         }
+        .overlay(alignment: .bottom) {
+            if ordinal + 1 < total {
+                Divider().padding(.leading, 46).allowsHitTesting(false)
+            }
+        }
+        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+        .listRowSeparator(.hidden)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) { actions(item) }
     }
 
@@ -344,6 +391,7 @@ struct AtlasFavoritesView: View {
         }
         .disabled(saved.busy).accessibilityIdentifier("atlas.favorite.remove")
         Button {
+            onEdit()
             draft = item.label ?? ""
             editing = item
         } label: {

@@ -7,17 +7,21 @@ import Combine
 /// No bitmap manipulation happens inside a SwiftUI layout or scroll callback.
 @MainActor
 final class HomeArtwork: ObservableObject {
+    @Published private(set) var navigator: UIImage?
     @Published private(set) var images: [HomeCategory: UIImage] = [:]
 
     func load() async {
         guard images.isEmpty else { return }
-        let worker = Task.detached(priority: .userInitiated) { Self.decode() }
+        let worker = Task.detached(priority: .userInitiated) {
+            let arrow = UIImage(named: "SpectorNavigator")
+            return (Self.decode(), arrow?.preparingForDisplay() ?? arrow)
+        }
         let decoded = await withTaskCancellationHandler {
             await worker.value
         } onCancel: {
             worker.cancel()
         }
-        if !Task.isCancelled { images = decoded }
+        if !Task.isCancelled { navigator = decoded.1; images = decoded.0 }
     }
 
     nonisolated static func decode() -> [HomeCategory: UIImage] {
@@ -62,6 +66,23 @@ extension View {
     @ViewBuilder func homeZoom(_ category: HomeCategory?, in namespace: Namespace.ID, reduced: Bool) -> some View {
         if #available(iOS 18.0, *), !reduced, let category {
             self.navigationTransition(.zoom(sourceID: category, in: namespace))
+        } else { self }
+    }
+}
+
+/// Separate identity from .airport, which still opens the airport picker.
+private enum NavigatorSource: Hashable { case tile }
+
+extension View {
+    @ViewBuilder func navigatorSource(in space: Namespace.ID, reduced: Bool) -> some View {
+        if #available(iOS 18.0, *), !reduced {
+            self.matchedTransitionSource(id: NavigatorSource.tile, in: space)
+        } else { self }
+    }
+
+    @ViewBuilder func navigatorZoom(in space: Namespace.ID, enabled: Bool) -> some View {
+        if #available(iOS 18.0, *), enabled {
+            self.navigationTransition(.zoom(sourceID: NavigatorSource.tile, in: space))
         } else { self }
     }
 }

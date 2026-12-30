@@ -416,6 +416,9 @@ for phase in ['searching','assigned','arrived','inProgress','completed','cancell
     if phase not in ('searching','cancelled'): assert 'active.next.'+phase in keys
 for path in [*root.glob('Spector/**/*.swift'),*root.glob('SpectorRideWidget/*.swift')]:
     source=re.sub(r'\.accessibilityIdentifier\("[^"]*"\)','',path.read_text())
+    # Only literal SF Symbols used in the icon parameter are exempt. Keep
+    # checking location.* in titles, error messages and accessibility copy.
+    source = re.sub(r'\b(?:systemImage|systemName):\s*"location\.north(?:\.line\.fill)?"', '', source)
     for k in pattern.findall(source):
         if k not in keys and k not in ignore: missing.add(k)
 review=(root/'Spector/Features/BookingReviewView.swift').read_text()
@@ -430,6 +433,14 @@ catalog=(root/'Spector/Features/HomePanel.swift').read_text()
 assert 'HomePanel(' in home and 'onDismiss: applyChoice' in home
 assert 'matchedTransitionSource(' in (root/'Spector/Design/HomeArtwork.swift').read_text()
 assert 'HomeCardPressStyle()' in catalog and 'DragGesture(' not in catalog
+assert 'home.navigator' in keys and 'home.card.navigator' in catalog and 'home.card.airport' in catalog
+nav_asset=resources/'Assets.xcassets/SpectorNavigator.imageset'
+nav_images=json.loads((nav_asset/'Contents.json').read_text())['images']
+assert len(nav_images)==1 and nav_images[0]['idiom']=='universal'
+nav_picture=nav_asset/nav_images[0]['filename']
+assert nav_picture.parent==nav_asset and not nav_picture.is_symlink()
+assert nav_picture.stat().st_size>1000 and nav_picture.read_bytes()[:3]==bytes((255,216,255))
+
 assert 'HomeChoice' in store and 'TripDraft(destination: nil)' in store
 assert 'home.home' in keys and 'home.work' in keys
 for category in ['comfort','business','xl','airport','standard','electric']:

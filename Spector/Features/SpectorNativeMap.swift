@@ -4,15 +4,215 @@ import CoreLocation
 import MapLibre
 import QuartzCore
 
+@MainActor
+enum AtlasPalette {
+    // The two city packs share these sprite identifiers and their 24 pt canvas.
+    // Keep the layout engine's collision boxes aligned with the rendered discs.
+    private static let symbols = [
+        "hotel": "bed.double.fill", "hospital": "cross.fill", "pharmacy": "cross.fill",
+        "restaurant": "fork.knife", "cafe": "cup.and.saucer.fill", "transport": "bus.fill",
+        "airport": "airplane", "worship": "moon.stars.fill", "shopping": "bag.fill",
+        "park": "leaf.fill", "fuel": "fuelpump.fill", "mapped_taxi_stand": "car.fill"
+    ]
+    private static let discs: NSCache<NSString, UIImage> = {
+        let result = NSCache<NSString, UIImage>()
+        result.countLimit = 128
+        result.totalCostLimit = 3 * 1_024 * 1_024
+        return result
+    }()
+
+    static func releaseImages() { discs.removeAllObjects() }
+
+    private static func cache(_ image: UIImage, for key: NSString) {
+        let bytes = image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0
+        discs.setObject(image, forKey: key, cost: bytes)
+    }
+
+    // Match the city background until the first tile arrives.
+    static func canvasColor(dark: Bool) -> UIColor {
+        dark ? UIColor(red: 30/255, green: 35/255, blue: 43/255, alpha: 1)
+             : UIColor(red: 240/255, green: 236/255, blue: 229/255, alpha: 1)
+    }
+
+    // The same fill supports white numbered search results and category symbols.
+    static func tint(_ symbol: String) -> UIColor {
+        let rgb: UInt32
+        switch symbol {
+        case "cross.fill", "pills.fill", "flame.fill": rgb = 0xCD284D
+        case "fork.knife", "cup.and.saucer.fill": rgb = 0xC34F09
+        case "bed.double.fill", "moon.stars.fill": rgb = 0x8951C7
+        case "bus.fill", "airplane", "car.fill", "fuelpump.fill", "shield.fill", "parkingsign": rgb = 0x176ED8
+        case "bag.fill", "cart.fill", "scissors", "desktopcomputer": rgb = 0xC92379
+        case "leaf.fill", "dumbbell.fill": rgb = 0x117947
+        case "graduationcap.fill", "books.vertical.fill", "building.columns.fill": rgb = 0x785747
+        case "building.2.fill", "building.fill", "banknote.fill", "house.fill", "road.lanes": rgb = 0x666D79
+        default: rgb = 0x5F57CC
+        }
+        return UIColor(red: CGFloat((rgb >> 16) & 255) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
+                       blue: CGFloat(rgb & 255) / 255, alpha: 1)
+    }
+
+    static func disc(_ symbol: String, size: CGFloat) -> UIImage {
+        let traits = UITraitCollection.current
+        let key = "\(symbol)-\(size)-\(traits.displayScale)-\(traits.userInterfaceStyle.rawValue)-\(traits.accessibilityContrast.rawValue)" as NSString
+        if let image = discs.object(forKey: key) { return image }
+        let rect = CGRect(x: 0, y: 0, width: size, height: size)
+        let image = UIGraphicsImageRenderer(size: rect.size).image { _ in
+            UIColor.white.setFill()
+            UIBezierPath(ovalIn: rect).fill()
+            let ring = size * 0.056
+            tint(symbol).setFill()
+            UIBezierPath(ovalIn: rect.insetBy(dx: ring, dy: ring)).fill()
+            let config = UIImage.SymbolConfiguration(pointSize: size * 0.42, weight: .semibold)
+            if let icon = UIImage(systemName: symbol, withConfiguration: config)?.withTintColor(.white, renderingMode: .alwaysOriginal) {
+                let fit = min(1, (size * 0.57) / max(1, max(icon.size.width, icon.size.height)))
+                let width = icon.size.width * fit, height = icon.size.height * fit
+                icon.draw(in: CGRect(x: (size - width) / 2, y: (size - height) / 2, width: width, height: height))
+            }
+        }
+        cache(image, for: key)
+        return image
+    }
+
+    // Keyed by the same symbol used by search, saved places and the selected card.
+    // A vector template and an SF fallback share one optical box.
+    private static let glyphs = [
+        "cup.and.saucer.fill": "Cafe", "fork.knife": "Dining", "bed.double.fill": "Hotel",
+        "moon.stars.fill": "Mosque", "graduationcap.fill": "School", "building.columns.fill": "Museum",
+        "banknote.fill": "Bank", "bag.fill": "Store", "bus.fill": "Transit",
+        "building.2.fill": "Tower", "house.fill": "Home", "building.fill": "Office",
+        "cross.fill": "Clinic", "pills.fill": "Pharmacy", "fuelpump.fill": "Fuel",
+        "dumbbell.fill": "Gym", "leaf.fill": "Park", "desktopcomputer": "Tech",
+        "books.vertical.fill": "Library", "cart.fill": "Mall",
+        "scissors": "Hair", "parkingsign": "Parking", "airplane": "Airport", "car.fill": "Taxi"
+    ]
+
+    private static func gradient(_ symbol: String) -> (UInt32, UInt32) {
+        switch symbol {
+        case "fork.knife", "cup.and.saucer.fill": return (0xFF9D38, 0xE6510C)
+        case "cross.fill", "pills.fill", "flame.fill": return (0xFF6171, 0xCE214D)
+        case "bus.fill", "airplane", "car.fill", "fuelpump.fill", "shield.fill", "parkingsign": return (0x479EFF, 0x1763D8)
+        case "bag.fill", "cart.fill", "scissors", "desktopcomputer": return (0xEE62AE, 0xC91F7B)
+        case "leaf.fill", "dumbbell.fill": return (0x46C773, 0x0B814F)
+        case "bed.double.fill", "moon.stars.fill": return (0xB489F5, 0x7640C6)
+        case "graduationcap.fill", "books.vertical.fill", "building.columns.fill": return (0xAF8971, 0x785747)
+        case "banknote.fill", "building.2.fill", "building.fill", "house.fill", "road.lanes": return (0x8795A7, 0x505D73)
+        default: return (0x8978FF, 0x574AD0)
+        }
+    }
+
+    private static func color(_ rgb: UInt32) -> UIColor {
+        UIColor(red: CGFloat(rgb >> 16) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
+                blue: CGFloat(rgb & 255) / 255, alpha: 1)
+    }
+
+    static func gem(_ symbol: String, size: CGFloat, dark: Bool) -> UIImage {
+        let traits = UITraitCollection.current
+        let highContrast = traits.accessibilityContrast == .high || UIAccessibility.isDarkerSystemColorsEnabled
+        let key = "nav4-\(symbol)-\(size)-\(traits.displayScale)-\(dark)-\(highContrast)" as NSString
+        if let cached = discs.object(forKey: key) { return cached }
+        let rect = CGRect(x: 0, y: 0, width: size, height: size)
+        let large = size >= 48
+        let image = UIGraphicsImageRenderer(size: rect.size).image { output in
+            let rim = large || !dark || highContrast ? UIColor.white : UIColor(white: 0.14, alpha: 1)
+            rim.setFill()
+            UIBezierPath(ovalIn: rect).fill()
+            let edge = size * (highContrast ? 0.065 : (large ? 0.048 : 0.044))
+            let circle = UIBezierPath(ovalIn: rect.insetBy(dx: edge, dy: edge))
+            let (top, bottom) = gradient(symbol)
+            let context = output.cgContext
+            context.saveGState()
+            circle.addClip()
+            let colors = [color(top).cgColor, color(bottom).cgColor] as CFArray
+            if !highContrast, let blend = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: nil) {
+                context.drawLinearGradient(blend, start: CGPoint(x: rect.midX, y: 0),
+                                           end: CGPoint(x: rect.midX, y: size), options: [])
+            } else {
+                tint(symbol).setFill()
+                circle.fill()
+            }
+            context.restoreGState()
+            let image = glyphs[symbol].flatMap { UIImage(named: "NavGlyph" + $0) }
+            let config = UIImage.SymbolConfiguration(pointSize: size * 0.46, weight: .semibold)
+            let shape = image ?? UIImage(systemName: symbol, withConfiguration: config)
+                ?? UIImage(systemName: "mappin", withConfiguration: config)
+            if let icon = shape?.withTintColor(.white, renderingMode: .alwaysOriginal) {
+                let extent = size * (large ? 0.51 : 0.59)
+                let scale = extent / max(1, max(icon.size.width, icon.size.height))
+                let width = icon.size.width * scale, height = icon.size.height * scale
+                icon.draw(in: CGRect(x: (size - width) / 2, y: (size - height) / 2, width: width, height: height))
+            }
+        }
+        cache(image, for: key)
+        return image
+    }
+
+    // The extra glyphs are requested only by the Navigator's derived style.
+    private static let additional = ["bank", "school", "museum", "clinic", "electronics", "library",
+                                     "hairdresser", "gym", "mall", "parking", "office"]
+
+    // Install once per loaded city style. Keep all zoom thresholds, road classes,
+    // feature IDs and source attribution intact.
+    static func apply(to style: MLNStyle, dark: Bool, navigatorCartography: Bool) {
+        if navigatorCartography {
+            let names = Array(symbols.keys) + (style.layer(withIdentifier: "overture-labels") != nil ? additional : ["mall"])
+            for name in names {
+                let symbol = AtlasPlace.mapSymbol(name)
+                style.setImage(gem(symbol, size: 24, dark: dark), forName: name)
+            }
+            return
+        }
+        for (name, symbol) in symbols {
+            style.setImage(disc(symbol, size: 24), forName: name)
+        }
+        for name in ["destination-labels", "local-hotel-labels", "landmark-labels", "overture-labels"] {
+            guard let text = style.layer(withIdentifier: name) as? MLNSymbolStyleLayer else { continue }
+            text.textHaloWidth = NSExpression(forConstantValue: dark ? 1.45 : 1.25)
+        }
+        guard !dark else { return }
+        let outline = UIColor(red: 0.84, green: 0.83, blue: 0.81, alpha: 1)
+        for name in ["estimated-footprints", "buildings", "spector-footprints-v1"] {
+            guard let layer = style.layer(withIdentifier: name) as? MLNFillStyleLayer else { continue }
+            layer.fillOutlineColor = NSExpression(forConstantValue: outline)
+            if name == "estimated-footprints" {
+                layer.fillColor = NSExpression(forConstantValue: UIColor(red: 0.91, green: 0.90, blue: 0.88, alpha: 1))
+            }
+        }
+        if let roads = style.layer(withIdentifier: "road-labels") as? MLNSymbolStyleLayer {
+            roads.textColor = NSExpression(forConstantValue: UIColor(red: 0.36, green: 0.36, blue: 0.38, alpha: 1))
+            roads.textHaloWidth = NSExpression(forConstantValue: 1.15)
+        }
+    }
+}
+
+@MainActor
+struct AtlasCategoryBadge: View {
+    let symbol: String
+    @Environment(\.colorScheme) private var theme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        Image(uiImage: AtlasPalette.gem(symbol, size: 34, dark: theme == .dark))
+            .resizable().scaledToFit()
+            .id(contrast == .increased)
+            .accessibilityHidden(true)
+    }
+}
+
 struct SpectorMapMarker: Hashable {
     enum Kind: String, Hashable { case pickup, destination, vehicle, location, rawFix, matchedFix, navigator, selection }
     let point: GeoPoint
     let title: String
     var kind: Kind = .pickup
+    var category: String? = nil
+    var featureID: String? = nil
+    var buildingID: String? = nil
 }
 
 private final class SpectorDiscoveryAnnotation: MLNPointAnnotation {
     var number = 0
+    var extra = 0
+    var symbol = "mappin"
 }
 
 private final class SpectorDoorAnnotation: MLNPointAnnotation {
@@ -21,7 +221,222 @@ private final class SpectorDoorAnnotation: MLNPointAnnotation {
 
 private final class SpectorPointAnnotation: MLNPointAnnotation {
     var kind: SpectorMapMarker.Kind = .pickup
+    var category: String?
     var approachAngle: Int?
+    var animateEntrance = false
+    var featureID: String?
+    var retiring = false
+    weak var artwork: AtlasSelectionArtwork?
+    weak var positionView: AtlasPositionView?
+    weak var arrowView: AtlasGuideArrow?
+}
+
+// The visible badge belongs to the atlas interaction, not MapLibre's callout.
+@MainActor
+private final class AtlasSelectionView: MLNAnnotationView {
+    var openCard: (() -> Bool)?
+    override var accessibilityTraits: UIAccessibilityTraits {
+        get { [.button, .selected] }
+        set { super.accessibilityTraits = newValue }
+    }
+    override func accessibilityActivate() -> Bool { openCard?() ?? false }
+}
+
+/// The annotation never moves relative to its coordinate. All animation runs
+/// on child layers so projection, rotation and pitch stay with MapLibre.
+@MainActor
+private final class AtlasSelectionArtwork: UIView {
+    static let diameter: CGFloat = 60
+    static let lift: CGFloat = 45
+    static let groundY = diameter / 2 + lift
+    static let canvas = CGRect(x: 0, y: 0, width: diameter, height: groundY + 6)
+    private let head = UIImageView(frame: CGRect(x: 0, y: 0, width: AtlasSelectionArtwork.diameter, height: AtlasSelectionArtwork.diameter))
+    private let dot = UIView()
+    private let tip = CAShapeLayer()
+    weak var owner: SpectorPointAnnotation?
+
+    private func configure() {
+        isUserInteractionEnabled = false
+        dot.frame = CGRect(x: Self.canvas.midX - 5, y: Self.groundY - 5, width: 10, height: 10)
+        dot.layer.cornerRadius = 5
+        dot.layer.borderColor = UIColor.white.cgColor
+        dot.layer.borderWidth = 1.8
+        dot.layer.shadowOpacity = 0.14
+        dot.layer.shadowRadius = 1.5
+        dot.layer.shadowOffset = CGSize(width: 0, height: 1)
+        addSubview(dot)
+
+        // The pointer grows out of the rim and stops short of the ground dot.
+        let path = UIBezierPath()
+        path.move(to: CGPoint(x: 20, y: 57))
+        path.addCurve(to: CGPoint(x: 29, y: 65.5), controlPoint1: CGPoint(x: 26, y: 59),
+                      controlPoint2: CGPoint(x: 27.5, y: 62))
+        path.addQuadCurve(to: CGPoint(x: 31, y: 65.5), controlPoint: CGPoint(x: 30, y: 67.5))
+        path.addCurve(to: CGPoint(x: 40, y: 57), controlPoint1: CGPoint(x: 32.5, y: 62),
+                      controlPoint2: CGPoint(x: 34, y: 59))
+        path.close()
+        tip.path = path.cgPath
+        tip.fillColor = UIColor.white.cgColor
+        tip.frame = head.bounds
+        head.layer.addSublayer(tip)
+        head.layer.shadowColor = UIColor.black.cgColor
+        head.layer.shadowOpacity = 0.20
+        head.layer.shadowOffset = CGSize(width: 0, height: 3)
+        head.layer.shadowRadius = 4.5
+        head.layer.shadowPath = UIBezierPath(ovalIn: head.bounds).cgPath
+        addSubview(head)
+    }
+
+    func display(_ item: SpectorPointAnnotation, symbol: String, dark: Bool, animated: Bool) {
+        if head.superview == nil { configure() }
+        owner?.artwork = nil
+        owner = item
+        item.artwork = self
+        head.layer.removeAllAnimations()
+        dot.layer.removeAllAnimations()
+        tip.removeAllAnimations()
+        head.transform = .identity
+        head.alpha = 1
+        dot.alpha = 1
+        isHidden = item.retiring
+        head.image = AtlasPalette.gem(symbol, size: Self.diameter, dark: dark)
+        dot.backgroundColor = AtlasPalette.tint(symbol)
+        guard animated, !item.retiring else { return }
+
+        // Vertical travel and scale settle together. Rotation trails the lift.
+        let frames: [(time: Double, y: CGFloat, scale: CGFloat, angle: CGFloat)] = [
+            (0, 45, 0.35, 0), (0.045, 45, 0.31, 0), (0.115, 34, 0.55, -2.0),
+            (0.20, 12, 0.90, -4.0), (0.275, -1.8, 1.055, -3.0),
+            (0.365, 0.5, 0.99, 1.5), (0.47, 0, 1, -0.55), (0.59, 0, 1, 0)
+        ]
+        let lift = CAKeyframeAnimation(keyPath: "transform")
+        lift.duration = 0.59
+        lift.keyTimes = frames.map { NSNumber(value: $0.time / lift.duration) }
+        lift.values = frames.map { frame in
+            let shift = CATransform3DMakeTranslation(0, frame.y, 0)
+            let spin = CATransform3DRotate(shift, frame.angle * .pi / 180, 0, 0, 1)
+            return NSValue(caTransform3D: CATransform3DScale(spin, frame.scale, frame.scale, 1))
+        }
+        lift.calculationMode = .cubic
+        head.layer.add(lift, forKey: "atlas.lift")
+        for (layer, delay) in [(tip as CALayer, 0.11), (dot.layer, 0.17)] {
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0
+            fade.toValue = 1
+            fade.duration = 0.12
+            fade.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) + delay
+            fade.fillMode = .backwards
+            layer.add(fade, forKey: "atlas.show")
+        }
+    }
+
+    // Hit the animated disc, including the first frames of an interrupted lift.
+    func containsHead(_ offset: CGPoint) -> Bool {
+        let rect = (head.layer.presentation() ?? head.layer).frame
+        let dx = offset.x + Self.canvas.midX - rect.midX
+        let dy = offset.y + Self.groundY - rect.midY
+        return hypot(dx, dy) <= max(22, rect.width / 2)
+    }
+
+    func settle() {
+        guard owner?.retiring == false else { return }
+        head.layer.removeAnimation(forKey: "atlas.lift")
+        head.layer.removeAnimation(forKey: "atlas.ack")
+        tip.removeAnimation(forKey: "atlas.show")
+        dot.layer.removeAnimation(forKey: "atlas.show")
+    }
+
+    func acknowledge() {
+        guard head.layer.animation(forKey: "atlas.lift") == nil else { return }
+        let pulse = CAKeyframeAnimation(keyPath: "transform.scale")
+        pulse.values = [1, 0.92, 1.025, 1]
+        pulse.keyTimes = [0, 0.28, 0.72, 1]
+        pulse.duration = 0.26
+        pulse.calculationMode = .cubic
+        head.layer.add(pulse, forKey: "atlas.ack")
+    }
+
+    func withdraw(completion: @escaping () -> Void) {
+        // Start precisely at the displayed scale if another tap beat the spring.
+        let visible = (head.layer.presentation() ?? head.layer).affineTransform()
+        let alpha = (dot.layer.presentation() ?? dot.layer).opacity
+        head.layer.removeAllAnimations()
+        dot.layer.removeAllAnimations()
+        head.transform = visible
+        dot.alpha = CGFloat(alpha)
+        UIView.animate(withDuration: 0.16, delay: 0, options: [.curveEaseIn, .allowUserInteraction]) {
+            self.head.transform = CGAffineTransform(translationX: 0, y: Self.lift).scaledBy(x: 0.31, y: 0.31)
+            self.head.alpha = 0
+            self.dot.alpha = 0
+        } completion: { _ in completion() }
+    }
+}
+
+/// This recognizer only paints the touch-down state. It never claims the
+/// underlying tap, double tap, pan, rotation or zoom from MapLibre.
+private final class AtlasPressObserver: UILongPressGestureRecognizer {
+    override func canPrevent(_ other: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
+}
+
+/// The selected sprite is replaced by the moving head, not painted twice.
+/// No layout or source changes on pan. The base label remains selectable.
+@MainActor
+private final class AtlasMapEmphasis {
+    private var hiddenSprites = Set<String>()
+    private var footprint: String?
+    private var highlights: [MLNFillStyleLayer] = []
+
+    func update(_ marker: SpectorMapMarker?, retiring: [ObjectIdentifier: String], in style: MLNStyle, dark: Bool) {
+        var ids = Set(retiring.values)
+        if let id = marker?.featureID, !id.isEmpty { ids.insert(id) }
+        if ids != hiddenSprites {
+            hiddenSprites = ids
+            func opacity(_ key: String) -> NSExpression {
+                guard !ids.isEmpty else { return NSExpression(forConstantValue: 1) }
+                var rule: [Any] = ["case"]
+                for id in ids.sorted() {
+                    let comparison: [Any] = ["==", ["get", key], id]
+                    rule.append(comparison)
+                    rule.append(0)
+                }
+                rule.append(1)
+                return NSExpression(mglJSONObject: rule)
+            }
+            let local = opacity("osm_id"), external = opacity("source_id")
+            for name in ["landmark-icons", "local-hotel-labels", "destination-labels", "overture-labels"] {
+                guard let layer = style.layer(withIdentifier: name) as? MLNSymbolStyleLayer else { continue }
+                layer.iconOpacity = name == "landmark-icons" || name == "local-hotel-labels" ? local : external
+            }
+            if let dots = style.layer(withIdentifier: "place-dots") as? MLNCircleStyleLayer {
+                dots.circleOpacity = local
+                dots.circleStrokeOpacity = local
+            }
+        }
+
+        guard footprint != marker?.buildingID else { return }
+        footprint = marker?.buildingID
+        for layer in highlights { style.removeLayer(layer) }
+        highlights.removeAll(keepingCapacity: true)
+        // A feature in the local GeoJSON supplement carries its ID on the
+        // feature itself. The vector layer uses the osm_id attribute instead.
+        guard let footprint, footprint.hasPrefix("way:") || footprint.hasPrefix("relation:") else { return }
+        let tint = dark ? UIColor(red: 0.67, green: 0.62, blue: 1, alpha: 1) : AtlasPalette.tint("mappin")
+        for name in ["buildings", "spector-footprints-v1"] {
+            let vector = name == "buildings"
+            guard let source = style.source(withIdentifier: vector ? "spector" : name),
+                  let buildings = style.layer(withIdentifier: name) else { continue }
+            let shape = MLNFillStyleLayer(identifier: "spector-navigator-highlight-" + name, source: source)
+            if vector { shape.sourceLayerIdentifier = name }
+            shape.minimumZoomLevel = buildings.minimumZoomLevel
+            shape.predicate = vector ? NSPredicate(format: "osm_id == %@", footprint)
+                                     : NSPredicate(format: "$featureIdentifier == %@", footprint)
+            shape.fillColor = NSExpression(forConstantValue: tint.withAlphaComponent(dark ? 0.33 : 0.19))
+            shape.fillOutlineColor = NSExpression(forConstantValue: tint.withAlphaComponent(0.85))
+            style.insertLayer(shape, above: buildings)
+            highlights.append(shape)
+        }
+    }
 }
 
 /// The casing and inner stroke share one immutable path. Keep street names
@@ -33,10 +448,10 @@ private final class SpectorRouteLayers {
     var bottom: MLNStyleLayer { casing }
     private var dark: Bool?
 
-    enum Role { case selected, other, section, walk }
+    enum Role { case selected, other, section, walk, navigation, travelled }
     private let role: Role
 
-    init(style: MLNStyle, role: Role = .selected) {
+    init(style: MLNStyle, role: Role = .selected, continuationOf front: SpectorRouteLayers? = nil) {
         self.role = role
         // A passenger style can already have layers named "route".
         let id = "spector-ios-path-" + UUID().uuidString
@@ -48,7 +463,9 @@ private final class SpectorRouteLayers {
         for layer in [casing, stroke] {
             layer.lineCap = NSExpression(forConstantValue: "round")
             layer.lineJoin = NSExpression(forConstantValue: "round")
-            if let label { style.insertLayer(layer, below: label) }
+            // Both borders go underneath both fills at the shared round cap.
+            if let front { style.insertLayer(layer, below: front.stroke) }
+            else if let label { style.insertLayer(layer, below: label) }
             else { style.addLayer(layer) }
         }
     }
@@ -64,6 +481,19 @@ private final class SpectorRouteLayers {
         casing.lineColor = color(role == .other ? (dark ? 0x162232 : 0xffffff) : paint.border)
         casing.lineWidth = NSExpression(mglJSONObject: paint.outerWidth)
         switch role {
+        case .navigation:
+            // Keep traffic strokes, labels and destination symbols above this
+            // continuous spine. Never animate geometry between different roads.
+            casing.lineColor = color(dark ? 0x073673 : 0x114AA9)
+            stroke.lineColor = color(dark ? 0x459AFF : 0x137CFF)
+            let outside: [Any] = ["interpolate", ["linear"], ["zoom"], 8, 5, 12, 7, 15, 9.5, 18, 13, 20, 17]
+            let inside: [Any] = ["interpolate", ["linear"], ["zoom"], 8, 3, 12, 5, 15, 7, 18, 10, 20, 14]
+            casing.lineWidth = NSExpression(mglJSONObject: outside)
+            stroke.lineWidth = NSExpression(mglJSONObject: inside)
+            return
+        case .travelled:
+            casing.lineColor = color(dark ? 0x121821 : 0xffffff)
+            stroke.lineColor = color(dark ? 0x58687D : 0xAEBCCA)
         case .selected: stroke.lineColor = color(paint.line)
         case .other: stroke.lineColor = color(dark ? 0x8194ad : 0x75859e)
         case .walk:
@@ -82,7 +512,9 @@ private final class SpectorRouteLayers {
         !map.visibleFeatures(at: point, styleLayerIdentifiers: [casing.identifier, stroke.identifier]).isEmpty
     }
 
-    func replace(with route: [GeoPoint]) {
+    func replace(with route: [GeoPoint]) { replace(segment: route[...]) }
+
+    func replace(segment route: ArraySlice<GeoPoint>) {
         guard !route.isEmpty else { source.shape = nil; return }
         var coordinates = route.map(\.coordinate)
         let count = UInt(coordinates.count)
@@ -237,11 +669,313 @@ final class SpectorPinMonitor {
     }
 }
 
+
+/// Owned by one browser and observed only by the small, floating controls.
+/// Gestures never publish a SwiftUI scene update on each frame.
+@MainActor
+final class AtlasCameraInstruments: ObservableObject {
+    @Published private(set) var angle = 0.0
+    @Published private(set) var ruler: AtlasViewportMath.Scale?
+    var intent: UInt = 0
+    private var lastZoom: Double?
+    private weak var pendingView: MLNMapView?
+    private var scheduled = false
+    private var fade: Task<Void, Never>?
+    private var lastScaleChange = 0.0
+
+    func reset() {
+        pendingView = nil
+        fade?.cancel()
+        fade = nil
+        ruler = nil
+        lastZoom = nil
+    }
+
+    fileprivate func sample(_ view: MLNMapView) {
+        // Several delegate callbacks can describe one visible frame. Always
+        // sample the newest pose and never retain a dismantled map.
+        pendingView = view
+        guard !scheduled else { return }
+        scheduled = true
+        DispatchQueue.main.async { [weak self] in self?.applySample() }
+    }
+
+    private func applySample() {
+        scheduled = false
+        guard let view = pendingView else { return }
+        pendingView = nil
+        let level = view.zoomLevel, direction = view.direction
+        guard view.bounds.width > 0, level.isFinite, direction.isFinite else { return }
+        let yaw = AtlasViewportMath.normalized(direction)
+        if abs(AtlasViewportMath.delta(from: angle, to: yaw)) >= 0.2 { angle = yaw }
+        guard let previous = lastZoom else { lastZoom = level; return }
+        guard abs(previous - level) >= 0.004 else { return }
+        let frame = view.bounds.inset(by: view.contentInset)
+        let span = min(130.0, max(0, Double(frame.width) - 110))
+        let a = GeoPoint(view.convert(CGPoint(x: frame.midX - 32, y: frame.midY), toCoordinateFrom: view))
+        let b = GeoPoint(view.convert(CGPoint(x: frame.midX + 32, y: frame.midY), toCoordinateFrom: view))
+        guard a.isValid, b.isValid else { return }
+        let metres = a.atlasDistance(to: b) / 64
+        guard metres > 0 else { return }
+        lastZoom = level
+        let next = AtlasViewportMath.scale(metersPerPoint: metres, availableWidth: span)
+        if ruler != next { ruler = next }
+        lastScaleChange = CACurrentMediaTime()
+        guard fade == nil else { return }
+        fade = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let stamp = self?.lastScaleChange else { return }
+                let remaining = 0.44 - (CACurrentMediaTime() - stamp)
+                if remaining <= 0 { break }
+                do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
+            }
+            guard !Task.isCancelled else { return }
+            self?.ruler = nil
+            self?.fade = nil
+        }
+    }
+}
+
+struct AtlasMapFix: Equatable {
+    let accuracy: Double
+    let heading: Double?
+    let timestamp: Date
+}
+
+@MainActor
+private enum AtlasMarkerMotion {
+    static func displayedOffset(layer: CALayer, key: String) -> CGPoint {
+        guard layer.animation(forKey: key) != nil, let visible = layer.presentation() else { return .zero }
+        return CGPoint(x: visible.position.x - layer.position.x, y: visible.position.y - layer.position.y)
+    }
+
+    // Keep the geographic anchor authoritative. Carry only the visible offset
+    // of an in-flight additive animation, and never ease a discontinuity.
+    static func offset(layer: CALayer, key: String, from start: CGPoint, to end: CGPoint,
+                       distance: ClosedRange<CGFloat>) -> CGPoint? {
+        var delta = CGPoint(x: start.x - end.x, y: start.y - end.y)
+        guard distance.contains(hypot(delta.x, delta.y)) else { return nil }
+        let carry = displayedOffset(layer: layer, key: key)
+        delta.x += carry.x
+        delta.y += carry.y
+        return distance.contains(hypot(delta.x, delta.y)) ? delta : nil
+    }
+}
+
+@MainActor
+private final class AtlasPositionView: MLNAnnotationView {
+    private let halo = CAShapeLayer()
+    private let sector = CAGradientLayer()
+    private let dot = CALayer()
+    private var lastAngle: Double?
+    private var lastRadius: CGFloat = 0
+    var inspect: (() -> Bool)?
+
+    var displayedOffset: CGPoint { AtlasMarkerMotion.displayedOffset(layer: dot, key: "fix.move") }
+
+    func cancelMotion() {
+        for part in [dot, sector, halo] { part.removeAnimation(forKey: "fix.move") }
+        sector.removeAnimation(forKey: "compass")
+    }
+
+    func shift(from start: CGPoint, to end: CGPoint, animated: Bool) {
+        let offset = AtlasMarkerMotion.offset(layer: dot, key: "fix.move", from: start, to: end,
+                                              distance: 1...96)
+        for part in [dot, sector, halo] {
+            part.removeAnimation(forKey: "fix.move")
+            guard animated, let offset else { continue }
+            // The annotation is already on the measured point. Ease only
+            // sublayers from the old projection, never a synthetic coordinate.
+            let motion = CABasicAnimation(keyPath: "position")
+            motion.isAdditive = true
+            motion.fromValue = NSValue(cgPoint: offset)
+            motion.toValue = NSValue(cgPoint: .zero)
+            motion.duration = 0.19
+            motion.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.74, 0.26, 1.0)
+            part.add(motion, forKey: "fix.move")
+        }
+    }
+
+    override var accessibilityTraits: UIAccessibilityTraits {
+        get { .button }
+        set { super.accessibilityTraits = newValue }
+    }
+    override func accessibilityActivate() -> Bool { inspect?() ?? false }
+
+    func install() {
+        bounds = CGRect(x: 0, y: 0, width: 44, height: 44)
+        isEnabled = false
+        isUserInteractionEnabled = false
+        isAccessibilityElement = true
+        accessibilityIdentifier = "atlas.myPosition"
+        clipsToBounds = false
+        for part in [dot, sector, halo] { part.removeAllAnimations() }
+        lastAngle = nil
+        guard dot.superlayer == nil else { return }
+        let blue = UIColor(red: 0.035, green: 0.49, blue: 0.99, alpha: 1)
+        halo.fillColor = blue.withAlphaComponent(0.09).cgColor
+        halo.strokeColor = blue.withAlphaComponent(0.27).cgColor
+        halo.lineWidth = 1
+        layer.addSublayer(halo)
+        sector.bounds = CGRect(x: 0, y: 0, width: 46, height: 49)
+        sector.anchorPoint = CGPoint(x: 0.5, y: 1)
+        sector.position = CGPoint(x: 22, y: 22)
+        let path = UIBezierPath()
+        path.move(to: CGPoint(x: 23, y: 49))
+        path.addLine(to: CGPoint(x: 0, y: 6))
+        path.addQuadCurve(to: CGPoint(x: 46, y: 6), controlPoint: CGPoint(x: 23, y: -6))
+        path.close()
+        let wedge = CAShapeLayer()
+        wedge.path = path.cgPath
+        sector.mask = wedge
+        sector.colors = [blue.withAlphaComponent(0).cgColor, blue.withAlphaComponent(0.27).cgColor,
+                         blue.withAlphaComponent(0.78).cgColor]
+        sector.locations = [0, 0.53, 1]
+        layer.addSublayer(sector)
+        dot.frame = CGRect(x: 11.5, y: 11.5, width: 21, height: 21)
+        dot.cornerRadius = 10.5
+        dot.backgroundColor = blue.cgColor
+        dot.borderWidth = 3.25
+        dot.borderColor = UIColor.white.cgColor
+        dot.shadowColor = UIColor.black.cgColor
+        dot.shadowOpacity = 0.21
+        dot.shadowRadius = 3
+        dot.shadowOffset = CGSize(width: 0, height: 1)
+        layer.addSublayer(dot)
+    }
+
+    func render(_ fix: AtlasMapFix, in view: MLNMapView, latitude: Double, animated: Bool) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        let resolution = 78271.51696 * cos(latitude * .pi / 180) / exp2(view.zoomLevel)
+        let radius = CGFloat(fix.accuracy / resolution)
+        // Never cap a large error radius to a misleadingly small disk.
+        // The position sheet keeps the numeric reading at any pitch.
+        let hidden = !radius.isFinite || radius < 13 || radius > 360 || view.camera.pitch > 1
+        if halo.isHidden != hidden { halo.isHidden = hidden }
+        if !halo.isHidden, abs(lastRadius - radius) > 0.35 {
+            lastRadius = radius
+            halo.path = UIBezierPath(ovalIn: CGRect(x: 22 - radius, y: 22 - radius,
+                                                   width: 2 * radius, height: 2 * radius)).cgPath
+        }
+        guard let heading = fix.heading, heading.isFinite, view.direction.isFinite else {
+            if !sector.isHidden {
+                sector.removeAnimation(forKey: "compass")
+                sector.isHidden = true
+            }
+            lastAngle = nil
+            return
+        }
+        if sector.isHidden { sector.isHidden = false }
+        let target = AtlasViewportMath.normalized(heading - view.direction)
+        if lastAngle == target {
+            if !animated && sector.animation(forKey: "compass") != nil { sector.removeAnimation(forKey: "compass") }
+            return
+        }
+        // Heading samples can arrive faster than the 140 ms turn. Continue
+        // from what was visible, including across north, not the old endpoint.
+        var from = lastAngle ?? target
+        if animated, sector.animation(forKey: "compass") != nil,
+           let shown = sector.presentation()?.affineTransform() {
+            from = atan2(Double(shown.b), Double(shown.a)) * 180 / .pi
+        }
+        let turn = AtlasViewportMath.delta(from: from, to: target)
+        if animated && abs(turn) > 1 {
+            let animation = CABasicAnimation(keyPath: "transform.rotation.z")
+            animation.fromValue = (target - turn) * .pi / 180
+            animation.toValue = target * .pi / 180
+            animation.duration = 0.14
+            animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            sector.add(animation, forKey: "compass")
+        } else {
+            sector.removeAnimation(forKey: "compass")
+        }
+        sector.setAffineTransform(CGAffineTransform(rotationAngle: CGFloat(target * .pi / 180)))
+        lastAngle = target
+    }
+}
+
+/// A style swap can interrupt a pan or inertia before the delegate publishes
+/// its settled viewport. Sample once, immediately before replacing that view.
+@MainActor
+final class AtlasDriveViewport {
+    fileprivate weak var view: MLNMapView?
+
+    func capture(in region: AtlasCatalog.Region) -> SpectorMapCamera? {
+        guard let view, view.bounds.width > 0, view.bounds.height > 0 else { return nil }
+        let point = GeoPoint(view.centerCoordinate)
+        let zoom = view.zoomLevel
+        let bearing = view.direction
+        let tilt = Double(view.camera.pitch)
+        guard region.contains(point), zoom.isFinite, bearing.isFinite, tilt.isFinite else { return nil }
+        return .init(center: point, zoom: zoom, revision: UUID(), bearing: bearing, pitch: tilt)
+    }
+}
+
+/// A measured match is the annotation anchor. Only the small disc eases
+/// from the previous projection, with the exact timing used by the camera.
+@MainActor
+private final class AtlasGuideArrow: MLNAnnotationView {
+    private let disc = CALayer()
+
+    func install() {
+        bounds = CGRect(x: 0, y: 0, width: 44, height: 44)
+        isEnabled = false
+        isUserInteractionEnabled = false
+        isAccessibilityElement = true
+        accessibilityIdentifier = "drive.match"
+        clipsToBounds = false
+        cancelShift()
+        guard disc.superlayer == nil else { return }
+        disc.frame = bounds.insetBy(dx: 3, dy: 3)
+        disc.cornerRadius = 19
+        disc.borderWidth = 3
+        disc.borderColor = UIColor.white.cgColor
+        disc.backgroundColor = UIColor(red: 0.075, green: 0.49, blue: 1, alpha: 1).cgColor
+        disc.shadowColor = UIColor.black.cgColor
+        disc.shadowOpacity = 0.24
+        disc.shadowOffset = CGSize(width: 0, height: 2)
+        disc.shadowRadius = 3
+        disc.shadowPath = UIBezierPath(ovalIn: disc.bounds).cgPath
+        let glyph = CAShapeLayer()
+        let path = UIBezierPath()
+        path.move(to: CGPoint(x: 19, y: 8))
+        path.addLine(to: CGPoint(x: 28, y: 27.5))
+        path.addLine(to: CGPoint(x: 19, y: 23))
+        path.addLine(to: CGPoint(x: 10, y: 27.5))
+        path.close()
+        glyph.path = path.cgPath
+        glyph.fillColor = UIColor.white.cgColor
+        disc.addSublayer(glyph)
+        layer.addSublayer(disc)
+    }
+
+    func cancelShift() { disc.removeAnimation(forKey: "match") }
+
+    func shift(from a: CGPoint, to b: CGPoint, duration: TimeInterval, curve: CAMediaTimingFunction) {
+        let offset = AtlasMarkerMotion.offset(layer: disc, key: "match", from: a, to: b,
+                                              distance: 0.5...106)
+        cancelShift()
+        guard duration > 0, let offset else { return }
+        let motion = CABasicAnimation(keyPath: "position")
+        motion.isAdditive = true
+        motion.fromValue = NSValue(cgPoint: offset)
+        motion.toValue = NSValue(cgPoint: .zero)
+        motion.duration = duration
+        motion.timingFunction = curve
+        disc.add(motion, forKey: "match")
+    }
+}
+
 struct SpectorMapCamera: Equatable {
     let center: GeoPoint
     let zoom: Double
     let revision: UUID
     var bearing: Double? = nil
+    var pitch: Double? = nil
+    var intent: UInt = 0
+    var tracking = false
 }
 
 /// The only Spector Maps renderer. Its inputs contain public map resources and
@@ -270,11 +1004,19 @@ struct SpectorNativeMap: UIViewRepresentable {
     var atlasRegion: AtlasCatalog.Region? = nil
     var atlasLanguage: String? = nil
     var onAtlasTap: ((AtlasHit) -> Void)? = nil
+    var onSelectedMarkerTap: (() -> Void)? = nil
+    var onAtlasPan: (() -> Void)? = nil
     var entranceBadges: [AtlasDoorBadge] = []
     var onEntranceTap: ((AtlasDoorBadge.Tap) -> Void)? = nil
     var discoveryMarkers: [AtlasDiscoveryMarker] = []
     var onDiscoveryTap: ((AtlasDiscoveryMarker.Tap) -> Void)? = nil
     var routeDark = false
+    var navigatorCartography = false
+    var instruments: AtlasCameraInstruments? = nil
+    var explorerFix: AtlasMapFix? = nil
+    var onExplorerPosition: ((Date) -> Void)? = nil
+    var onExplorerPose: ((GeoPoint, Double, Double, Double) -> Void)? = nil
+    var driveViewport: AtlasDriveViewport? = nil
     var onGuideGesture: (() -> Void)? = nil
     var onStatus: (Bool) -> Void
     @Environment(\.locale) private var locale
@@ -284,17 +1026,26 @@ struct SpectorNativeMap: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
     func makeUIView(context: Context) -> MLNMapView {
         let view = MLNMapView(frame: .zero, styleURL: styleURL)
-        view.backgroundColor = routeDark ? UIColor(red: 0.06, green: 0.11, blue: 0.18, alpha: 1) : .systemGray6
+        if navigatorCartography {
+            view.backgroundColor = AtlasPalette.canvasColor(dark: routeDark)
+        } else {
+            view.backgroundColor = routeDark ? UIColor(red: 0.06, green: 0.11, blue: 0.18, alpha: 1) : .systemGray6
+        }
         pinMonitor?.attach(view)
         if viewportInsets != nil { view.automaticallyAdjustsContentInset = false }
         view.delegate = context.coordinator
+        driveViewport?.view = view
         if onGuideGesture != nil {
+            view.showsCompassView = false
             for gesture in view.gestureRecognizers ?? [] where gesture is UIPanGestureRecognizer ||
-                gesture is UIPinchGestureRecognizer || gesture is UIRotationGestureRecognizer || gesture is UITapGestureRecognizer {
+                gesture is UIPinchGestureRecognizer || gesture is UIRotationGestureRecognizer ||
+                ((gesture as? UILongPressGestureRecognizer)?.numberOfTapsRequired ?? 0) > 0 ||
+                gesture is UITapGestureRecognizer {
                 gesture.addTarget(context.coordinator, action: #selector(Coordinator.guideGesture(_:)))
             }
             view.accessibilityIdentifier = "drive.map"
         }
+        if instruments != nil { view.showsCompassView = false }
         context.coordinator.position(view, camera)
         context.coordinator.lastCamera = camera
         view.isPitchEnabled = atlasRegion?.overview == false
@@ -307,11 +1058,36 @@ struct SpectorNativeMap: UIViewRepresentable {
                 sw: CLLocationCoordinate2D(latitude: b[1], longitude: b[0]),
                 ne: CLLocationCoordinate2D(latitude: b[3], longitude: b[2]))
             if onAtlasTap != nil {
+                for gesture in view.gestureRecognizers ?? [] {
+                    if gesture is UIPanGestureRecognizer || gesture is UIPinchGestureRecognizer ||
+                        (instruments != nil && (gesture is UIRotationGestureRecognizer ||
+                            ((gesture as? UILongPressGestureRecognizer)?.numberOfTapsRequired ?? 0) > 0)) {
+                        gesture.addTarget(context.coordinator, action: #selector(Coordinator.atlasGesture(_:)))
+                    } else if instruments != nil, let zoom = gesture as? UITapGestureRecognizer,
+                              zoom.numberOfTapsRequired > 1 || zoom.numberOfTouchesRequired > 1 {
+                        zoom.addTarget(context.coordinator, action: #selector(Coordinator.atlasZoom(_:)))
+                    }
+                }
+                if navigatorCartography {
+                    let observer = AtlasPressObserver(target: context.coordinator, action: #selector(Coordinator.atlasPress(_:)))
+                    observer.minimumPressDuration = 0.035
+                    observer.allowableMovement = 8
+                    observer.cancelsTouchesInView = false
+                    observer.delaysTouchesBegan = false
+                    observer.delaysTouchesEnded = false
+                    view.addGestureRecognizer(observer)
+                }
                 let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.atlasTap(_:)))
                 tap.cancelsTouchesInView = false
                 tap.delegate = context.coordinator
                 for case let other as UITapGestureRecognizer in view.gestureRecognizers ?? [] where other.numberOfTapsRequired > 1 {
                     tap.require(toFail: other)
+                }
+                if instruments != nil {
+                    for case let zoom as UILongPressGestureRecognizer in view.gestureRecognizers ?? []
+                        where zoom.numberOfTapsRequired > 0 {
+                        tap.require(toFail: zoom)
+                    }
                 }
                 view.addGestureRecognizer(tap)
             }
@@ -325,22 +1101,28 @@ struct SpectorNativeMap: UIViewRepresentable {
         // previous renderer while SwiftUI is replacing the representable.
         guard coordinator.parent.styleURL == styleURL else {
             coordinator.active = false
+            coordinator.endPress()
             coordinator.stopVehicle(view)
             coordinator.clearTraffic(view)
             coordinator.parent.pinMonitor?.detach(view)
             return
         }
         coordinator.parent = self
+        coordinator.refreshAtlasInteraction()
+        coordinator.refreshAtlasRate(view)
         coordinator.updateInsets(view)
         if coordinator.lastCamera != camera {
             coordinator.position(view, camera)
             coordinator.lastCamera = camera
         }
+        coordinator.restoreExplorerPose(view)
         coordinator.updateOverlays(view)
     }
 
     static func dismantleUIView(_ uiView: MLNMapView, coordinator: Coordinator) {
         coordinator.active = false
+        if coordinator.parent.driveViewport?.view === uiView { coordinator.parent.driveViewport?.view = nil }
+        coordinator.endPress()
         coordinator.stopVehicle(uiView)
         coordinator.clearTraffic(uiView)
         coordinator.parent.pinMonitor?.detach(uiView)
@@ -360,11 +1142,32 @@ struct SpectorNativeMap: UIViewRepresentable {
         private var annotations: [SpectorMapMarker.Kind: SpectorPointAnnotation] = [:]
         private var doorAnnotations: [SpectorDoorAnnotation] = []
         private var shownBadges: [AtlasDoorBadge] = []
-        private var discoveryAnnotations: [SpectorDiscoveryAnnotation] = []
+        // Rank and category are painted into the cached image. A renamed
+        // place at the same rank keeps its MapLibre annotation.
+        private struct DiscoveryKey: Hashable {
+            let id: String
+            let number: Int
+            let extra: Int
+            let symbol: String
+        }
+        private var discoveryAnnotations: [DiscoveryKey: SpectorDiscoveryAnnotation] = [:]
         private var shownPlaces: [AtlasDiscoveryMarker] = []
+        private var discoveryStacks: [Int: [Int]] = [:]
+        private var discoveryRevision: UInt = 0
+        private var tappedRevision: UInt?
+        private struct AtlasTouch {
+            let coordinate: CLLocationCoordinate2D
+            let selection: Bool
+            let position: Bool
+        }
+        private var atlasTouch: AtlasTouch?
+        private var motionSuppressed = false
+        private var interactive = true
         private var walkLayers: SpectorRouteLayers?
         private var lastWalk: [GeoPoint] = []
         private var routeLayers: SpectorRouteLayers?
+        private var tailLayers: SpectorRouteLayers?
+        private var lastTail: ArraySlice<GeoPoint> = []
         private var lastRoute: [GeoPoint] = []
         private var shownTraffic: SpectorTrafficOverlay?
         private var trafficDrawing: SpectorTrafficOverlay.Drawing?
@@ -376,6 +1179,7 @@ struct SpectorNativeMap: UIViewRepresentable {
         private var lastAlternative: [GeoPoint] = []
         private var sectionLayers: SpectorRouteLayers?
         private var lastSection: Int?
+        private var lastSectionEnd: Int?
         private var styleLoaded = false
         private var rendered = false
         private var ready = false
@@ -385,8 +1189,60 @@ struct SpectorNativeMap: UIViewRepresentable {
         private var movement: UInt = 0
         private var previousCenter: GeoPoint?
         private var previousZoom: Double?
+        private var previousBearing: Double?
+        private var previousPitch: Double?
+        private var atlasGestures = Set<ObjectIdentifier>()
+        private var deferredAtlasInsets = false
+        private var atlasPanInFlight = false
 
         init(parent: SpectorNativeMap) { self.parent = parent }
+
+        fileprivate func refreshAtlasInteraction() {
+            guard parent.instruments != nil || parent.onGuideGesture != nil else { return }
+            let foreground = parent.scenePhase == .active
+            if interactive && !foreground {
+                // A system interruption may end a gesture before UIKit sends
+                // the final touch. No deferred press may survive this scene.
+                invalidateAtlasTouch()
+                atlasGestures.removeAll()
+                atlasPanInFlight = false
+                deferredAtlasInsets = false
+                animatingFocus = false
+            }
+            interactive = foreground
+            let suppress = !foreground || parent.reduceMotion || UIAccessibility.isReduceMotionEnabled
+            guard suppress != motionSuppressed else { return }
+            motionSuppressed = suppress
+            if suppress {
+                endPress()
+                annotations[.selection]?.artwork?.settle()
+                annotations[.navigator]?.arrowView?.cancelShift()
+                annotations[.location]?.positionView?.cancelMotion()
+            }
+        }
+
+        private func invalidateAtlasTouch() {
+            discoveryRevision &+= 1
+            atlasTouch = nil
+            endPress()
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard gestureRecognizer is UITapGestureRecognizer else { return true }
+            tappedRevision = discoveryRevision
+            guard parent.instruments != nil else { return true }
+            guard active, ready, !failed, interactive, atlasGestures.isEmpty, !atlasPanInFlight,
+                  let view = gestureRecognizer.view as? MLNMapView else { return false }
+            // A single tap waits for double-tap zoom to fail. During that
+            // interval the selected head can rise 45 points and the camera
+            // can move. Remember what was underneath the finger at contact.
+            let pixel = touch.location(in: view)
+            atlasTouch = AtlasTouch(coordinate: view.convert(pixel, toCoordinateFrom: view),
+                                    selection: touchesSelection(pixel, in: view),
+                                    position: touchesPosition(pixel, in: view))
+            return true
+        }
+
         // MapLibre can also see a marker under the finger. Let the atlas
         // resolve crowded doors by distance, even above an existing A/B pin.
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
@@ -396,28 +1252,297 @@ struct SpectorNativeMap: UIViewRepresentable {
         }
 
         @objc fileprivate func guideGesture(_ gesture: UIGestureRecognizer) {
-            guard active, !failed, gesture.state == .began ||
-                    (gesture.state == .ended && (gesture as? UITapGestureRecognizer)?.numberOfTapsRequired == 2)
-            else { return }
-            parent.onGuideGesture?()
+            guard active, ready, !failed else { return }
+            if let zoom = gesture as? UITapGestureRecognizer {
+                guard zoom.state == .ended, zoom.numberOfTapsRequired > 1 || zoom.numberOfTouchesRequired > 1 else { return }
+                atlasZoom(zoom)
+            } else { atlasGesture(gesture) }
         }
 
-        fileprivate func position(_ view: MLNMapView, _ camera: SpectorMapCamera) {
-            if let bearing = camera.bearing, bearing.isFinite, parent.onGuideGesture != nil {
-                let close = lastCamera.map { AtlasRoutePlan.separation($0.center, camera.center) < 90 } ?? false
-                view.setCenter(camera.center.coordinate, zoomLevel: camera.zoom, direction: bearing,
-                               animated: close && ready && !parent.reduceMotion)
-            } else {
-                view.setCenter(camera.center.coordinate, zoomLevel: camera.zoom, animated: false)
+        private func beganManualMovement() {
+            if parent.instruments != nil {
+                invalidateAtlasTouch()
+                annotations[.location]?.positionView?.cancelMotion()
+            }
+            if let manual = parent.onGuideGesture {
+                annotations[.navigator]?.arrowView?.cancelShift()
+                manual()
+            } else { parent.onAtlasPan?() }
+        }
+
+        @objc fileprivate func atlasZoom(_ gesture: UITapGestureRecognizer) {
+            guard active, !failed, gesture.state == .ended, let view = gesture.view as? MLNMapView else { return }
+            endPress()
+            animatingFocus = false
+            atlasPanInFlight = true
+            beganManualMovement()
+            finishAtlasGestureIfSettled(view)
+        }
+
+        @objc fileprivate func atlasGesture(_ gesture: UIGestureRecognizer) {
+            guard active, !failed, parent.onAtlasTap != nil || parent.onGuideGesture != nil,
+                  let view = gesture.view as? MLNMapView else { return }
+            let token = ObjectIdentifier(gesture)
+            switch gesture.state {
+            case .began:
+                endPress()
+                animatingFocus = false
+                let first = atlasGestures.isEmpty
+                atlasGestures.insert(token)
+                atlasPanInFlight = true
+                if first { beganManualMovement() }
+            case .ended, .cancelled, .failed:
+                atlasGestures.remove(token)
+                finishAtlasGestureIfSettled(view)
+            default: break
             }
         }
 
+        private func finishAtlasGestureIfSettled(_ view: MLNMapView) {
+            guard atlasPanInFlight, atlasGestures.isEmpty else { return }
+            // The SDK can still begin inertial movement when UIKit reports .ended.
+            // Recheck next run loop, outside MapLibre's camera-change callback.
+            DispatchQueue.main.async { [weak self, weak view] in
+                guard let self, let view, self.active, !self.failed, self.atlasPanInFlight,
+                      self.atlasGestures.isEmpty, !self.moving else { return }
+                self.atlasPanInFlight = false
+                if self.deferredAtlasInsets {
+                    self.deferredAtlasInsets = false
+                    self.updateInsets(view, preservingMap: true)
+                }
+                self.publishViewport(view)
+            }
+        }
+
+        // This request is scoped to the navigator. The operating system retains
+        // control over the actual cadence. Leave the taxi vehicle clock alone.
+        fileprivate func refreshAtlasRate(_ view: MLNMapView) {
+            guard active, !failed, parent.onAtlasTap != nil || parent.onGuideGesture != nil,
+                  let screen = view.window?.windowScene?.screen else { return }
+            let device = ProcessInfo.processInfo
+            let constrained = device.isLowPowerModeEnabled || device.thermalState == .serious ||
+                device.thermalState == .critical || parent.scenePhase != .active
+            let target = min(screen.maximumFramesPerSecond, constrained ? 60 : 120)
+            if target > 0 && view.preferredFramesPerSecond.rawValue != target {
+                view.preferredFramesPerSecond = MLNMapViewPreferredFramesPerSecond(rawValue: target)
+            }
+        }
+
+        private var atlasMotion: Bool {
+            ready && (parent.onAtlasTap != nil || parent.onGuideGesture != nil) && parent.scenePhase == .active &&
+                !parent.reduceMotion && !UIAccessibility.isReduceMotionEnabled
+        }
+
+        fileprivate func position(_ view: MLNMapView, _ camera: SpectorMapCamera) {
+            if parent.instruments != nil || parent.onGuideGesture != nil {
+                moveExplorer(view, camera)
+            } else {
+                let focused = parent.markers.contains { $0.kind == .selection } ||
+                    parent.entranceBadges.contains { $0.selected }
+                animatingFocus = parent.navigatorCartography && atlasMotion && focused
+                view.setCenter(camera.center.coordinate, zoomLevel: camera.zoom, animated: atlasMotion && focused)
+            }
+        }
+
+        private var restorePitch = false
+        private var arrowDuration: TimeInterval = 0
+        private let driveCurve = CAMediaTimingFunction(controlPoints: 0.24, 0.43, 0.34, 1)
+
+        /// One SDK transition owns position, scale, heading and pitch. No
+        /// display link, SwiftUI interpolation or manually simulated inertia.
+        private func moveExplorer(_ view: MLNMapView, _ command: SpectorMapCamera) {
+            arrowDuration = 0
+            guard let region = parent.atlasRegion, command.center.isValid, command.zoom.isFinite else { return }
+            let level = AtlasViewportMath.clampedZoom(command.zoom, minimum: Double(region.minzoom),
+                                                      overview: region.overview)
+            let direction = AtlasViewportMath.normalized(command.bearing ?? view.direction)
+            let tilt = region.overview ? 0 : min(60, max(0, command.pitch ?? Double(view.camera.pitch)))
+            if view.bounds.height < 1 || view.bounds.width < 1 {
+                restorePitch = tilt > 0
+                view.setCenter(command.center.coordinate, zoomLevel: level, direction: direction, animated: false)
+                return
+            }
+            restorePitch = false
+            if let instruments = parent.instruments {
+                guard !ready || (atlasGestures.isEmpty && command.intent == instruments.intent) else { return }
+            }
+            let altitude = MLNAltitudeForZoomLevel(level, CGFloat(tilt), command.center.latitude, view.bounds.size)
+            guard altitude.isFinite, altitude > 0 else { return }
+            let turn = AtlasViewportMath.delta(from: view.direction, to: direction)
+            let viewpoint = view.camera
+            var time = AtlasViewportMath.transition(from: GeoPoint(view.centerCoordinate), zoom: view.zoomLevel,
+                to: command.center, targetZoom: level, rotation: turn, reduceMotion: !atlasMotion)
+            if atlasMotion && abs(tilt - Double(viewpoint.pitch)) >= 0.5 { time = max(time, 0.29) }
+            let driving = parent.onGuideGesture != nil
+            if command.tracking && time > 0 {
+                if driving {
+                    // A discontinuity (reacquisition, teleport, new trip) is
+                    // never presented as movement along an invented shortcut.
+                    let gap = AtlasRoutePlan.separation(GeoPoint(view.centerCoordinate), command.center)
+                    time = gap < 90 ? min(0.74, max(0.30, time * 1.85)) : 0
+                    if gap < 45, abs(turn) < 35 { arrowDuration = time }
+                } else { time = min(time, 0.19) }
+            }
+            viewpoint.centerCoordinate = command.center.coordinate
+            viewpoint.heading = direction
+            viewpoint.pitch = CGFloat(tilt)
+            viewpoint.altitude = altitude
+            animatingFocus = time > 0
+            let curve = driving && command.tracking ? driveCurve :
+                CAMediaTimingFunction(controlPoints: 0.2, 0.74, 0.26, 1.0)
+            view.setCamera(viewpoint, withDuration: time, animationTimingFunction: curve, completionHandler: nil)
+        }
+
+        fileprivate func restoreExplorerPose(_ view: MLNMapView) {
+            if restorePitch && !ready && (parent.instruments != nil || parent.onGuideGesture != nil) {
+                moveExplorer(view, parent.camera)
+            }
+        }
+
+        private func sampleExplorer(_ view: MLNMapView, animated: Bool = false) {
+            guard active, !failed, let instruments = parent.instruments else { return }
+            if ready { instruments.sample(view) }
+            if let fix = parent.explorerFix, let item = annotations[.location] {
+                item.positionView?.render(fix, in: view, latitude: item.coordinate.latitude, animated: animated)
+            }
+        }
+
+        func mapViewRegionIsChanging(_ mapView: MLNMapView) {
+            sampleExplorer(mapView)
+        }
+
+        private var pressMark: UIView?
+        private var pressStart = CGPoint.zero
+        private var animatingFocus = false
+        private var emphasis: AtlasMapEmphasis?
+        private var retiringSprites: [ObjectIdentifier: String] = [:]
+        private static let pointLayers: Set<String> = [
+            "destination-labels", "local-hotel-labels", "overture-labels", "landmark-icons", "place-dots"
+        ]
+
+        fileprivate func endPress() {
+            pressMark?.removeFromSuperview()
+            pressMark = nil
+        }
+
+        private func touchesPosition(_ location: CGPoint, in view: MLNMapView) -> Bool {
+            guard parent.explorerFix != nil, let item = annotations[.location] else { return false }
+            let p = view.convert(item.coordinate, toPointTo: view)
+            let offset = item.positionView?.displayedOffset ?? .zero
+            return hypot(p.x + offset.x - location.x, p.y + offset.y - location.y) <= 22
+        }
+
+        @objc fileprivate func atlasPress(_ gesture: AtlasPressObserver) {
+            guard active, ready, !failed, parent.navigatorCartography, !moving,
+                  let view = gesture.view as? MLNMapView else { endPress(); return }
+            let finger = gesture.location(in: view)
+            switch gesture.state {
+            case .began:
+                endPress()
+                pressStart = finger
+                guard atlasGestures.isEmpty, !atlasPanInFlight, shownBadges.isEmpty, shownPlaces.isEmpty,
+                      !touchesSelection(finger, in: view), !touchesPosition(finger, in: view),
+                      let feature = view.visibleFeatures(at: finger, styleLayerIdentifiers: Self.pointLayers).first,
+                      let kind = feature.attributes["class"] as? String, kind != "mapped_entrance",
+                      AtlasPlace.tileTitle(feature.attributes, language: parent.atlasLanguage ?? "en") != nil else { return }
+                let position = view.convert(feature.coordinate, toPointTo: view)
+                guard position.x.isFinite, position.y.isFinite, view.bounds.contains(position),
+                      hypot(position.x - finger.x, position.y - finger.y) <= 22 else { return }
+                let symbol = AtlasPlace.mapSymbol(kind)
+                guard symbol != "mappin" else { return }
+                let image = AtlasPalette.gem(symbol, size: 24, dark: parent.routeDark)
+                let mark = UIImageView(image: image)
+                mark.center = position
+                mark.isUserInteractionEnabled = false
+                mark.isAccessibilityElement = false
+                mark.alpha = 0.92
+                mark.backgroundColor = UIColor.white.withAlphaComponent(0.85)
+                mark.layer.cornerRadius = 12
+                view.addSubview(mark)
+                pressMark = mark
+                if atlasMotion {
+                    UIView.animate(withDuration: 0.075, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+                        mark.transform = CGAffineTransform(scaleX: 0.86, y: 0.86)
+                        mark.alpha = 0.68
+                    }
+                }
+            case .changed:
+                if hypot(finger.x - pressStart.x, finger.y - pressStart.y) > 8 { endPress() }
+            case .ended:
+                // The tap recognizer must still defer to double-tap zoom. A long
+                // hold without a tap must not leave an orphan overlay.
+                guard let mark = pressMark else { return }
+                UIView.animate(withDuration: atlasMotion ? 0.15 : 0, delay: 0, options: [.beginFromCurrentState]) {
+                    mark.alpha = 0
+                    mark.transform = .identity
+                } completion: { [weak self] _ in
+                    if self?.pressMark === mark { self?.endPress() }
+                }
+            default: endPress()
+            }
+        }
+
+        private func touchesSelection(_ pixel: CGPoint, in view: MLNMapView) -> Bool {
+            guard let item = annotations[.selection], item.category != nil else { return false }
+            let base = view.convert(item.coordinate, toPointTo: view)
+            let offset = CGPoint(x: pixel.x - base.x, y: pixel.y - base.y)
+            if shownBadges.isEmpty && hypot(offset.x, offset.y) <= 14 { return true }
+            if let art = item.artwork, art.owner === item { return art.containsHead(offset) }
+            return hypot(offset.x, offset.y + AtlasSelectionArtwork.lift) <= AtlasSelectionArtwork.diameter / 2
+        }
+
+        private func retire(_ item: SpectorPointAnnotation, in view: MLNMapView) {
+            if item.kind == .selection { invalidateAtlasTouch() }
+            guard item.kind == .selection, atlasMotion, let art = item.artwork,
+                  art.owner === item, art.window != nil else { view.removeAnnotation(item); return }
+            item.retiring = true
+            retiringSprites[ObjectIdentifier(item)] = item.featureID
+            if let badge = art.superview as? AtlasSelectionView {
+                badge.openCard = nil
+                badge.isAccessibilityElement = false
+                badge.accessibilityElementsHidden = true
+            }
+            // Remove only this instance. A new selection can already have the
+            // same coordinates, symbol and even the same place identifier.
+            art.withdraw { [weak view, weak self] in
+                guard let self, self.active, let view else { return }
+                view.removeAnnotation(item)
+                self.retiringSprites.removeValue(forKey: ObjectIdentifier(item))
+                self.updateEmphasis(view)
+            }
+        }
+
+        private func updateEmphasis(_ view: MLNMapView) {
+            guard parent.onAtlasTap != nil, parent.atlasRegion?.overview == false, !failed, let style = view.style else { return }
+            let current = parent.markers.first { $0.kind == .selection }
+            if current != nil && emphasis == nil { emphasis = AtlasMapEmphasis() }
+            emphasis?.update(current, retiring: retiringSprites, in: style, dark: parent.routeDark)
+        }
+
         @objc fileprivate func atlasTap(_ gesture: UITapGestureRecognizer) {
-            guard active, rendered, styleLoaded, !failed, !moving, gesture.state == .ended,
+            endPress()
+            guard active, rendered, styleLoaded, !failed, gesture.state == .ended,
+                  !moving || (animatingFocus && atlasGestures.isEmpty && !atlasPanInFlight),
                   let view = gesture.view as? MLNMapView, let region = parent.atlasRegion else { return }
-            let pixel = gesture.location(in: view)
-            let point = GeoPoint(view.convert(pixel, toCoordinateFrom: view))
+            // A retired marker or entrance must never fall through to a
+            // different result, an underlying building or a free pin.
+            if let tappedRevision, tappedRevision != discoveryRevision { return }
+            let touch = atlasTouch
+            atlasTouch = nil
+            if parent.instruments != nil {
+                guard interactive, touch != nil, atlasGestures.isEmpty, !atlasPanInFlight else { return }
+            }
+            let location = gesture.location(in: view)
+            if let action = parent.onSelectedMarkerTap, touch?.selection ?? touchesSelection(location, in: view) {
+                if atlasMotion { annotations[.selection]?.artwork?.acknowledge() }
+                action()
+                return
+            }
+            let coordinate = touch?.coordinate ?? view.convert(location, toCoordinateFrom: view)
+            let point = GeoPoint(coordinate)
             guard region.contains(point) else { return }
+            let pixel = touch == nil ? location : view.convert(coordinate, toPointTo: view)
+            guard view.bounds.contains(pixel) else { return }
             // Resolve overlap in screen space. Never auto-select an arbitrary
             // entrance when multiple symbols cover the same tap.
             if let action = parent.onEntranceTap, !shownBadges.isEmpty {
@@ -430,12 +1555,21 @@ struct SpectorNativeMap: UIViewRepresentable {
             }
 
             if let action = parent.onDiscoveryTap, !shownPlaces.isEmpty {
-                let distances = shownPlaces.map { marker -> (Int, Double) in
+                let distances = shownPlaces.compactMap { marker -> (Int, Double)? in
+                    guard discoveryStacks[marker.number] != nil else { return nil }
                     let p = view.convert(marker.place.point.coordinate, toPointTo: view)
                     return (marker.number, Double(hypot(p.x - pixel.x, p.y - pixel.y)))
                 }
-                let tap = AtlasDiscoveryMarker.hit(distances)
+                let tap = AtlasDiscoveryMarker.hit(distances, stacks: discoveryStacks)
                 if tap != .miss { action(tap); return }
+            }
+
+            if touch?.position ?? touchesPosition(pixel, in: view) {
+                // A fix may have expired while waiting for the second tap.
+                if let fix = parent.explorerFix, let open = parent.onExplorerPosition {
+                    open(fix.timestamp)
+                }
+                return
             }
 
             func hit(_ kind: String, _ layers: Set<String>) -> AtlasHit? {
@@ -452,7 +1586,8 @@ struct SpectorNativeMap: UIViewRepresentable {
                         ((data["source_attribution"] as? String) ?? (data["source_id"] == nil ? "OpenStreetMap" : "Overture"))
                     let height = (data["height_m"] as? NSNumber)?.doubleValue
                     return AtlasHit(id: kind == "estimate" ? nil : key, kind: kind, title: title,
-                                    point: point, number: data["number"] as? String, source: source, height: height)
+                                    point: point, number: data["number"] as? String, source: source, height: height,
+                                    tileClass: data["class"] as? String)
                 }
                 return nil
             }
@@ -461,7 +1596,10 @@ struct SpectorNativeMap: UIViewRepresentable {
                 (hit("building", ["buildings", "building-measured-height", "spector-footprints-v1"])
                     ?? hit("estimate", ["estimated-footprints"]))
             var address = region.overview ? nil : hit("address", ["house-numbers"])
-            if let building, building.id == address?.id { address?.height = building.height }
+            if let building, building.id == address?.id {
+                address?.height = building.height
+                address?.tileClass = building.tileClass
+            }
             var named = hit("place", region.overview ? ["settlement-labels"] :
                 ["destination-labels", "local-hotel-labels", "overture-labels", "landmark-labels",
                  "landmark-icons", "place-dots", "settlement-labels"])
@@ -477,32 +1615,70 @@ struct SpectorNativeMap: UIViewRepresentable {
             parent.onAtlasTap?(AtlasHit.pick(address: address, named: named, footprint: building, road: road, at: point))
         }
 
-        private func updateDiscovery(_ view: MLNMapView) {
-            guard shownPlaces != parent.discoveryMarkers else { return }
-            for item in discoveryAnnotations { view.removeAnnotation(item) }
-            discoveryAnnotations.removeAll(keepingCapacity: true)
-            shownPlaces = parent.discoveryMarkers
-            for marker in shownPlaces.reversed() {
+        private func updateDiscovery(_ view: MLNMapView, settled: Bool = false) {
+            let markers = parent.discoveryMarkers
+            let changed = shownPlaces != markers
+            guard changed || (settled && !markers.isEmpty) else { return }
+            let stacks = AtlasDiscoveryMarker.stacks(markers.map { marker in
+                let point = view.convert(marker.place.point.coordinate, toPointTo: view)
+                return (marker.number, Double(point.x), Double(point.y))
+            })
+            guard changed || stacks != discoveryStacks else { return }
+            invalidateAtlasTouch()
+            discoveryStacks = stacks
+            shownPlaces = markers
+
+            // Only the numbered prefix reaches the renderer. Retain matching
+            // entries and add new markers in the original back-to-front order.
+            var retired = discoveryAnnotations
+            var next: [DiscoveryKey: SpectorDiscoveryAnnotation] = [:]
+            var additions: [SpectorDiscoveryAnnotation] = []
+            next.reserveCapacity(markers.count)
+            for marker in markers.reversed() {
+                guard let numbers = stacks[marker.number] else { continue }
+                let key = DiscoveryKey(id: marker.place.id, number: marker.number, extra: numbers.count - 1,
+                                       symbol: marker.place.categoryIcon)
+                let title = String(marker.number) + " · " + marker.place.title
+                if let item = retired.removeValue(forKey: key) {
+                    if item.title != title { item.title = title }
+                    if GeoPoint(item.coordinate) != marker.place.point {
+                        item.coordinate = marker.place.point.coordinate
+                    }
+                    next[key] = item
+                    continue
+                }
                 let item = SpectorDiscoveryAnnotation()
                 item.coordinate = marker.place.point.coordinate
                 item.number = marker.number
-                item.title = String(marker.number) + " · " + marker.place.title
-                discoveryAnnotations.append(item)
-                view.addAnnotation(item)
+                item.extra = key.extra
+                item.symbol = key.symbol
+                item.title = title
+                next[key] = item
+                additions.append(item)
             }
+            discoveryAnnotations = next
+            for item in retired.values { view.removeAnnotation(item) }
+            for item in additions { view.addAnnotation(item) }
         }
 
-        private func discoveryImage(_ number: Int, in view: MLNMapView) -> MLNAnnotationImage {
-            let key = "spector-discovery-\(number)"
+        private func discoveryImage(_ item: SpectorDiscoveryAnnotation, in view: MLNMapView) -> MLNAnnotationImage {
+            let key = "spector-discovery-\(item.symbol)-\(item.number)-\(item.extra)"
             if let cached = view.dequeueReusableAnnotationImage(withIdentifier: key) { return cached }
-            let size = CGSize(width: 34, height: 34)
-            let image = UIGraphicsImageRenderer(size: size).image { _ in
-                let rect = CGRect(origin: .zero, size: size)
+            // A transparent margin keeps the 34 pt disc centered on its
+            // coordinate and leaves room for a soft shadow outside the ring.
+            let size = CGSize(width: 44, height: 44)
+            let image = UIGraphicsImageRenderer(size: size).image { renderer in
+                let rect = CGRect(origin: .zero, size: size).insetBy(dx: 5, dy: 5)
+                let context = renderer.cgContext
+                context.saveGState()
+                context.setShadow(offset: CGSize(width: 0, height: 1), blur: 3,
+                                  color: UIColor.black.withAlphaComponent(0.24).cgColor)
                 UIColor.white.setFill()
                 UIBezierPath(ovalIn: rect).fill()
-                UIColor(red: 0.08, green: 0.31, blue: 0.79, alpha: 1).setFill()
+                context.restoreGState()
+                AtlasPalette.tint(item.symbol).setFill()
                 UIBezierPath(ovalIn: rect.insetBy(dx: 2.5, dy: 2.5)).fill()
-                let label = String(number) as NSString
+                let label = String(item.number) as NSString
                 let attributes: [NSAttributedString.Key: Any] = [
                     .font: UIFont.monospacedDigitSystemFont(ofSize: 15, weight: .bold),
                     .foregroundColor: UIColor.white
@@ -510,6 +1686,21 @@ struct SpectorNativeMap: UIViewRepresentable {
                 let box = label.size(withAttributes: attributes)
                 label.draw(at: CGPoint(x: (size.width - box.width) / 2, y: (size.height - box.height) / 2),
                            withAttributes: attributes)
+                if item.extra > 0 {
+                    let badge = CGRect(x: item.extra > 9 ? 22 : 25, y: 0, width: item.extra > 9 ? 22 : 19, height: 17)
+                    UIColor.white.setFill()
+                    UIBezierPath(roundedRect: badge, cornerRadius: 8.5).fill()
+                    UIColor(white: 0.12, alpha: 1).setFill()
+                    UIBezierPath(roundedRect: badge.insetBy(dx: 1, dy: 1), cornerRadius: 7.5).fill()
+                    let count = ("+" + String(item.extra)) as NSString
+                    let style: [NSAttributedString.Key: Any] = [
+                        .font: UIFont.systemFont(ofSize: item.extra > 9 ? 8 : 9, weight: .bold),
+                        .foregroundColor: UIColor.white
+                    ]
+                    let bounds = count.size(withAttributes: style)
+                    count.draw(at: CGPoint(x: badge.midX - bounds.width / 2, y: badge.midY - bounds.height / 2),
+                               withAttributes: style)
+                }
             }
             let marker = MLNAnnotationImage(image: image, reuseIdentifier: key)
             marker.isEnabled = false
@@ -518,11 +1709,18 @@ struct SpectorNativeMap: UIViewRepresentable {
 
         private func updateDoors(_ view: MLNMapView) {
             guard parent.entranceBadges != shownBadges else { return }
-            for annotation in doorAnnotations { view.removeAnnotation(annotation) }
-            doorAnnotations.removeAll()
+            if parent.instruments != nil { invalidateAtlasTouch() }
             shownBadges = parent.entranceBadges
-            // Draw the chosen entrance last. Numbering always follows the list.
-            for badge in shownBadges.filter({ !$0.selected }) + shownBadges.filter({ $0.selected }) {
+            // Reuse unchanged entrances, including their hit targets. Only
+            // the old/new selection or a changed badge needs a new image.
+            let old = doorAnnotations
+            doorAnnotations.removeAll(keepingCapacity: true)
+            for annotation in old {
+                if let badge = annotation.badge, shownBadges.contains(badge) { doorAnnotations.append(annotation) }
+                else { view.removeAnnotation(annotation) }
+            }
+            for badge in shownBadges.sorted(by: { !$0.selected && $1.selected }) {
+                guard !doorAnnotations.contains(where: { $0.badge == badge }) else { continue }
                 let annotation = SpectorDoorAnnotation()
                 annotation.coordinate = badge.door.point.coordinate
                 annotation.badge = badge
@@ -562,17 +1760,78 @@ struct SpectorNativeMap: UIViewRepresentable {
             return marker
         }
 
-        fileprivate func updateInsets(_ view: MLNMapView) {
+        fileprivate func updateInsets(_ view: MLNMapView, preservingMap: Bool = false) {
             guard active, !failed, var insets = parent.viewportInsets, view.bounds.height > 0 else { return }
             // Do not fit an almost fully covered map into a zero-height strip.
             insets.top = min(insets.top, max(0, view.bounds.height - 176))
             insets.bottom = min(insets.bottom, max(0, view.bounds.height - insets.top - 176))
             guard insets != view.contentInset else { return }
-            view.contentInset = insets
+            guard parent.onAtlasTap != nil || parent.onGuideGesture != nil else { view.contentInset = insets; return }
+            if atlasPanInFlight {
+                deferredAtlasInsets = true
+                return
+            }
+            if preservingMap {
+                // Keep the street under the finger stationary when a drag lowered
+                // the sheet. Translate the new viewport center before changing it.
+                let frame = view.bounds.inset(by: insets)
+                let center = view.convert(CGPoint(x: frame.midX, y: frame.midY), toCoordinateFrom: view)
+                view.contentInset = insets
+                if CLLocationCoordinate2DIsValid(center) {
+                    view.setCenter(center, zoomLevel: view.zoomLevel, animated: false)
+                }
+            } else {
+                // Commit the target padding first. A new camera revision in the
+                // same update interpolates to that padding and the selected point.
+                view.setContentInset(insets, animated: atlasMotion, completionHandler: nil)
+            }
         }
+
+        // Only for navigator surfaces. The passenger vehicle matcher, pickup
+        // monitor, camera, insets and gesture callbacks always run independently.
+        private struct OverlayInputs: Equatable {
+            let markers: [SpectorMapMarker]
+            let badges: [AtlasDoorBadge]
+            let discovery: [AtlasDiscoveryMarker]
+            let route, alternative: [GeoPoint]
+            let section, sectionEnd: Int?
+            let traffic: SpectorTrafficOverlay?
+            let dark, differentiate, reduceMotion, guiding: Bool
+            let phase: ScenePhase
+            let locale: Locale
+            let language, region: String?
+            let insets: UIEdgeInsets?
+            let hasFix: Bool
+        }
+
+        private var overlays: OverlayInputs?
+        private var drawnFix: AtlasMapFix?
 
         func updateOverlays(_ view: MLNMapView) {
             guard active, styleLoaded, !failed else { return }
+            if (parent.instruments != nil || parent.onGuideGesture != nil),
+               parent.vehicle == nil, parent.pinMonitor == nil, parent.approach == nil {
+                let next = OverlayInputs(markers: parent.markers, badges: parent.entranceBadges,
+                    discovery: parent.discoveryMarkers, route: parent.route, alternative: parent.alternative,
+                    section: parent.focusSection?.id, sectionEnd: parent.focusSection?.lastVertex,
+                    traffic: parent.traffic, dark: parent.routeDark, differentiate: parent.differentiate,
+                    reduceMotion: parent.reduceMotion, guiding: parent.onGuideGesture != nil,
+                    phase: parent.scenePhase, locale: parent.locale, language: parent.atlasLanguage,
+                    region: parent.atlasRegion?.id, insets: parent.viewportInsets, hasFix: parent.explorerFix != nil)
+                let fixChanged = drawnFix != parent.explorerFix
+                drawnFix = parent.explorerFix
+                if next == overlays {
+                    // A heading-only update must not rebuild the traffic labels
+                    // or repeat the collision pass for numbered entrances.
+                    if fixChanged { sampleExplorer(view, animated: atlasMotion && !moving) }
+                    if let deadline = shownTraffic?.expiresAt, deadline <= Date() { clearTraffic(view) }
+                    return
+                }
+                overlays = next
+            } else {
+                overlays = nil
+                drawnFix = nil
+            }
             if let walkLayers {
                 let points = parent.approach?.walk ?? []
                 if points != lastWalk {
@@ -586,12 +1845,25 @@ struct SpectorNativeMap: UIViewRepresentable {
                 // Withhold an invalid path from the motion matcher too. Never
                 // drop a vertex and connect its neighbours across a gap.
                 lastRoute = SpectorRoadGeometry.accepts(parent.route) ? parent.route : []
-                routeLayers?.replace(with: lastRoute)
+                if parent.onGuideGesture != nil, let head = routeLayers, let style = view.style {
+                    let parts = AtlasRouteStroke(validated: lastRoute)
+                    if tailLayers == nil && !parts.tail.isEmpty {
+                        tailLayers = SpectorRouteLayers(style: style, role: .navigation, continuationOf: head)
+                    }
+                    if parts.replacesTail(lastTail) { tailLayers?.replace(segment: parts.tail) }
+                    lastTail = parts.tail
+                    head.replace(segment: parts.front)
+                } else {
+                    if !lastTail.isEmpty { tailLayers?.replace(segment: []); lastTail = [] }
+                    routeLayers?.replace(with: lastRoute)
+                }
             }
             routeLayers?.apply(dark: parent.routeDark)
+            tailLayers?.apply(dark: parent.routeDark)
             if let sectionLayers {
-                if changedRoute || lastSection != parent.focusSection?.id {
+                if changedRoute || lastSection != parent.focusSection?.id || lastSectionEnd != parent.focusSection?.lastVertex {
                     lastSection = parent.focusSection?.id
+                    lastSectionEnd = parent.focusSection?.lastVertex
                     if let part = parent.focusSection, part.id >= 0, part.id < part.lastVertex,
                        part.lastVertex < lastRoute.count {
                         sectionLayers.replace(with: Array(lastRoute[part.id...part.lastVertex]))
@@ -621,19 +1893,41 @@ struct SpectorNativeMap: UIViewRepresentable {
                     let north = Int(view.direction.truncatingRemainder(dividingBy: 360).rounded())
                     angle = (heading - north + 360) % 360
                 }
-                if let old = annotations[marker.kind], old.approachAngle != angle {
-                    view.removeAnnotation(old)
+                if let old = annotations[marker.kind], old.approachAngle != angle || old.category != marker.category ||
+                    (marker.kind == .selection && (old.featureID != marker.featureID || GeoPoint(old.coordinate) != marker.point)) {
                     annotations.removeValue(forKey: marker.kind)
+                    retire(old, in: view)
                 }
                 if let annotation = annotations[marker.kind] {
-                    if annotation.title != marker.title { annotation.title = marker.title }
+                    if annotation.title != marker.title {
+                        annotation.title = marker.title
+                        if let art = annotation.artwork, art.owner === annotation {
+                            (art.superview as? AtlasSelectionView)?.accessibilityLabel = marker.title
+                        }
+                        annotation.positionView?.accessibilityLabel = marker.title
+                        annotation.arrowView?.accessibilityLabel = marker.title
+                    }
                     if GeoPoint(annotation.coordinate) != marker.point {
+                        if marker.kind == .navigator, let arrow = annotation.arrowView {
+                            arrow.shift(from: view.convert(annotation.coordinate, toPointTo: view),
+                                        to: view.convert(marker.point.coordinate, toPointTo: view),
+                                        duration: atlasMotion && parent.camera.tracking && parent.camera.center == marker.point
+                                            ? arrowDuration : 0, curve: driveCurve)
+                        }
+                        if marker.kind == .location, parent.explorerFix != nil, let dot = annotation.positionView {
+                            dot.shift(from: view.convert(annotation.coordinate, toPointTo: view),
+                                      to: view.convert(marker.point.coordinate, toPointTo: view), animated: atlasMotion)
+                        }
                         annotation.coordinate = marker.point.coordinate
                     }
                     continue
                 }
                 let annotation = SpectorPointAnnotation()
                 annotation.kind = marker.kind
+                annotation.category = marker.category
+                annotation.featureID = marker.featureID
+                if marker.kind == .selection { invalidateAtlasTouch() }
+                annotation.animateEntrance = marker.kind == .selection && atlasMotion
                 annotation.approachAngle = angle
                 annotation.coordinate = marker.point.coordinate
                 annotation.title = marker.title
@@ -641,10 +1935,12 @@ struct SpectorNativeMap: UIViewRepresentable {
                 view.addAnnotation(annotation)
             }
             for key in annotations.keys.filter({ !visible.contains($0) }) {
-                if let previous = annotations.removeValue(forKey: key) { view.removeAnnotation(previous) }
+                if let previous = annotations.removeValue(forKey: key) { retire(previous, in: view) }
             }
+            updateEmphasis(view)
             updateDoors(view)
             updateDiscovery(view)
+            if parent.explorerFix != nil { sampleExplorer(view, animated: atlasMotion && !moving) }
             updateVehicle(view)
             updateTraffic(view, routeChanged: changedRoute)
         }
@@ -819,27 +2115,39 @@ struct SpectorNativeMap: UIViewRepresentable {
         }
         func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
             guard active, !failed else { return }
+            if parent.onAtlasTap != nil || parent.onGuideGesture != nil, parent.atlasRegion?.overview == false {
+                refreshAtlasRate(mapView)
+                AtlasPalette.apply(to: style, dark: parent.routeDark, navigatorCartography: parent.navigatorCartography)
+                emphasis = nil
+            }
             trafficLayers = nil
             clearTraffic(mapView)
             // Secondary line goes underneath the selected route and labels.
             // Never pass it to the vehicle matcher or a passenger surface.
             secondaryLayers = parent.onAtlasTap == nil && parent.onGuideGesture == nil
-                ? nil : SpectorRouteLayers(style: style, role: .other)
+                ? nil : SpectorRouteLayers(style: style, role: parent.onGuideGesture == nil ? .other : .travelled)
             lastAlternative = []
             walkLayers = parent.pinMonitor == nil ? nil : SpectorRouteLayers(style: style, role: .walk)
             lastWalk = []
-            routeLayers = SpectorRouteLayers(style: style)
+            let navigator = parent.onGuideGesture != nil || parent.instruments != nil
+            routeLayers = SpectorRouteLayers(style: style, role: navigator ? .navigation : .selected)
             sectionLayers = parent.onAlternative == nil ? nil : SpectorRouteLayers(style: style, role: .section)
             lastSection = nil
+            lastSectionEnd = nil
             lastRoute = []
+            lastTail = []
+            tailLayers = nil
+            overlays = nil
             styleLoaded = true
             updateInsets(mapView)
+            restoreExplorerPose(mapView)
             updateOverlays(mapView)
             if rendered && !moving { publishViewport(mapView) }
         }
         func mapViewDidFinishRenderingMap(_ mapView: MLNMapView, fullyRendered: Bool) {
             guard active, !failed, fullyRendered, !rendered else { return }
             updateInsets(mapView)
+            restoreExplorerPose(mapView)
             rendered = true
             updateClosureSigns(mapView)
             if !moving { publishViewport(mapView) }
@@ -847,6 +2155,7 @@ struct SpectorNativeMap: UIViewRepresentable {
         func mapViewDidFailLoadingMap(_ mapView: MLNMapView, withError error: Error) {
             guard active, !failed else { return }
             failed = true
+            endPress()
             stopVehicle(mapView)
             clearTraffic(mapView)
             parent.pinMonitor?.setSettled(false, for: mapView)
@@ -857,6 +2166,7 @@ struct SpectorNativeMap: UIViewRepresentable {
         }
         func mapView(_ mapView: MLNMapView, regionWillChangeAnimated animated: Bool) {
             guard active, !failed else { return }
+            endPress()
             moving = true
             parent.pinMonitor?.setSettled(false, for: mapView)
             movement &+= 1
@@ -872,9 +2182,16 @@ struct SpectorNativeMap: UIViewRepresentable {
         func mapView(_ mapView: MLNMapView, regionDidChangeAnimated animated: Bool) {
             guard active, !failed else { return }
             moving = false
+            animatingFocus = false
+            sampleExplorer(mapView)
+            updateDiscovery(mapView, settled: true)
             if parent.approach != nil { updateOverlays(mapView) }
             updateClosureSigns(mapView)
             parent.pinMonitor?.setSettled(rendered && styleLoaded, for: mapView)
+            if atlasPanInFlight {
+                finishAtlasGestureIfSettled(mapView)
+                return
+            }
             publishViewport(mapView)
         }
 
@@ -882,15 +2199,34 @@ struct SpectorNativeMap: UIViewRepresentable {
         // the picker the *actual* center before unlocking address lookup.
         private func publishViewport(_ mapView: MLNMapView) {
             let revision = movement
+            let command = parent.camera.revision
             DispatchQueue.main.async { [weak self, weak mapView] in
                 guard let self, let mapView, self.active, !self.failed, !self.moving,
                       self.styleLoaded, self.rendered,
                       self.movement == revision else { return }
+                if self.parent.instruments != nil || self.parent.onGuideGesture != nil {
+                    guard !self.atlasPanInFlight, self.atlasGestures.isEmpty else { return }
+                    if command != self.parent.camera.revision {
+                        self.publishViewport(mapView)
+                        return
+                    }
+                }
                 let point = GeoPoint(mapView.centerCoordinate)
                 let zoom = mapView.zoomLevel
                 guard point.isValid, zoom.isFinite else { return }
+                if !self.ready { self.updateDiscovery(mapView, settled: true) }
                 self.parent.pinMonitor?.setSettled(true, for: mapView)
-                if self.previousCenter != point || self.previousZoom != zoom {
+                let changed = self.previousCenter != point || self.previousZoom != zoom
+                if let update = self.parent.onExplorerPose {
+                    let bearing = AtlasViewportMath.normalized(mapView.direction)
+                    let pitch = Double(mapView.camera.pitch)
+                    if changed || self.previousBearing != bearing || self.previousPitch != pitch {
+                        self.previousBearing = bearing
+                        self.previousPitch = pitch
+                        update(point, zoom, bearing, pitch)
+                    }
+                }
+                if changed {
                     self.previousCenter = point
                     self.previousZoom = zoom
                     self.parent.onViewport(point, zoom)
@@ -902,18 +2238,79 @@ struct SpectorNativeMap: UIViewRepresentable {
                 }
                 if !self.ready {
                     self.ready = true
+                    self.sampleExplorer(mapView)
                     self.parent.onStatus(true)
                 }
             }
         }
         func mapView(_ mapView: MLNMapView, annotationCanShowCallout annotation: MLNAnnotation) -> Bool {
-            !(annotation is SpectorDoorAnnotation) && !(annotation is SpectorDiscoveryAnnotation) && !(annotation is SpectorClosureAnnotation)
+            if parent.instruments != nil, (annotation as? SpectorPointAnnotation)?.kind == .location { return false }
+            return (annotation as? SpectorPointAnnotation)?.kind != .selection && !(annotation is SpectorDoorAnnotation) && !(annotation is SpectorDiscoveryAnnotation) && !(annotation is SpectorClosureAnnotation)
         }
+        func mapView(_ mapView: MLNMapView, viewFor annotation: MLNAnnotation) -> MLNAnnotationView? {
+            if let item = annotation as? SpectorPointAnnotation, item.kind == .navigator {
+                let key = "atlas-guidance-arrow"
+                let arrow = mapView.dequeueReusableAnnotationView(withIdentifier: key) as? AtlasGuideArrow
+                    ?? AtlasGuideArrow(reuseIdentifier: key)
+                arrow.install()
+                arrow.accessibilityLabel = item.title
+                item.arrowView = arrow
+                return arrow
+            }
+            if let item = annotation as? SpectorPointAnnotation, item.kind == .location, let fix = parent.explorerFix {
+                let key = "atlas-user-position"
+                let dot = mapView.dequeueReusableAnnotationView(withIdentifier: key) as? AtlasPositionView
+                    ?? AtlasPositionView(reuseIdentifier: key)
+                dot.install()
+                dot.accessibilityLabel = item.title
+                dot.inspect = { [weak self, weak item] in
+                    guard let self, let item, self.active, self.ready, self.interactive, !self.failed,
+                          self.annotations[.location] === item,
+                          let current = self.parent.explorerFix, let open = self.parent.onExplorerPosition else { return false }
+                    open(current.timestamp)
+                    return true
+                }
+                item.positionView = dot
+                dot.render(fix, in: mapView, latitude: item.coordinate.latitude, animated: false)
+                return dot
+            }
+            guard let item = annotation as? SpectorPointAnnotation, item.kind == .selection,
+                  let symbol = item.category else { return nil }
+            let key = "spector-selected-place"
+            let marker = mapView.dequeueReusableAnnotationView(withIdentifier: key) as? AtlasSelectionView
+                ?? AtlasSelectionView(reuseIdentifier: key)
+            // The neutral center always coincides with the ground dot, including
+            // after reusing the annotation during a rapid pan or rotation.
+            marker.bounds = CGRect(x: 0, y: 0, width: AtlasSelectionArtwork.canvas.width,
+                                   height: 2 * AtlasSelectionArtwork.groundY)
+            marker.isEnabled = false
+            marker.isUserInteractionEnabled = false
+            let art = marker.subviews.compactMap { $0 as? AtlasSelectionArtwork }.first ??
+                AtlasSelectionArtwork(frame: AtlasSelectionArtwork.canvas)
+            if art.superview == nil { marker.addSubview(art) }
+            art.display(item, symbol: symbol, dark: parent.routeDark, animated: item.animateEntrance && atlasMotion)
+            marker.accessibilityIdentifier = "atlas.selectedMarker"
+            marker.accessibilityLabel = item.title
+            marker.isAccessibilityElement = !item.retiring
+            marker.accessibilityElementsHidden = item.retiring
+            marker.openCard = { [weak self, weak item] in
+                guard let self, let item, self.active, self.ready, self.interactive, !self.failed,
+                      !item.retiring, self.annotations[.selection] === item,
+                      let action = self.parent.onSelectedMarkerTap else { return false }
+                action()
+                return true
+            }
+            item.animateEntrance = false
+            return marker
+        }
+
         func mapView(_ mapView: MLNMapView, imageFor annotation: MLNAnnotation) -> MLNAnnotationImage? {
             if annotation is SpectorClosureAnnotation { return closureImage(in: mapView) }
-            if let item = annotation as? SpectorDiscoveryAnnotation { return discoveryImage(item.number, in: mapView) }
+            if let item = annotation as? SpectorDiscoveryAnnotation { return discoveryImage(item, in: mapView) }
             if let badge = (annotation as? SpectorDoorAnnotation)?.badge { return doorImage(badge, in: mapView) }
             guard let marker = annotation as? SpectorPointAnnotation else { return nil }
+            if marker.kind == .location && parent.instruments != nil { return nil }
+            if marker.kind == .selection && marker.category != nil { return nil }
             if let angle = marker.approachAngle {
                 let key = "spector-approach-" + marker.kind.rawValue + "-" + String(angle)
                 if let saved = mapView.dequeueReusableAnnotationImage(withIdentifier: key) { return saved }
@@ -939,32 +2336,11 @@ struct SpectorNativeMap: UIViewRepresentable {
             }
             let reuse = "spector-" + marker.kind.rawValue
             if let saved = mapView.dequeueReusableAnnotationImage(withIdentifier: reuse) { return saved }
-            if marker.kind == .navigator {
-                // The driving camera already aligns the road to the top.
-                // Free pan and overview use the neutral fixed-position dot.
-                let image = UIGraphicsImageRenderer(size: CGSize(width: 42, height: 42)).image { _ in
-                    let disk = UIBezierPath(ovalIn: CGRect(x: 2, y: 2, width: 38, height: 38))
-                    UIColor.white.setFill()
-                    disk.fill()
-                    UIColor(red: 0.02, green: 0.33, blue: 0.89, alpha: 1).setFill()
-                    UIBezierPath(ovalIn: CGRect(x: 5, y: 5, width: 32, height: 32)).fill()
-                    let arrow = UIBezierPath()
-                    arrow.move(to: CGPoint(x: 21, y: 9))
-                    arrow.addLine(to: CGPoint(x: 31, y: 31))
-                    arrow.addLine(to: CGPoint(x: 21, y: 26))
-                    arrow.addLine(to: CGPoint(x: 11, y: 31))
-                    arrow.close()
-                    UIColor.white.setFill()
-                    arrow.fill()
-                }
-                let badge = MLNAnnotationImage(image: image, reuseIdentifier: reuse)
-                badge.isEnabled = false
-                return badge
-            }
+            if marker.kind == .navigator { return nil }
             if marker.kind == .rawFix || marker.kind == .matchedFix {
                 // Concentric symbols keep both fixes legible at exactly the same point.
                 let raw = marker.kind == .rawFix
-                let size: CGFloat = raw ? 28 : 14
+                let size: CGFloat = raw ? 28 : (parent.onGuideGesture != nil ? 21 : 14)
                 let bounds = CGRect(x: 0, y: 0, width: size, height: size)
                 let image = UIGraphicsImageRenderer(size: bounds.size).image { _ in
                     let path = UIBezierPath(ovalIn: bounds.insetBy(dx: 3, dy: 3))

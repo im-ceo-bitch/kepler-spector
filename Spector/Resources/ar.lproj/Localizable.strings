@@ -1073,3 +1073,30 @@
 "storage.remove" = "مسح الملفات المؤقتة؟";
 "storage.locked" = "أنهِ الملاحة وافتح خريطة أخرى أولاً.";
 "storage.detail" = "يمكن لـ Spector فك ضغط هذه الملفات مجددًا دون إنترنت. ستبقى الأماكن المحفوظة والرحلات كما هي.";
+
+/* Navigator camera and position */
+"atlas.camera.directions" = "ش|ش شـ|شرق|ج شـ|ج|ج غ|غ|ش غ";
+"atlas.camera.position" = "موقعي";
+"atlas.camera.coordinates" = "الإحداثيات";
+"atlas.camera.mark" = "تحديد هذا الموقع على الخريطة";
+"atlas.camera.north" = "توجيه الخريطة نحو الشمال";
+"atlas.camera.zoomIn" = "تكبير";
+"atlas.camera.zoomOut" = "تصغير";
+"atlas.camera.centered" = "تتبّع موقعك";
+"atlas.camera.heading" = "تتبّع اتجاه الهاتف";
+"atlas.camera.turn" = "تدوير الخريطة حسب اتجاه الهاتف";
+"atlas.camera.stop" = "إيقاف التتبّع";
+"atlas.camera.cancel" = "إلغاء طلب تحديد الموقع";
+
+/* Route planning and driving */
+"atlas.route.fromStart" = "من بداية المسار";
+"atlas.route.travel" = "وقت الرحلة";
+"atlas.route.remaining" = "المسافة المتبقية";
+"atlas.route.loading" = "جارٍ تحميل الخريطة…";
+"atlas.route.preparing" = "جارٍ تجهيز الملاحة…";
+"atlas.route.openError" = "تعذر فتح خريطة الطرق. تحقّق من الخريطة المُنزّلة وحاول مرة أخرى.";
+"atlas.route.changed" = "تغيّر المسار. راجعه قبل الانطلاق.";
+"atlas.route.progress" = "المسافة المقطوعة من المسار";
+
+/* Navigator home tile */
+"home.navigator" = "الملاحة";

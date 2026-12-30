@@ -88,6 +88,7 @@ struct AtlasCardChecks {
             try check(AtlasDoorBadge.hit([(door, 24)]) == .miss, "outside touch")
             try check(AtlasDoorBadge.hit([(door, 8), (shared, 7)]) == .choose, "overlap needs a choice")
             try check(AtlasDoorBadge.hit([(shared, 19), (door, 1)]) == .select(door), "nearest visible badge")
+            try cardPresentation(centre)
             var history = AtlasCardHistory()
             history.remember(.init(selection: house, door: door, center: door.point, zoom: 18.8))
             history.remember(.init(selection: b, door: shared, center: sa.anchor, zoom: 14))
@@ -106,6 +107,49 @@ struct AtlasCardChecks {
             try await allSites(catalog, uz, tashkent, expected: (846, 1898, 1898))
             print("PASS product 03: cards, exact identity, geometry, multi-entrance, history, preview and passenger checks", path)
         }
+    }
+
+    static func cardPresentation(_ centre: AtlasSelection) throws {
+        var place = centre.place
+        let english = "Nahdi pharmacy"
+        let arabic = "صيدليه النهدى"
+        place.title = english + " | " + arabic
+        try check(place.cardTitles(language: "en") == [english, arabic] &&
+                  place.cardTitles(language: "ar") == [arabic, english], "card follows map label language")
+        place.title = arabic + " | " + english
+        try check(place.cardTitles(language: "en") == [english, arabic] &&
+                  place.title == arabic + " | " + english, "presentation preserves source")
+        for original in ["A | B", "A |", "A | B | C", "أ | ب", "A | ١٢"] {
+            place.title = original
+            try check(place.cardTitles(language: "ar") == [original], "preserve ambiguous name")
+        }
+        let restaurant = AtlasPlace(id: "example", kind: "restaurant", title: english,
+                                    point: place.point, source: place.source)
+        let block = AtlasPlace(id: "example", kind: "building", title: english,
+                               point: place.point, source: place.source)
+        try check(restaurant.selectedSymbol(hint: "building.fill") == "fork.knife" &&
+                  block.selectedSymbol(hint: "building.fill") == "building.fill" &&
+                  block.selectedSymbol(hint: nil) == block.categoryIcon, "marker and heading agree")
+
+        guard let last = centre.footprintPlaces.last, let door = centre.doors.first else {
+            throw Failure.unexpected("missing Kingdom Centre fixtures")
+        }
+        let bookmark = AtlasCardHistory.Reading(row: "atlas.occupant." + last.id, allOccupants: true, expanded: true)
+        var history = AtlasCardHistory()
+        history.remember(.init(selection: centre, door: door, center: door.point, zoom: 18,
+                               symbolHint: "building.fill", reading: bookmark))
+        let previous = history.back()
+        try check(previous?.reading == bookmark && previous?.door == door && previous?.symbolHint == "building.fill",
+                  "restore the last occupant, detent, symbol and entrance together")
+        for zoom in 1...13 {
+            history.remember(.init(selection: centre, door: nil, center: centre.place.point, zoom: Double(zoom)))
+        }
+        for expected in (2...13).reversed() {
+            let frame = history.back()
+            try check(frame?.zoom == Double(expected) && frame?.reading == AtlasCardHistory.Reading(),
+                      "fresh reading state and bounded history")
+        }
+        try check(!history.canGoBack, "retain at most twelve cards")
     }
 
     static func allSites(_ catalog: AtlasCatalog, _ region: AtlasCatalog.Region, _ index: AtlasIndex,

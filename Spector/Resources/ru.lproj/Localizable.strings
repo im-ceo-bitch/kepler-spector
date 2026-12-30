@@ -1073,3 +1073,30 @@
 "storage.remove" = "Очистить временные файлы?";
 "storage.locked" = "Сначала завершите навигацию и откройте другую карту.";
 "storage.detail" = "Spector снова распакует эти файлы без интернета. Избранное и поездки сохранятся.";
+
+/* Navigator camera and position */
+"atlas.camera.directions" = "С|СВ|В|ЮВ|Ю|ЮЗ|З|СЗ";
+"atlas.camera.position" = "Моя геопозиция";
+"atlas.camera.coordinates" = "Координаты";
+"atlas.camera.mark" = "Отметить на карте";
+"atlas.camera.north" = "Повернуть на север";
+"atlas.camera.zoomIn" = "Приблизить";
+"atlas.camera.zoomOut" = "Отдалить";
+"atlas.camera.centered" = "Карта следует за вами";
+"atlas.camera.heading" = "Карта поворачивается по направлению телефона";
+"atlas.camera.turn" = "Поворачивать карту по направлению телефона";
+"atlas.camera.stop" = "Остановить слежение за позицией";
+"atlas.camera.cancel" = "Отменить определение геопозиции";
+
+/* Route planning and driving */
+"atlas.route.fromStart" = "От начала маршрута";
+"atlas.route.travel" = "В пути";
+"atlas.route.remaining" = "Осталось";
+"atlas.route.loading" = "Загружаем карту…";
+"atlas.route.preparing" = "Готовим навигацию…";
+"atlas.route.openError" = "Не удалось открыть дорожную карту. Проверьте загруженную карту и повторите попытку.";
+"atlas.route.changed" = "Маршрут изменился. Проверьте его перед стартом.";
+"atlas.route.progress" = "Пройдено по маршруту";
+
+/* Navigator home tile */
+"home.navigator" = "Навигатор";

@@ -59,6 +59,12 @@ private enum PassengerHomeSheet: Identifiable {
     case places(AtlasJourney.Side, HomeCategory?)
     case shortcut(HomeShortcut, Bool)
     case settings, explorer
+    var opensMap: Bool {
+        switch self {
+        case .explorer: return true
+        default: return false
+        }
+    }
     var id: String {
         switch self {
         case let .places(side, category): return side.rawValue + (category?.identifier ?? "")
@@ -86,6 +92,15 @@ struct PassengerWelcome: View {
     @State private var detent = RidePanelPosition.expanded.detent
     @State private var height: CGFloat = 0
     @State private var sheet: PassengerHomeSheet?
+    @State private var fromNavigatorTile = false
+
+    // Only the atlas covers the screen. Keep the original taxi sheet and its
+    // scroll position alive, and route dismissal to the same deferred action.
+    private func destinationBinding(map: Bool) -> Binding<PassengerHomeSheet?> {
+        Binding(get: { sheet?.opensMap == map ? sheet : nil }, set: { value in
+            if value?.opensMap == map || (value == nil && sheet?.opensMap == map) { sheet = value }
+        })
+    }
     @State private var draft = PassengerDraft()
     @State private var deferred: (() -> Void)?
     @State private var catalog: AtlasCatalog?
@@ -175,7 +190,14 @@ struct PassengerWelcome: View {
                     }
                 }
                 .animation(SpectorMotion.panel(reduceMotion: reduced), value: draft.editing)
-                .sheet(item: $sheet, onDismiss: applySelection) { route in
+                .fullScreenCover(item: destinationBinding(map: true), onDismiss: {
+                    fromNavigatorTile = false
+                    applySelection()
+                }) { route in
+                    destination(route)
+                        .navigatorZoom(in: cardSpace, enabled: fromNavigatorTile && !reduced)
+                }
+                .sheet(item: destinationBinding(map: false), onDismiss: applySelection) { route in
                     destination(route).presentationDetents([.large])
                 }
                 .alert(copy("common.error"), isPresented: Binding(get: { book.issue != nil },
@@ -189,7 +211,11 @@ struct PassengerWelcome: View {
     private var homePanel: some View {
         VStack(spacing: 0) {
             HomePanel(store: book, artwork: artwork, namespace: cardSpace,
-                destination: { sheet = .places(.end, $0) }, plan: { sheet = .explorer },
+                destination: { sheet = .places(.end, $0) }, navigator: {
+                    guard sheet == nil else { return }
+                    fromNavigatorTile = true
+                    sheet = .explorer
+                }, plan: { sheet = .explorer },
                 shortcut: { sheet = .shortcut($0, $1) }, quickRide: useShortcut)
             if detent != RidePanelPosition.homeCompact {
                 SpectorPrimaryButton(title: "taxi.request") {
@@ -302,6 +328,7 @@ struct PassengerWelcome: View {
             PassengerGuestSettings(bootstrap: bootstrap, taxi: draft.intent)
         case .explorer:
             SpectorAtlasBrowser(preferred: regionID, initialCenter: visibleCenter) { intent in
+                guard case .explorer? = sheet, deferred == nil else { return }
                 deferred = {
                     if regionID != intent.destination.regionID { fix = nil }
                     regionID = intent.destination.regionID

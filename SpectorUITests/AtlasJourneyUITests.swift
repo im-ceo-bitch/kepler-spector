@@ -5,7 +5,7 @@ final class AtlasJourneyUITests: XCTestCase {
     func testRouteBeforePairingAndRegionReset() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-language", "en", "-isolatedUnpairedUITest"]
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-language", "en", "-isolatedUnpairedUITest", "-verifyNavigatorCartography"]
         app.launch()
         XCTAssertTrue(app.buttons["home.atlas"].waitForExistence(timeout: 12))
         app.buttons["home.atlas"].tap()
@@ -43,7 +43,7 @@ final class AtlasJourneyUITests: XCTestCase {
         XCTAssertTrue(arrival.label.contains("Without traffic"), arrival.label)
         func ready(_ name: String) -> [String] {
             let button = app.buttons["atlas.attribution"]
-            let predicate = NSPredicate(format: "value CONTAINS %@", name)
+            let predicate = NSPredicate(format: "value CONTAINS %@", "navigator-03/" + name)
             let settled = XCTNSPredicateExpectation(predicate: predicate, object: button)
             XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 30), .completed)
             return (button.value as? String ?? "").components(separatedBy: "|")
@@ -90,7 +90,9 @@ final class AtlasJourneyUITests: XCTestCase {
         press("journey.fit")
         press("atlas.region")
         press("Riyadh")
-        XCTAssertTrue(app.buttons["journey.begin"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["atlas.search"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["atlas.nearby"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["atlas.favorites"].exists)
         XCTAssertFalse(result.exists)
         XCTAssertFalse(app.buttons["journey.verify"].exists)
         XCTAssertFalse(app.buttons["booking.search"].exists)

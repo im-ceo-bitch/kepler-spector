@@ -27,6 +27,7 @@ struct HomePanel<Model: PassengerHomeData>: View {
     @ObservedObject var artwork: HomeArtwork
     let namespace: Namespace.ID
     let destination: (HomeCategory?) -> Void
+    let navigator: () -> Void
     let plan: () -> Void
     let shortcut: (HomeShortcut, Bool) -> Void
     let quickRide: (RidePlace) -> Void
@@ -57,6 +58,15 @@ struct HomePanel<Model: PassengerHomeData>: View {
                     }
                     catalog(layout)
                         .padding(.horizontal, HomeGridLayout.inset)
+                    Button { destination(.airport) } label: {
+                        Label(SpectorCopy.text("home.category.airport", locale: locale), systemImage: "airplane")
+                            .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 46)
+                            .background(Color.spectorField, in: Capsule())
+                    }
+                    .buttonStyle(SpectorPressStyle())
+                    .accessibilityIdentifier("home.card.airport")
+                    .homeSource(.airport, in: namespace, reduced: reduced)
+                    .padding(.horizontal, HomeGridLayout.inset).padding(.top, HomeGridLayout.gap)
                     recent
                     if store.isDemo || store.isConnected {
                         DemoNotice(connected: store.isConnected).padding(.top, 18)
@@ -181,27 +191,57 @@ struct HomePanel<Model: PassengerHomeData>: View {
         }
     }
 
+    // Rows are built after applying the operator's fare list. Navigator
+    // owns its own identity, even when one of the first three fares is absent.
+    private enum Tile: Hashable {
+        case fare(HomeCategory)
+        case navigator
+    }
+
+    private var tiles: [Tile] {
+        let available = store.supportedFares
+        var result = HomeCategory.allCases.compactMap { item -> Tile? in
+            guard let fare = item.fare, available.contains(fare) else { return nil }
+            return .fare(item)
+        }
+        result.insert(.navigator, at: min(3, result.count))
+        return result
+    }
+
     private func catalog(_ layout: HomeGridLayout) -> some View {
-        // Explicit rows keep stable, full-size tap targets, including while
-        // .presentationContentInteraction hands a gesture back to the scroll view.
-        VStack(spacing: HomeGridLayout.gap) {
-            let rows = (0..<3).filter { row in HomeCategory.allCases.contains { $0.row == row && ($0.fare.map { store.supportedFares.contains($0) } ?? true) } }
-            ForEach(rows, id: \.self) { row in
-                let rail = layout.columns == 1
-                    ? AnyLayout(VStackLayout(spacing: HomeGridLayout.gap))
-                    : AnyLayout(HStackLayout(spacing: HomeGridLayout.gap))
-                rail {
-                    ForEach(HomeCategory.allCases.filter { $0.row == row && ($0.fare.map { store.supportedFares.contains($0) } ?? true) }) { item in
-                        Button {
-                            destination(item)
-                        } label: {
-                            HomePhotoCard(item: item, image: artwork.images[item], height: layout.tileHeight)
+        let entries = tiles
+        let columns = layout.columns
+        let count = (entries.count + columns - 1) / columns
+        return VStack(spacing: HomeGridLayout.gap) {
+            ForEach(0..<count, id: \.self) { row in
+                let start = row * columns
+                HStack(spacing: HomeGridLayout.gap) {
+                    ForEach(entries.dropFirst(start).prefix(columns), id: \.self) { tile in
+                        switch tile {
+                        case .navigator:
+                            Button {
+                                RideFeedback.changed()
+                                navigator()
+                            } label: {
+                                HomePhotoCard(item: nil, image: artwork.navigator, height: layout.tileHeight)
+                            }
+                            .buttonStyle(HomeCardPressStyle())
+                            .accessibilityLabel(Text(verbatim: SpectorCopy.text("home.navigator", locale: locale)))
+                            .accessibilityHint(Text(verbatim: SpectorCopy.text("atlas.open", locale: locale)))
+                            .accessibilityIdentifier("home.card.navigator")
+                            .navigatorSource(in: namespace, reduced: reduced)
+                        case .fare(let item):
+                            Button {
+                                destination(item)
+                            } label: {
+                                HomePhotoCard(item: item, image: artwork.images[item], height: layout.tileHeight)
+                            }
+                            .buttonStyle(HomeCardPressStyle())
+                            .accessibilityLabel(Text(verbatim: SpectorCopy.text(item.titleKey, locale: locale)))
+                            .accessibilityHint(Text(verbatim: SpectorCopy.text("home.choosePlace", locale: locale)))
+                            .accessibilityIdentifier("home.card.\(item.identifier)")
+                            .homeSource(item, in: namespace, reduced: reduced)
                         }
-                        .buttonStyle(HomeCardPressStyle())
-                        .accessibilityLabel(Text(verbatim: SpectorCopy.text(item.titleKey, locale: locale)))
-                        .accessibilityHint(Text(verbatim: SpectorCopy.text(item == .airport ? "address.airportTitle" : "home.choosePlace", locale: locale)))
-                        .accessibilityIdentifier("home.card.\(item.identifier)")
-                        .homeSource(item, in: namespace, reduced: reduced)
                     }
                 }
             }
@@ -236,7 +276,7 @@ struct HomePanel<Model: PassengerHomeData>: View {
 }
 
 private struct HomePhotoCard: View {
-    let item: HomeCategory
+    let item: HomeCategory?
     let image: UIImage?
     let height: CGFloat
     @Environment(\.dynamicTypeSize) private var type
@@ -247,7 +287,13 @@ private struct HomePhotoCard: View {
     private let shape = SpectorDesign.card(SpectorDesign.Radius.card)
 
     var body: some View {
-        Text(verbatim: SpectorCopy.text(item.titleKey, locale: locale))
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            if item == nil {
+                Image(systemName: "location.fill").font(.system(size: titleSize * 0.75))
+                    .accessibilityHidden(true)
+            }
+            Text(verbatim: SpectorCopy.text(item?.titleKey ?? "home.navigator", locale: locale))
+        }
             .font(.system(size: titleSize, weight: .semibold, design: .default))
             .lineLimit(type.isAccessibilitySize ? nil : 2)
             .minimumScaleFactor(type.isAccessibilitySize ? 1 : 0.85)
@@ -259,7 +305,7 @@ private struct HomePhotoCard: View {
             .background {
                 GeometryReader { proxy in
                     ZStack {
-                        item.baseColor
+                        item?.baseColor ?? Color(red: 0.045, green: 0.075, blue: 0.16)
                         if let image {
                             Image(uiImage: image).resizable().scaledToFill()
                                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)

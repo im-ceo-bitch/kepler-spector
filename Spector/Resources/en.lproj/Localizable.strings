@@ -1073,3 +1073,30 @@
 "storage.remove" = "Clear temporary files?";
 "storage.locked" = "Open another map and finish guidance first.";
 "storage.detail" = "Spector can unpack these files again without internet. Saved places and trips won’t change.";
+
+/* Navigator camera and position */
+"atlas.camera.directions" = "N|NE|E|SE|S|SW|W|NW";
+"atlas.camera.position" = "My location";
+"atlas.camera.coordinates" = "Coordinates";
+"atlas.camera.mark" = "Mark this location";
+"atlas.camera.north" = "Point north";
+"atlas.camera.zoomIn" = "Zoom in";
+"atlas.camera.zoomOut" = "Zoom out";
+"atlas.camera.centered" = "Following your location";
+"atlas.camera.heading" = "Following your heading";
+"atlas.camera.turn" = "Follow heading";
+"atlas.camera.stop" = "Stop following";
+"atlas.camera.cancel" = "Cancel location request";
+
+/* Route planning and driving */
+"atlas.route.fromStart" = "From route start";
+"atlas.route.travel" = "Travel time";
+"atlas.route.remaining" = "Remaining";
+"atlas.route.loading" = "Loading the map…";
+"atlas.route.preparing" = "Preparing navigation…";
+"atlas.route.openError" = "Couldn’t open the road map. Check the downloaded map and try again.";
+"atlas.route.changed" = "The route changed. Review it before starting.";
+"atlas.route.progress" = "Route completed";
+
+/* Navigator home tile */
+"home.navigator" = "Navigator";

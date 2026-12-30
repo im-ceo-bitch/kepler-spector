@@ -9,7 +9,7 @@ private struct HomePanelCanvas: View {
     @Namespace private var cards
     var body: some View {
         HomePanel(store: store, artwork: artwork, namespace: cards, destination: { _ in },
-                  plan: {}, shortcut: { _, _ in }, quickRide: { _ in })
+                  navigator: {}, plan: {}, shortcut: { _, _ in }, quickRide: { _ in })
             .task { await artwork.load() }
             .tint(.primary)
     }
