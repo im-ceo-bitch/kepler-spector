@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// A projection of verified conditions on the exact line currently displayed.
 /// Spans use inclusive vertex indices. Unreported edges keep the base route colour.
